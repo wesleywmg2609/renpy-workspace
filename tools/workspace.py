@@ -1,4 +1,4 @@
-"""Command line for the local visual novel workspace."""
+"""Command line for the local Ren'Py Workspace."""
 import argparse
 import json
 import sys

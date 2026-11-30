@@ -1,4 +1,4 @@
-# Visual Novel Workspace
+# Ren'Py Workspace
 
 English · [简体中文](README.zh-cn.md) · [繁體中文](README.zh-tw.md)
 

@@ -3,8 +3,8 @@ from .analysis import analysis_path
 from .common import ROOT, localized, read_json, validate_json
 from .documents import messages, table_row, write_document
 from .localization import translation_index
-from .translation import (assert_translation, patch_info, patch_path, registered_dialogue, render_patch,
-                          reviewed_dialogue, source_strings)
+from .translation import (LEGACY_PATCH_HEADER, PATCH_HEADER, assert_translation, patch_info, patch_path,
+                          registered_dialogue, render_patch, reviewed_dialogue, source_strings)
 from .walkthrough import canonical_path, now, verify_data, verify_html
 
 SCOPES = ("analysis", "translation", "walkthrough")
@@ -55,6 +55,8 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                 verified = list(reviewed_dialogue(evidence, manifest["dialogue"]))
                 expected_script = render_patch(target, manifest["strings"], evidence, manifest["dialogue"],
                                                manifest.get("languageMenuLabel"))
+                if script.startswith(LEGACY_PATCH_HEADER + "\n"):
+                    script = PATCH_HEADER + script[len(LEGACY_PATCH_HEADER):]
                 if script != expected_script or not set(manifest["strings"]) <= source_strings(evidence):
                     raise ValueError("Patch includes statements outside the reviewed source.")
                 existing = evidence["localizations"].get(target, {"strings": {}, "dialogue": {}, "conflicts": []})

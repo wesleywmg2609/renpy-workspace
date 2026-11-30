@@ -1,4 +1,4 @@
-# 视觉小说工作区
+# Ren'Py 工作区
 
 [English](README.md) · 简体中文 · [繁體中文](README.zh-tw.md)
 
