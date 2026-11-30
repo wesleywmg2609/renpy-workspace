@@ -4,7 +4,28 @@
 
 在本地分析 Ren'Py 视觉小说、检查游戏已有的本地化、制作经过审核的简体中文补丁，并生成可离线使用的交互式攻略。
 
-## 使用 AI 助手快速开始
+## 目录
+
+- [快速入门](#快速入门)
+  - [使用 AI 助手快速开始](#使用-ai-助手快速开始)
+  - [工作流程技能](#工作流程技能)
+- [翻译与攻略](#翻译与攻略)
+  - [本地化与补丁](#本地化与补丁)
+  - [分批继续大型游戏的翻译](#分批继续大型游戏的翻译)
+  - [预览与共享样式](#预览与共享样式)
+- [命令行参考](#命令行参考)
+  - [可选的命令行配置](#可选的命令行配置)
+  - [输出语言和文件路径](#输出语言和文件路径)
+  - [独立命令](#独立命令)
+  - [审核输入](#审核输入)
+- [项目参考](#项目参考)
+  - [仓库结构](#仓库结构)
+  - [验证](#验证)
+  - [验证范围与限制](#验证范围与限制)
+
+## 快速入门
+
+### 使用 AI 助手快速开始
 
 1. 在此工作区创建 `games/<GameName>/original/`。每个游戏在 `games/` 下使用一个独立目录。
 2. 手动解压下载的压缩包，将整个解压后的游戏版本目录移入 `original/`，保留其中的 `game/` 和 `renpy/` 子目录。目录结构示例如下。
@@ -24,7 +45,53 @@
 
 目录布局可参考[空白示例目录](games/.example)。将新旧版本并列放在同一个 `original/` 目录下。工作流程会按需创建输出目录。
 
-## 可选的命令行配置
+### 工作流程技能
+
+工作流程说明位于 `.agents/skills/`。如 AI 助手支持技能选择器或 `$` 开头的技能调用，可使用下表中的示例。也可以用普通语言描述任务，并请助手读取对应的 `SKILL.md`。
+
+| 技能 | 调用示例 | 用途 |
+|---|---|---|
+| `game-analysis` | `$game-analysis ExampleGame` | 盘点本地源文件，检查本地化并审查证据 |
+| `game-translation` | `$game-translation ExampleGame` | 复用合适的本地化，或制作经过审核的补丁 |
+| `game-walkthrough` | `$game-walkthrough ExampleGame` | 生成指定语言的离线攻略 |
+| `game-validate` | `$game-validate ExampleGame walkthrough` | 验证指定类别的现有输出 |
+| `game-process` | `$game-process ExampleGame` | 执行分析、决定如何处理翻译、生成攻略并验证 |
+| `game-update` | `$game-update ExampleGame` | 比较所选版本并更新受影响的输出 |
+
+翻译和攻略都以分析为前提，验证可以单独运行。完整流程先以只读方式查找源文件，保存分析结果和本地化处理决定，在条件允许且确有需要时制作补丁，然后生成攻略、验证结果并写入报告。前置条件无法满足时，完整流程会暂停。只生成攻略的任务可以在没有完整补丁的情况下继续。
+
+## 翻译与攻略
+
+### 本地化与补丁
+
+检测会检查实际译出的对话和字符串对，核对语言声明和文字内容，并报告已识别原文的覆盖情况。如果游戏原文为简体中文，或已有经过核实且完整兼容的简体中文本地化，翻译阶段可以直接使用。已有译文不完整或过时时，补丁只补充缺失的条目。繁体中文、语种不明确、无法访问的条目和潜在冲突会列出供审核。对于完整的繁体中文本地化，可以通过 `--traditional-chinese reuse` 使用现有译文，或通过 `--traditional-chinese generate` 制作简体中文补丁。
+
+独立的简体中文补丁使用 `game/tl/` 下的 `schinese`。在兼容的语言菜单中，`schinese` 显示为「简体中文」，`tchinese` 显示为「繁體中文」。自定义菜单可能需要单独设置标签和字体。补充补丁沿用现有本地化的语言 ID。菜单标签独立于 `outputLanguage`。
+
+生成的补丁位于工作区内各游戏的 `translation/game/tl/` 中。安装前请阅读对应语言的说明文件。先备份一份可运行的游戏副本，再手动将生成的补丁文件复制到该副本 `game/tl/` 下对应的语言目录。移除时，只删除安装的 `vn_workspace.rpy` 和对应的缓存（如有）。请在可运行副本中确认语言选择和补丁效果。
+
+### 分批继续大型游戏的翻译
+
+大型 Ren'Py 游戏的完整翻译可能需要分多次完成。在 Codex 中，可以先用 `$game-translation ExampleGame` 开始翻译，之后再请求继续同一游戏、同一版本的翻译。
+
+1. 按场景或章节分批审核。覆盖不同分支、回放、菜单、说话者名称、提示及可编辑的画面叠加文字。
+2. 将已审核的条目追加到游戏 `context/` 目录下的私有翻译审核 JSON。保留 `sourceFingerprint`，记录审核停在何处，以及哪些条目尚待确认。保留生成的 `translation/` 目录和其中的清单，以便复用兼容的成果。
+3. 每批结束后，使用保存的审核文件运行 `python -m tools.workspace translation ExampleGame --version 1.0 --translation-review PATH`，再运行 `python -m tools.workspace validate ExampleGame translation`。在 `translation/progress.json` 查看覆盖情况。
+4. 从下一个尚未覆盖的片段继续。仍有覆盖缺口或原文有待核实的条目时，将补丁标为部分完成。静态验证用于检查生成的补丁。完整覆盖还需要审核所选版本的对话及其他可翻译字符串。
+
+### 预览与共享样式
+
+    python -m tools.workspace preview
+    python -m tools.workspace regenerate ExampleGame
+    python -m tools.workspace regenerate --all
+
+可以在浏览器中直接打开 `templates/walkthrough/` 下的 `preview.en.html`、`preview.zh-cn.html` 或 `preview.zh-tw.html`。游戏攻略的打开方式相同。请将 HTML 文件保留在工作区的原目录，以便正确加载相对路径下的资源。重新生成 HTML 时会读取攻略源 JSON。HTML 嵌入经过安全序列化的数据副本，以支持离线使用。导出进度可以备份记录，并在文件地址、浏览器及兼容的游戏版本之间迁移。
+
+共享样式位于 `assets/css/styles.css`，交互逻辑位于 `assets/js/app.js`。刷新浏览器即可加载兼容的 CSS 和 JavaScript 更新。修改模板时，请更新 `templates/walkthrough/index.html` 和 `templates/VERSION`，并重新生成示例预览和指定游戏的 HTML。界面文案位于 `templates/walkthrough/messages.json`，通用翻译规范位于 `guidelines/localization.md`。
+
+## 命令行参考
+
+### 可选的命令行配置
 
 如需自己运行命令，请使用 Python 3.12 或更新版本，并在仓库根目录安装依赖。
 
@@ -46,20 +113,7 @@
 
 `--version` 接受检测到的版本号，也接受相对于 `original/` 的准确路径。若有多个版本匹配，请根据 `versions` 命令的输出选择具体路径。如果已知游戏原文语言，而自动检测无法确认，可通过 `--source-language` 指定 `en`、`zh-CN` 或 `zh-TW`。
 
-工作流程说明位于 `.agents/skills/`。如 AI 助手支持技能选择器或 `$` 开头的技能调用，可使用下表中的示例。也可以用普通语言描述任务，并请助手读取对应的 `SKILL.md`。
-
-| 技能 | 调用示例 | 用途 |
-|---|---|---|
-| `game-analysis` | `$game-analysis ExampleGame` | 盘点本地源文件，检查本地化并审查证据 |
-| `game-translation` | `$game-translation ExampleGame` | 复用合适的本地化，或制作经过审核的补丁 |
-| `game-walkthrough` | `$game-walkthrough ExampleGame` | 生成指定语言的离线攻略 |
-| `game-validate` | `$game-validate ExampleGame walkthrough` | 验证指定类别的现有输出 |
-| `game-process` | `$game-process ExampleGame` | 执行分析、决定如何处理翻译、生成攻略并验证 |
-| `game-update` | `$game-update ExampleGame` | 比较所选版本并更新受影响的输出 |
-
-翻译和攻略都以分析为前提，验证可以单独运行。完整流程先以只读方式查找源文件，保存分析结果和本地化处理决定，在条件允许且确有需要时制作补丁，然后生成攻略、验证结果并写入报告。前置条件无法满足时，完整流程会暂停。只生成攻略的任务可以在没有完整补丁的情况下继续。
-
-## 输出语言和文件路径
+### 输出语言和文件路径
 
 在 `config.json` 中将 `outputLanguage` 设为 `eng` 或 `en`（英语）、`zh-cn`（简体中文）或 `zh-tw`（繁体中文）。仓库自带的 `config.json` 默认设为 `zh-CN`。如果没有配置文件或未设置该字段，工具会使用 `en`。
 
@@ -78,7 +132,7 @@
 
 更改设置后重新运行工作流程，即可生成或更新所选语言的文件。各语言版本可以并存。
 
-## 独立命令
+### 独立命令
 
     python -m tools.workspace translation ExampleGame --version 1.0 --translation-review PATH
     python -m tools.workspace walkthrough ExampleGame --version 1.0 --walkthrough-review PATH
@@ -91,7 +145,7 @@
 
 验证检查指定类别的输出与源文件指纹，并写入验证报告。`PASS` 表示所列静态检查通过，`WARNING` 和 `UNVERIFIED` 标记尚待核实的范围，`SKIPPED` 记录主动跳过的项目。验证时无需重新生成攻略源数据。用 `status` 查看当前语言的处理进度。要继续中断的任务，请使用相同的游戏、版本和审核输入重新运行 `process`。已核实的源文件清单和兼容的补丁数据可以复用。执行更新时，工具会重新检查本地化、比较源文件哈希，并在游戏的 `backups/` 下备份被替换的版本相关输出。
 
-## 审核输入
+### 审核输入
 
 命令行工具负责规则明确的处理。语义审核和翻译由 AI 助手或人工提供。分析完成后，从 `context/game-info.json` 获取当前 `sourceFingerprint`，从 `context/script-analysis.json` 获取脚本引用、稳定 ID 和原文。审核输入应保存在游戏目录下并保持私有。工具检查指纹及语言，以避免应用过期的本地化审核。工作区会保留同一语言及指纹下已接受的审核批次。
 
@@ -110,25 +164,9 @@
       "original": [["keeper", "Will you answer the signal?"]],
       "translated": ["你会回应信号吗？"] }
 
-## 本地化与补丁
+## 项目参考
 
-检测会检查实际译出的对话和字符串对，核对语言声明和文字内容，并报告已识别原文的覆盖情况。如果游戏原文为简体中文，或已有经过核实且完整兼容的简体中文本地化，翻译阶段可以直接使用。已有译文不完整或过时时，补丁只补充缺失的条目。繁体中文、语种不明确、无法访问的条目和潜在冲突会列出供审核。对于完整的繁体中文本地化，可以通过 `--traditional-chinese reuse` 使用现有译文，或通过 `--traditional-chinese generate` 制作简体中文补丁。
-
-独立的简体中文补丁使用 `game/tl/` 下的 `schinese`。在兼容的语言菜单中，`schinese` 显示为「简体中文」，`tchinese` 显示为「繁體中文」。自定义菜单可能需要单独设置标签和字体。补充补丁沿用现有本地化的语言 ID。菜单标签独立于 `outputLanguage`。
-
-生成的补丁位于工作区内各游戏的 `translation/game/tl/` 中。安装前请阅读对应语言的说明文件。先备份一份可运行的游戏副本，再手动将生成的补丁文件复制到该副本 `game/tl/` 下对应的语言目录。移除时，只删除安装的 `vn_workspace.rpy` 和对应的缓存（如有）。请在可运行副本中确认语言选择和补丁效果。
-
-## 预览与共享样式
-
-    python -m tools.workspace preview
-    python -m tools.workspace regenerate ExampleGame
-    python -m tools.workspace regenerate --all
-
-可以在浏览器中直接打开 `templates/walkthrough/` 下的 `preview.en.html`、`preview.zh-cn.html` 或 `preview.zh-tw.html`。游戏攻略的打开方式相同。请将 HTML 文件保留在工作区的原目录，以便正确加载相对路径下的资源。重新生成 HTML 时会读取攻略源 JSON。HTML 嵌入经过安全序列化的数据副本，以支持离线使用。导出进度可以备份记录，并在文件地址、浏览器及兼容的游戏版本之间迁移。
-
-共享样式位于 `assets/css/styles.css`，交互逻辑位于 `assets/js/app.js`。刷新浏览器即可加载兼容的 CSS 和 JavaScript 更新。修改模板时，请更新 `templates/walkthrough/index.html` 和 `templates/VERSION`，并重新生成示例预览和指定游戏的 HTML。界面文案位于 `templates/walkthrough/messages.json`，通用翻译规范位于 `guidelines/localization.md`。
-
-## 仓库结构
+### 仓库结构
 
 | 路径 | 内容 |
 |---|---|
@@ -143,11 +181,11 @@
 
 Git 会忽略具体游戏的文件。加入忽略规则前已跟踪的文件仍会继续跟踪。请单独备份游戏目录、私有审核输入、生成文件和浏览器进度。
 
-## 验证
+### 验证
 
 初始配置通过了示例工作区测试和六项技能的文件头验证。英语与简体中文预览曾在 Chrome 中从磁盘直接打开，并通过了选项与路线筛选、主题切换、剧透显示和搜索、窄屏布局以及进度导入导出的检查。示例流程覆盖证据引用、跳过或生成补丁、按类别验证、从处理进度恢复，以及不同语言的独立输出。初始配置时，游戏库只包含 Git 占位文件。
 
-## 验证范围与限制
+### 验证范围与限制
 
 解析器支持可读的 Ren'Py 源文件和标准 RPA-3.0 归档中可读的脚本。仅有编译后的 RPYC 文件、加密或未知格式、动态 Python 逻辑、复杂菜单和界面，以及某些包含非字面量的 Ren'Py 语句，需要可信的源文件导出或人工核查。对于只有编译文件的版本，请将可信的可读导出放在游戏的 `context/source-exports/` 下，并保留相对于 Ren'Py 游戏目录的路径结构，然后传入 `--source-export context/source-exports/VERSION`。工作区会一起检查导出文件和原始文件并计算指纹。请将提取的源文件和审核记录保持私有。归档读取器只读取脚本，命令行工具无需启动 Ren'Py 运行时。
 

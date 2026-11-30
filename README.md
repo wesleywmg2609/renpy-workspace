@@ -4,7 +4,28 @@ English · [简体中文](README.zh-cn.md) · [繁體中文](README.zh-tw.md)
 
 A local-first workspace for analyzing Ren'Py visual novels, checking their existing localization, building reviewed Simplified Chinese patches, and generating interactive offline walkthroughs.
 
-## Quick start with an AI agent
+## Contents
+
+- [Getting started](#getting-started)
+  - [Quick start with an AI agent](#quick-start-with-an-ai-agent)
+  - [Workflow skills](#workflow-skills)
+- [Translation and walkthroughs](#translation-and-walkthroughs)
+  - [Localization and patches](#localization-and-patches)
+  - [Resuming translation for large games](#resuming-translation-for-large-games)
+  - [Preview and shared styling](#preview-and-shared-styling)
+- [Command-line reference](#command-line-reference)
+  - [Optional command-line setup](#optional-command-line-setup)
+  - [Output language and paths](#output-language-and-paths)
+  - [Independent commands](#independent-commands)
+  - [Review inputs](#review-inputs)
+- [Project reference](#project-reference)
+  - [Repository structure](#repository-structure)
+  - [Verification](#verification)
+  - [Verification scope and limits](#verification-scope-and-limits)
+
+## Getting started
+
+### Quick start with an AI agent
 
 1. Create `games/<GameName>/original/` in this workspace. Use one folder under `games/` for each game.
 2. Extract the downloaded archive yourself. Move the entire extracted release folder, including its `game/` and `renpy/` subfolders, into `original/`. For example, an extracted Ren’Py release could look like this.
@@ -24,7 +45,53 @@ A local-first workspace for analyzing Ren'Py visual novels, checking their exist
 
 Use [the empty example tree](games/.example) as a layout reference. Add new releases alongside older ones inside the same `original/` directory. The workflow creates output folders as needed.
 
-## Optional command-line setup
+### Workflow skills
+
+The workflow instructions live in `.agents/skills/`. If your AI agent supports a skill picker or dollar-prefixed skill mentions, use the examples below. You can also ask the agent to read the relevant `SKILL.md` and describe the task in plain language.
+
+| Skill | Example | Work |
+|---|---|---|
+| game-analysis | $game-analysis ExampleGame | Inventory local sources, inspect localization, and review evidence |
+| game-translation | $game-translation ExampleGame | Reuse suitable localization or create a reviewed patch |
+| game-walkthrough | $game-walkthrough ExampleGame | Build the selected language’s offline walkthrough |
+| game-validate | $game-validate ExampleGame walkthrough | Validate an existing output scope |
+| game-process | $game-process ExampleGame | Coordinate analysis, the translation decision, walkthrough, and validation |
+| game-update | $game-update ExampleGame | Compare a selected release and refresh affected outputs |
+
+Analysis is a prerequisite for both translation and walkthrough. Validation can run independently. The full pipeline starts with read-only source discovery, saves analysis and the localization decision, generates a patch where supported and required, generates the walkthrough, then validates and reports. End-to-end processing pauses on a blocking prerequisite. A walkthrough-only request can proceed without a full game patch.
+
+## Translation and walkthroughs
+
+### Localization and patches
+
+Detection inspects actual translated dialogue and string pairs, checks their declared language and content, and reports coverage over the recognized source units. Verified complete compatible Simplified Chinese or native Simplified Chinese can satisfy the translation stage without a generated patch. Incomplete or outdated localization only receives missing, non-duplicating additions. Traditional Chinese, ambiguous variants, inaccessible units, and possible collisions are surfaced for review. For a complete Traditional Chinese localization, pass --traditional-chinese reuse to use it, or --traditional-chinese generate to build a Simplified Chinese patch.
+
+Standalone Simplified Chinese patches use `schinese` under `game/tl/`. Compatible language menus display `简体中文` for `schinese` and `繁體中文` for `tchinese`. Custom menus may need a game-specific label and font. Supplemental patches retain the existing localization’s ID. These menu labels are independent of `outputLanguage`.
+
+A generated patch is under the game's translation/game/tl directory. Read the matching localized README before installing. On a separate playable copy, back up your installation and manually copy the managed patch file into the same tl language path under the game's game directory. For removal, delete only the installed vn_workspace.rpy and its corresponding generated cache if present. Game language selection and patch behavior must be verified in the playable copy.
+
+### Resuming translation for large games
+
+A full translation of a large Ren'Py game may take several sessions. In Codex, request `$game-translation ExampleGame` to start, then ask to resume translation for the same game and version in later sessions.
+
+1. Review a manageable batch by scene or chapter. Include alternate branches and replays, plus menus, speaker labels, prompts, and editable overlays.
+2. Add the reviewed entries to the private translation review JSON under the game's `context/` directory. Keep its `sourceFingerprint`, record where review stopped, and note unresolved entries. Keep the generated `translation/` directory and its manifest so compatible work can be reused.
+3. At the end of each batch, run `python -m tools.workspace translation ExampleGame --version 1.0 --translation-review PATH` with the saved review, then run `python -m tools.workspace validate ExampleGame translation`. Check `translation/progress.json` for coverage.
+4. Continue from the next uncovered section. Keep the patch marked partial while coverage or source verification gaps remain. Static validation checks the generated patch. Full coverage also requires reviewing the dialogue and other translatable strings across the selected version.
+
+### Preview and shared styling
+
+    python -m tools.workspace preview
+    python -m tools.workspace regenerate ExampleGame
+    python -m tools.workspace regenerate --all
+
+Open `templates/walkthrough/preview.en.html`, `preview.zh-cn.html`, or `preview.zh-tw.html` directly in a browser. A game walkthrough is opened the same way. Keep each HTML file in its workspace directory so the relative assets resolve. The canonical JSON is the input to regeneration. The HTML embeds a safely serialized copy for offline use. Export progress to retain a portable backup across file URLs, browsers, and compatible game versions.
+
+Shared styling is in assets/css/styles.css. Shared interaction is in assets/js/app.js. Compatible CSS and JavaScript updates apply when the browser is refreshed. For template changes, update templates/walkthrough/index.html and templates/VERSION, regenerate the synthetic preview, and regenerate the requested game HTML. The language labels are in templates/walkthrough/messages.json. The common translation quality rules are in guidelines/localization.md.
+
+## Command-line reference
+
+### Optional command-line setup
 
 To run the tools yourself, use Python 3.12 or newer. Install the dependency from the repository root.
 
@@ -46,20 +113,7 @@ If you use a virtual environment, activate it or use its Python executable for t
 
 The version selector accepts detected version metadata or the exact path relative to original. When more than one release matches, choose the specific path from the versions command. Supply --source-language en, zh-CN, or zh-TW if the original language is known and automatic inference is inconclusive.
 
-The workflow instructions live in `.agents/skills/`. If your AI agent supports a skill picker or dollar-prefixed skill mentions, use the examples below. You can also ask the agent to read the relevant `SKILL.md` and describe the task in plain language.
-
-| Skill | Example | Work |
-|---|---|---|
-| game-analysis | $game-analysis ExampleGame | Inventory local sources, inspect localization, and review evidence |
-| game-translation | $game-translation ExampleGame | Reuse suitable localization or create a reviewed patch |
-| game-walkthrough | $game-walkthrough ExampleGame | Build the selected language’s offline walkthrough |
-| game-validate | $game-validate ExampleGame walkthrough | Validate an existing output scope |
-| game-process | $game-process ExampleGame | Coordinate analysis, the translation decision, walkthrough, and validation |
-| game-update | $game-update ExampleGame | Compare a selected release and refresh affected outputs |
-
-Analysis is a prerequisite for both translation and walkthrough. Validation can run independently. The full pipeline starts with read-only source discovery, saves analysis and the localization decision, generates a patch where supported and required, generates the walkthrough, then validates and reports. End-to-end processing pauses on a blocking prerequisite. A walkthrough-only request can proceed without a full game patch.
-
-## Output language and paths
+### Output language and paths
 
 Set `outputLanguage` in `config.json` to `eng` or `en` for English, `zh-cn` for Simplified Chinese, or `zh-tw` for Traditional Chinese. The supplied `config.json` defaults to `zh-CN`. The tool falls back to `en` when the config file or setting is absent.
 
@@ -78,7 +132,7 @@ Walkthrough wording, UI, and reports follow this setting. Game source language a
 
 Changing the setting and running the workflow creates or updates the selected language's variant. Language variants can coexist.
 
-## Independent commands
+### Independent commands
 
     python -m tools.workspace translation ExampleGame --version 1.0 --translation-review PATH
     python -m tools.workspace walkthrough ExampleGame --version 1.0 --walkthrough-review PATH
@@ -91,7 +145,7 @@ Changing the setting and running the workflow creates or updates the selected la
 
 Validation checks scope-specific artifacts and source fingerprints. It writes validation reports without regenerating canonical data. PASS means the listed static checks passed. WARNING and UNVERIFIED identify coverage gaps. SKIPPED records an intentional decision. Run status to see the active language's process checkpoint. To resume, repeat process with the same game, version, and review inputs. Verified source inventory and compatible patch data can be reused. An update rechecks localization, compares source hashes, and backs up replaced version-dependent products under the game's backups directory.
 
-## Review inputs
+### Review inputs
 
 The CLI performs deterministic work. An AI agent or human supplies semantic review and translation. After running analysis, use the current sourceFingerprint from context/game-info.json and script references, stable IDs, and source text from context/script-analysis.json. Keep review inputs private under the game directory. Fingerprint and language checks prevent stale localized reviews from being applied. The workspace retains accepted review batches for the selected language and fingerprint.
 
@@ -110,25 +164,9 @@ This example shows a dialogue translation record.
       "original": [["keeper", "Will you answer the signal?"]],
       "translated": ["你会回应信号吗？"] }
 
-## Localization and patches
+## Project reference
 
-Detection inspects actual translated dialogue and string pairs, checks their declared language and content, and reports coverage over the recognized source units. Verified complete compatible Simplified Chinese or native Simplified Chinese can satisfy the translation stage without a generated patch. Incomplete or outdated localization only receives missing, non-duplicating additions. Traditional Chinese, ambiguous variants, inaccessible units, and possible collisions are surfaced for review. For a complete Traditional Chinese localization, pass --traditional-chinese reuse to use it, or --traditional-chinese generate to build a Simplified Chinese patch.
-
-Standalone Simplified Chinese patches use `schinese` under `game/tl/`. Compatible language menus display `简体中文` for `schinese` and `繁體中文` for `tchinese`. Custom menus may need a game-specific label and font. Supplemental patches retain the existing localization’s ID. These menu labels are independent of `outputLanguage`.
-
-A generated patch is under the game's translation/game/tl directory. Read the matching localized README before installing. On a separate playable copy, back up your installation and manually copy the managed patch file into the same tl language path under the game's game directory. For removal, delete only the installed vn_workspace.rpy and its corresponding generated cache if present. Game language selection and patch behavior must be verified in the playable copy.
-
-## Preview and shared styling
-
-    python -m tools.workspace preview
-    python -m tools.workspace regenerate ExampleGame
-    python -m tools.workspace regenerate --all
-
-Open `templates/walkthrough/preview.en.html`, `preview.zh-cn.html`, or `preview.zh-tw.html` directly in a browser. A game walkthrough is opened the same way. Keep each HTML file in its workspace directory so the relative assets resolve. The canonical JSON is the input to regeneration. The HTML embeds a safely serialized copy for offline use. Export progress to retain a portable backup across file URLs, browsers, and compatible game versions.
-
-Shared styling is in assets/css/styles.css. Shared interaction is in assets/js/app.js. Compatible CSS and JavaScript updates apply when the browser is refreshed. For template changes, update templates/walkthrough/index.html and templates/VERSION, regenerate the synthetic preview, and regenerate the requested game HTML. The language labels are in templates/walkthrough/messages.json. The common translation quality rules are in guidelines/localization.md.
-
-## Repository structure
+### Repository structure
 
 | Path | Contents |
 |---|---|
@@ -143,11 +181,11 @@ Shared styling is in assets/css/styles.css. Shared interaction is in assets/js/a
 
 Git ignores game-specific files. An existing tracked file stays tracked after an ignore rule is added. Back up game directories, private reviewed inputs, generated files, and browser progress separately.
 
-## Verification
+### Verification
 
 Setup passed the synthetic workspace test suite and the frontmatter validator for all six skills. Chrome opened both previews directly from disk and passed the interaction checks for choices and route filters, theme switching, spoiler reveal and search, mobile width, and progress import and export. Fixture processing exercised evidence citations, skipped and generated patch paths, scoped validation, checkpoint resume, and independent English and Chinese outputs. The game library contains just the Git placeholder.
 
-## Verification scope and limits
+### Verification scope and limits
 
 The parser supports readable Ren'Py source and readable script members in standard RPA-3.0 archives. When a matching RPYC2 companion contains transformed script data, analysis recovers dialogue IDs for simple statements whose file, line, speaker, and text match the readable source. Compiled-only RPYC, encrypted or unknown formats, dynamic Python logic, complex menus and screens, and some nonliteral Ren'Py statements require a trusted source export or manual investigation. For a compiled-only game, place a trusted readable export for the selected version under the game's context/source-exports directory. Mirror paths relative to the Ren'Py game directory, then pass --source-export context/source-exports/VERSION. The workspace checks and fingerprints those files with the originals. Keep source extracts and reviews private. The archive reader does not execute scripts, and the CLI does not invoke a Ren'Py runtime.
 
