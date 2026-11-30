@@ -29,10 +29,6 @@ Version: {{GAME_VERSION}}
 
 {{BRANCHING_OUTCOMES}}
 
-### Source References
-
-{{SOURCE_REFERENCES}}
-
 ## Unresolved Information
 
 {{UNRESOLVED_INFORMATION}}

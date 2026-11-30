@@ -20,8 +20,9 @@ def generate_walkthrough(game, info, evidence, language, review=None, strings=No
     review_path = game / "walkthrough" / localized("review.json", language)
     previous_review, submitted = saved_review(review_path, review, info["sourceFingerprint"], language)
     merged = {**previous_review, **submitted}
-    if "choices" in submitted:
-        merged["choices"] = {**previous_review.get("choices", {}), **submitted["choices"]}
+    for key in ("choices", "captionEvidence"):
+        if key in submitted:
+            merged[key] = {**previous_review.get(key, {}), **submitted[key]}
     if "annotations" in submitted:
         annotations = {(item["choiceId"], item["optionId"]): item for item in previous_review.get("annotations", [])}
         for item in submitted["annotations"]:
@@ -82,6 +83,9 @@ def process(game, entry, language, scope="process", *, source_language=None, ana
     outcomes = {}
     info = None
     change_summary = {}
+    translation_coverage = labels["unknown"]
+    walkthrough_coverage = labels["unknown"]
+    walkthrough_translation_source = labels["unknown"]
 
     def checkpoint(stage, status, verification=None):
         progress["currentStage"] = stage
@@ -116,8 +120,9 @@ def process(game, entry, language, scope="process", *, source_language=None, ana
         stage = "translation"
         checkpoint(stage, "running")
         translation_status, strings = create_patch(game, info, evidence, language, translation_review, root)
-        progress["stages"][stage]["decision"] = info["localization"]["translationDecision"]
-        progress["stages"][stage]["required"] = info["localization"]["translationRequired"]
+        translation_stage = progress["stages"][stage]
+        translation_stage["decision"] = info["localization"]["translationDecision"]
+        translation_stage["required"] = info["localization"]["translationRequired"]
         if translation_status == "blocked":
             progress["warnings"].append(("reviewed-translations-required" if info["localization"]["translationRequired"]
                                          else info["localization"]["decisionReason"] or "reviewed-translations-required"))
@@ -126,6 +131,15 @@ def process(game, entry, language, scope="process", *, source_language=None, ana
             outcomes[stage] = validate_scope(game, info, stage, language, root)
             if outcomes[stage]["status"] == "FAIL":
                 raise ValueError("; ".join(outcomes[stage]["errors"]))
+            if translation_status == "skipped":
+                translation_stage["skipReason"] = translation_stage["decision"]
+                coverage = info["localization"]["existingChinese"]["coveragePercentage"]
+                if coverage is not None:
+                    translation_coverage = f"{coverage:g}%"
+            else:
+                translation_stage["output"] = patch_info(game)["path"]
+                summary = read_json(game / "translation/progress.json")["summary"]
+                translation_coverage = f'{summary["completed"]} / {summary["total"]}'
             checkpoint(stage, translation_status, outcomes[stage]["status"])
             stage = "walkthrough"
             checkpoint(stage, "running")
@@ -134,6 +148,10 @@ def process(game, entry, language, scope="process", *, source_language=None, ana
             outcomes[stage] = validate_scope(game, info, stage, language, root)
             if outcomes[stage]["status"] == "FAIL":
                 raise ValueError("; ".join(outcomes[stage]["errors"]))
+            walkthrough = read_json(canonical_path(game, language))
+            choice_count = sum(len(chapter["choices"]) for chapter in walkthrough["chapters"])
+            walkthrough_coverage = f'{labels["choices"]} ({choice_count})'
+            walkthrough_translation_source = labels[walkthrough["metadata"]["translationSource"]]
             checkpoint(stage, status, outcomes[stage]["status"])
             stage = "finalValidation"
             final = "WARNING" if any(result["status"] == "WARNING" for result in outcomes.values()) else "PASS"
@@ -157,11 +175,13 @@ def process(game, entry, language, scope="process", *, source_language=None, ana
     localization = (info or {}).get("localization", {})
     detected = localization.get("existingChinese", {})
     report = game / "context" / localized("processing-report.md", language)
+    stage_statuses = {key: labels["partialStatus"] if item["status"] == "partial" else labels.get(item["status"], item["status"])
+                      for key, item in progress["stages"].items()}
     values = {
         "GAME_TITLE": game.name, "GAME_VERSION": entry["version"] or entry["selection"], "DATE": now(),
         "PROCESSING_STATUS": labels["partialStatus"] if overall == "partial" else labels.get(overall, overall),
-        "STAGE_ROWS": "\n".join(table_row(labels.get(key, key), labels["partialStatus"] if item["status"] == "partial" else labels.get(item["status"], item["status"]),
-                              item.get("validationStatus", "—"), item.get("output", "—"))
+        "STAGE_ROWS": "\n".join(table_row(labels.get(key, key), stage_statuses[key],
+                              item.get("validationStatus", "—"), item.get("output", labels.get(item.get("skipReason"), "—")))
                               for key, item in progress["stages"].items()),
         "CHINESE_DETECTED": labels.get(str(detected.get("detected")).lower(), labels["unknown"]),
         "CHINESE_VARIANT": detected.get("variant") or labels["unknown"],
@@ -171,6 +191,10 @@ def process(game, entry, language, scope="process", *, source_language=None, ana
         "TRANSLATION_REQUIRED": labels.get(str(localization.get("translationRequired")).lower(), labels["unknown"]),
         "DECISION_REASON": labels.get(localization.get("decisionReason"), labels["unknown"]),
         "LOCALIZATION_VERIFICATION": labels["staticOnly"],
+        "ANALYSIS_STATUS": stage_statuses["analysis"],
+        "TRANSLATION_STATUS": stage_statuses["translation"], "TRANSLATION_COVERAGE": translation_coverage,
+        "WALKTHROUGH_STATUS": stage_statuses["walkthrough"], "WALKTHROUGH_COVERAGE": walkthrough_coverage,
+        "TRANSLATION_SOURCE": walkthrough_translation_source,
         "REUSED_WORK": ", ".join(labels.get(key, key) for key, item in progress["stages"].items()
                                   if item["status"] == "reused") or labels["none"],
         "COMPLETED_WORK": ", ".join(labels.get(key, key) for key, item in progress["stages"].items()

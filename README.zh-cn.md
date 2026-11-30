@@ -77,7 +77,7 @@
 | 处理报告 | `context/processing-report.en.md` | `context/processing-report.zh-cn.md` | `context/processing-report.zh-tw.md` |
 | 处理进度 | `context/processing-progress.en.json` | `context/processing-progress.zh-cn.json` | `context/processing-progress.zh-tw.json` |
 
-更改设置后重新运行工作流程，即可生成或更新所选语言的文件。各语言版本可以并存。角色关系概览表包含「证据」列。审核后的每一行都会引用脚本并说明关系判断的依据。
+更改设置后重新运行工作流程，即可生成或更新所选语言的文件。各语言版本可以并存。
 
 ## 独立命令
 
@@ -98,11 +98,11 @@
 
 | 参数 | 所需字段与内容 |
 |---|---|
-| `--analysis-review` | `sourceFingerprint`、`outputLanguage`，以及可选的 `characters`、`story-summary`、`relationships` 和 `game-mechanics` 对象。对象键对应模板占位符。每个审核字段包含文字和至少一条证据引用。`relationships` 可包含关系行。审核完所有必需部分后将 `reviewComplete` 设为 `true`。有字段缺失时，审核仍为部分完成。 |
+| `--analysis-review` | `sourceFingerprint`、`outputLanguage`，以及可选的 `characters`、`story-summary`、`relationships` 和 `game-mechanics` 对象。对象键对应模板占位符。每个审核字段包含文字，可选填证据引用。`relationships` 可包含关系行。审核完所有必需部分后将 `reviewComplete` 设为 `true`。有字段缺失时，审核仍为部分完成。 |
 | `--translation-review` | `sourceFingerprint`、以完整原文为键的 `strings`，以及包含 `id`、原始说话者与文本对、按同样顺序排列的译文的对话记录。使用当前游戏版本中的真实 ID。对于原文中未显式声明的 ID，需要提供可读翻译模板中的 `templateSource` 和对应对话的来源引用。 |
 | `--walkthrough-review` | `sourceFingerprint`、`outputLanguage` 和 `choices`。`choices` 以稳定的选择 ID 或选项 ID 为键，分别记录选择提示或选项文字。可选的 `routes`、`chapters`、`achievements`、`annotations` 用于提供有证据支持的攻略内容。 |
 
-来源引用包含相对于游戏脚本目录的 `file`、从 1 开始计数的 `line` 和可选的 `label`。角色关系行包含 `character`、`relatedCharacter`、`relationship`、`confidence`、`summary` 和 `evidence` 数组。`character` 和 `relatedCharacter` 使用译名，原名不同时提供 `originalCharacter` 和 `originalRelatedCharacter`。报告以「译名 (原名)」显示。章节包含 `id`、`title` 和 `choiceIds`。选项注释包含 `choiceId`、`optionId` 和 `evidence`，还可提供攻略数据架构中的 `recommendations`、`consequences` 或 `flags`。记录每项建议所依据的脚本证据，略过证据不足的判断。
+来源引用包含相对于游戏脚本目录的 `file`、从 1 开始计数的 `line` 和可选的 `label`。角色关系行包含 `character`、`relatedCharacter`、`relationship` 和 `confidence`，证据可选。`character` 和 `relatedCharacter` 使用译名，原名不同时提供 `originalCharacter` 和 `originalRelatedCharacter`。报告以「译名 (原名)」显示。章节包含 `id`、`title` 和 `choiceIds`。选项注释包含 `choiceId`、`optionId` 和 `evidence`，还可提供攻略数据架构中的 `recommendations`、`consequences` 或 `flags`。记录每项建议所依据的脚本证据，略过证据不足的判断。
 
 以下示例分别展示一个已审核字段和一条对话翻译记录。
 

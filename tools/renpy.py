@@ -127,7 +127,7 @@ def parse_source(filename, text):
             if code.endswith(":"):
                 i = block_end(rows, i - 1)
             continue
-        if re.fullmatch(r"menu(?:\s+[\w.]+)?:", code):
+        if re.fullmatch(r"menu(?:\s+[\w.]+)?(?:\s*\(.*\))?\s*:", code):
             end = block_end(rows, i - 1)
             option_indent = rows[i][1] if i < end else indent
             options = []

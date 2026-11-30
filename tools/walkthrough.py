@@ -2,6 +2,7 @@
 import html
 import json
 import os
+import re
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 
@@ -10,6 +11,7 @@ from .common import (ROOT, atomic_write, localized, read_json, safe_target,
 from .documents import PLACEHOLDER, messages
 
 ASSETS = {"CSS_PATH": "assets/css/styles.css", "JS_PATH": "assets/js/app.js"}
+CAPTION_VARIABLE = re.compile(r"\[[A-Za-z_]\w*(?:![A-Za-z]+)?\]")
 
 
 def now():
@@ -35,6 +37,7 @@ def display_text(original, identifier, source, language, existing, patch, review
 
 
 def build_choices(info, analysis, language, labels, review=None, patch=None, root=ROOT):
+    from .analysis import valid_ref
     from .localization import VARIANTS, language_hint, actual_chinese
 
     review, patch = review or {}, patch or {}
@@ -42,6 +45,7 @@ def build_choices(info, analysis, language, labels, review=None, patch=None, roo
                    or review.get("outputLanguage") != language):
         raise ValueError("Walkthrough review language or source fingerprint does not match.")
     reviewed = review.get("choices", {})
+    captions = review.get("captionEvidence", {})
     source_language = info["sourceLanguage"]
     index = analysis["localizations"]
     existing = {}
@@ -68,10 +72,18 @@ def build_choices(info, analysis, language, labels, review=None, patch=None, roo
                 used_sources.add(provenance)
             options = []
             for option in choice["options"]:
-                display, provenance = display_text(option["original"], option["id"], source_language,
+                original = option["original"]
+                caption = captions.get(option["id"])
+                if caption is not None and CAPTION_VARIABLE.fullmatch(original):
+                    resolved, source = caption.get("originalCaption"), caption.get("source")
+                    if (not isinstance(resolved, str) or not resolved.strip() or not valid_ref(source, analysis)
+                            or source["file"] != option["source"]["file"]):
+                        raise ValueError("Reviewed option caption needs matching script evidence.")
+                    original = resolved
+                display, provenance = display_text(original, option["id"], source_language,
                                                   language, existing, patch, reviewed)
                 used_sources.add(provenance)
-                options.append({**option, "displayText": display, "translationSource": provenance,
+                options.append({**option, "original": original, "displayText": display, "translationSource": provenance,
                                 "recommendations": [], "consequences": [],
                                 "flags": {"missable": False, "routeLocking": False}})
             unresolved = any(option["unresolved"] for option in options)

@@ -64,6 +64,10 @@ class FixtureWorkspace(unittest.TestCase):
         first = self.process()
         self.assertIn(first["status"], {"completed", "partial"}, first)
         self.assertEqual(first["validation"]["translation"]["status"], "SKIPPED")
+        report = Path(first["report"]).read_text(encoding="utf-8")
+        self.assertIn("| Translation | Skipped | SKIPPED | Reuse existing localization |", report)
+        self.assertIn("walkthrough/index.en.html", report)
+        self.assertNotIn("vn_workspace.rpy", report)
         self.assertFalse((self.game / "translation").exists())
         en = canonical_path(self.game, "en")
         en_before = en.read_bytes()
@@ -80,7 +84,7 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertEqual(en_before, en.read_bytes())
         self.assertEqual(before, inventory(self.entry))
         self.assertTrue((self.game / "context/processing-progress.zh-cn.json").is_file())
-        self.assertIn("| 角色 | 关联角色 | 关系 | 可信度 | 证据 |",
+        self.assertIn("| 角色 | 关联角色 | 关系 | 可信度 |\n",
                       (self.game / "context/relationships.zh-cn.md").read_text(encoding="utf-8"))
         self.assertEqual(validate_outputs(self.game, "zh-CN", ("walkthrough",), self.workspace)[0]["status"], "PASS")
 
@@ -98,26 +102,26 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertEqual(validate_outputs(self.game, "zh-TW", ("walkthrough",), self.workspace)[0]["status"], "WARNING")
         self.assertIn(str(tw.with_name("index.zh-tw.html")), run(arguments(["regenerate", "--all"]), self.workspace))
 
-    def test_evidence_rows_and_validation_is_read_only(self):
+    def test_analysis_accepts_optional_evidence(self):
         _, fingerprint = inventory(self.entry)
         review = {"outputLanguage": "en", "sourceFingerprint": fingerprint, "relationships": {"rows": [{
             "character": "Keeper", "relatedCharacter": "Player", "relationship": "Asks for help",
             "originalCharacter": "The Keeper", "originalRelatedCharacter": "Player",
-            "confidence": "Inferred", "summary": "The keeper asks the player to answer the signal.",
-            "evidence": [{"file": "script.rpy", "line": 6, "label": "start"}],
-        }]}}
+            "confidence": "Inferred",
+        }], "RELATIONSHIP_DEVELOPMENT": {"text": "The keeper asks the player to answer the signal."}}}
         self.process(scope="analysis", analysis_review=review)
         report = self.game / "context/relationships.en.md"
         text = report.read_text(encoding="utf-8")
-        self.assertIn("| Keeper (The Keeper) | Player | Asks for help |", text)
-        self.assertIn("script.rpy:6 (start)", text)
+        self.assertIn("| Keeper (The Keeper) | Player | Asks for help | Inferred |\n", text)
+        self.assertNotIn("## Source References", text)
+        self.assertIn("The keeper asks the player to answer the signal.", text)
         evidence_path = analysis_path(self.game)
         before = evidence_path.read_bytes()
         validate_outputs(self.game, "en", ("analysis",), self.workspace)
         self.assertEqual(before, evidence_path.read_bytes())
         invalid = copy.deepcopy(review)
-        invalid["relationships"]["rows"][0]["evidence"][0]["line"] = 999
-        with self.assertRaisesRegex(ValueError, "require valid script evidence"):
+        invalid["relationships"]["rows"][0]["evidence"] = [{"file": "script.rpy", "line": 999}]
+        with self.assertRaisesRegex(ValueError, "Invalid evidence for relationship row"):
             self.process(scope="analysis", analysis_review=invalid)
 
     def test_translation_gate_and_reviewed_patch(self):
@@ -145,7 +149,12 @@ class FixtureWorkspace(unittest.TestCase):
         script = (self.game / "translation/game/tl/schinese/vn_workspace.rpy").read_text(encoding="utf-8")
         self.assertIn("translate schinese keeper_signal:", script)
         self.assertIn('language_titles["schinese"] = "简体中文"', script)
-        self.assertIn(self.process()["status"], {"completed", "partial"})
+        result = self.process()
+        self.assertIn(result["status"], {"completed", "partial"})
+        report = Path(result["report"]).read_text(encoding="utf-8")
+        self.assertIn("| Translation | Reused | PASS | translation/game/tl/schinese/vn_workspace.rpy |", report)
+        self.assertIn("| Walkthrough | Walkthrough choices (", report)
+        self.assertIn("walkthrough/index.en.html", report)
 
     def test_update_invalidates_affected_sources(self):
         self.process()
@@ -242,8 +251,13 @@ class SharedTests(unittest.TestCase):
             self.assertIn("../../assets/css/styles.css", html)
 
     def test_static_options_effects_and_conditions(self):
-        data = parse_source("script.rpy", (FIXTURE / "game/script.rpy").read_text(encoding="utf-8-sig"))
+        script = (FIXTURE / "game/script.rpy").read_text(encoding="utf-8-sig")
+        data = parse_source("script.rpy", script)
         self.assertEqual(len(data["choices"]), 2)
+        parameterized = parse_source("script.rpy", script.replace("menu:", "menu(yoffset=200):"))
+        self.assertEqual(len(parameterized["choices"]), len(data["choices"]))
+        self.assertEqual(parameterized["choices"][0]["options"][0]["effects"],
+                         data["choices"][0]["options"][0]["effects"])
         self.assertEqual(len(data["dialogue"]), 3)
         first, second = data["choices"]
         self.assertEqual(first["options"][0]["effects"][0]["operation"], "add")

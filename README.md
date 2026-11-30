@@ -77,7 +77,7 @@ Walkthrough wording, UI, writeups, and reports follow this setting. Game source 
 | Pipeline report | context/processing-report.en.md | context/processing-report.zh-cn.md | context/processing-report.zh-tw.md |
 | Pipeline checkpoint | context/processing-progress.en.json | context/processing-progress.zh-cn.json | context/processing-progress.zh-tw.json |
 
-Changing the setting and running the workflow creates or updates the selected language's variant. Language variants can coexist. Relationship overview rows include an Evidence column. A reviewed row cites the script and explains what supports the relationship.
+Changing the setting and running the workflow creates or updates the selected language's variant. Language variants can coexist.
 
 ## Independent commands
 
@@ -98,11 +98,11 @@ The CLI performs deterministic work. An AI agent or human supplies semantic revi
 
 | Flag | Required fields and content |
 |---|---|
-| --analysis-review | sourceFingerprint, outputLanguage, and optional objects keyed by characters, story-summary, relationships, and game-mechanics. Keys match template placeholders. Each reviewed field carries text and one or more evidence refs. The relationships object can include rows. Set reviewComplete to true after reviewing all required sections. Omitted fields keep the review partial. |
+| --analysis-review | sourceFingerprint, outputLanguage, and optional objects keyed by characters, story-summary, relationships, and game-mechanics. Keys match template placeholders. Each reviewed field carries text. An evidence list is optional. The relationships object can include rows. Set reviewComplete to true after reviewing all required sections. Omitted fields keep the review partial. |
 | --translation-review | sourceFingerprint, strings keyed by exact original wording, and dialogue records containing id, original speaker/text pairs, and translated strings in matching order. Use genuine current game IDs. A nonexplicit ID needs templateSource from a readable translation template plus a source reference to the matching dialogue. |
 | --walkthrough-review | sourceFingerprint, outputLanguage, choices keyed by stable choice ID for prompts or option ID for wording. Optional routes, chapters, achievements, and annotations provide evidence-backed editorial details. |
 
-A source reference has file relative to the game script directory, line starting at 1, and optional label. A relationship row has character, relatedCharacter, relationship, confidence, summary, and an evidence array. Use character and relatedCharacter for the translated names. Supply originalCharacter and originalRelatedCharacter when the original names differ. The report shows each pair as Translated Name (Original Name). A chapter has id, title, and choiceIds. An option annotation has choiceId, optionId, evidence, and any of recommendations, consequences, or flags from the choices schema. Record how each recommendation follows from the script. Skip claims with insufficient evidence.
+A source reference has file relative to the game script directory, line starting at 1, and optional label. A relationship row has character, relatedCharacter, relationship, and confidence. Supporting evidence is optional. Use character and relatedCharacter for the translated names. Supply originalCharacter and originalRelatedCharacter when the original names differ. The report shows each pair as Translated Name (Original Name). A chapter has id, title, and choiceIds. An option annotation has choiceId, optionId, evidence, and any of recommendations, consequences, or flags from the choices schema. Record how each recommendation follows from the script. Skip claims with insufficient evidence.
 
 These fragments show a reviewed field and a dialogue translation record.
 

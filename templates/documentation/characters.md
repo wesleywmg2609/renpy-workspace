@@ -39,10 +39,6 @@ Status: {{ANALYSIS_STATUS}}
 
 {{LOCALIZATION_NOTES}}
 
-### Source References
-
-{{SOURCE_REFERENCES}}
-
 ### Unresolved Information
 
 {{UNRESOLVED_INFORMATION}}

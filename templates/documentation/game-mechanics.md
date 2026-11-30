@@ -36,7 +36,3 @@ Version: {{GAME_VERSION}}
 ## Unresolved Dynamic Logic
 
 {{UNRESOLVED_LOGIC}}
-
-## Source References
-
-{{SOURCE_REFERENCES}}

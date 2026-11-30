@@ -11,7 +11,7 @@ Require an explicit game and a resolved local version. Accept a known source lan
 
 ## Workflow
 
-1. Run analysis using game-analysis and inspect game-info.json and script-analysis.json. Prepare the required evidence-backed review batches.
+1. Run analysis using game-analysis and inspect game-info.json and script-analysis.json. Prepare review batches for the analysis writeups. Supporting references are optional.
 2. Check the localization decision. Invoke the game-translation workflow only when needed. A verified intentional skip satisfies the translation gate. Resolve a blocked decision before continuing.
-3. Prepare the game-walkthrough review input in the configured language. Run python -m tools.workspace process GAME with the same version and any review arguments. It coordinates analysis, localization decision, patch, walkthrough, validation, and reporting. Use game-validate to check a reported failure.
-4. Read context/processing-progress.<lang>.json and the matching report before resuming. Keep verified and compatible outputs. Report partial or blocked stages and state whether verification was static, semantic, browser-based, or in-game.
+3. Prepare the game-walkthrough review input in the configured language. Run `python -m tools.workspace process GAME` with the same version and any review arguments. It coordinates analysis, localization decision, patch, walkthrough, validation, and reporting. Use game-validate to check a reported failure.
+4. Verify that `context/processing-report.<lang>.md` records the actual translation and walkthrough results, their validation status, and the output paths where available. Include the reason for a skipped or blocked stage. Read the matching processing checkpoint before resuming and reuse verified compatible outputs. State whether verification was static, semantic, browser-based, or in-game.

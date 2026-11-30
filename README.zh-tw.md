@@ -79,7 +79,7 @@
 | 處理報告 | `context/processing-report.en.md` | `context/processing-report.zh-cn.md` | `context/processing-report.zh-tw.md` |
 | 處理進度 | `context/processing-progress.en.json` | `context/processing-progress.zh-cn.json` | `context/processing-progress.zh-tw.json` |
 
-更改設定後重新執行工作流程，即可產生或更新所選語言的檔案。各語言版本可以並存。角色關係總覽表包含「證據」列。審閱後的每一行都會引用腳本並說明關係判斷的依據。
+更改設定後重新執行工作流程，即可產生或更新所選語言的檔案。各語言版本可以並存。
 
 ## 獨立命令
 
@@ -100,11 +100,11 @@
 
 | 參數 | 所需欄位與內容 |
 |---|---|
-| `--analysis-review` | `sourceFingerprint`、`outputLanguage`，以及可選的 `characters`、`story-summary`、`relationships` 和 `game-mechanics` 物件。物件鍵對應範本預留位置。每個審閱欄位包含文字和至少一條證據引用。`relationships` 可包含關係行。審閱完所有必填部分後將 `reviewComplete` 設為 `true`。有欄位缺失時，審閱仍為部分完成。 |
+| `--analysis-review` | `sourceFingerprint`、`outputLanguage`，以及可選的 `characters`、`story-summary`、`relationships` 和 `game-mechanics` 物件。物件鍵對應範本預留位置。每個審閱欄位包含文字，證據可選填。`relationships` 可包含關係行。審閱完所有必填部分後將 `reviewComplete` 設為 `true`。有欄位缺失時，審閱仍為部分完成。 |
 | `--translation-review` | `sourceFingerprint`、以完整原文為鍵的 `strings`，以及包含 `id`、原始說話者與文字配對、按同樣順序排列的譯文的對話記錄。使用目前遊戲版本中的真實 ID。對於原文中未明確宣告的 ID，需要提供可讀翻譯範本中的 `templateSource` 和對應對話的來源參照。 |
 | `--walkthrough-review` | `sourceFingerprint`、`outputLanguage` 和 `choices`。`choices` 以穩定的選擇 ID 或選項 ID 為鍵，分別記錄選擇提示或選項文字。可選的 `routes`、`chapters`、`achievements`、`annotations` 用於提供有證據支援的攻略內容。 |
 
-來源參照包含相對於遊戲腳本資料夾的 `file`、從 1 開始計數的 `line` 和可選的 `label`。角色關係行包含 `character`、`relatedCharacter`、`relationship`、`confidence`、`summary` 和 `evidence` 陣列。`character` 和 `relatedCharacter` 使用譯名，原名不同時提供 `originalCharacter` 和 `originalRelatedCharacter`。報告以「譯名 (原名)」顯示。章節包含 `id`、`title` 和 `choiceIds`。選項註解包含 `choiceId`、`optionId` 和 `evidence`，還可提供攻略資料架構中的 `recommendations`、`consequences` 或 `flags`。記錄每項建議所依據的腳本證據，略過證據不足的判斷。
+來源參照包含相對於遊戲腳本資料夾的 `file`、從 1 開始計數的 `line` 和可選的 `label`。角色關係行包含 `character`、`relatedCharacter`、`relationship` 和 `confidence`，證據可選填。`character` 和 `relatedCharacter` 使用譯名，原名不同時提供 `originalCharacter` 和 `originalRelatedCharacter`。報告以「譯名 (原名)」顯示。章節包含 `id`、`title` 和 `choiceIds`。選項註解包含 `choiceId`、`optionId` 和 `evidence`，還可提供攻略資料架構中的 `recommendations`、`consequences` 或 `flags`。記錄每項建議所依據的腳本證據，略過證據不足的判斷。
 
 以下範例分別展示一個已審閱欄位和一條對話翻譯記錄。
 

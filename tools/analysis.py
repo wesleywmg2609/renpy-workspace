@@ -1,4 +1,4 @@
-"""Shared static analysis and evidence-backed writeups."""
+"""Shared static analysis and reviewed writeups."""
 import re
 
 from .common import (ROOT, atomic_write, backup_existing, localized, read_json, stable_id,
@@ -22,7 +22,7 @@ REVIEWED_KEYS = {
                        "ROUTE_REQUIREMENTS", "UNLOCK_REQUIREMENTS", "EXCLUSIVE_OUTCOMES"},
     "relationships": {"RELATIONSHIP_DEVELOPMENT", "FORMS_OF_ADDRESS", "ROUTE_DEPENDENCIES"},
 }
-ANALYSIS_CACHE_VERSION = 5
+ANALYSIS_CACHE_VERSION = 6
 
 
 def analysis_path(game):
@@ -151,16 +151,15 @@ def valid_ref(ref, analysis):
 def reviewed_fields(section, allowed, analysis):
     if not isinstance(section, dict):
         raise ValueError("Reviewed document sections must be an object.")
-    values, references = {}, []
+    values = {}
     for field, item in section.items():
         if field not in allowed or not isinstance(item, dict) or not isinstance(item.get("text"), str) or not item["text"].strip():
             raise ValueError(f"Unknown or malformed analysis field: {field}")
         refs = item.get("evidence", [])
-        if not refs or not all(valid_ref(ref, analysis) for ref in refs):
-            raise ValueError(f"Invalid or missing evidence for {field}.")
+        if not isinstance(refs, list) or not all(valid_ref(ref, analysis) for ref in refs):
+            raise ValueError(f"Invalid evidence for {field}.")
         values[field] = item["text"]
-        references.extend(cite({**ref, "label": ref.get("label")}) for ref in refs)
-    return values, references
+    return values
 
 
 def relationship_name(translated, original):
@@ -183,23 +182,19 @@ def write_analysis_docs(game, info, analysis, language, review, root):
         if not isinstance(section, dict):
             raise ValueError(f"Expected reviewed fields for {name}")
         fields = {key: value for key, value in section.items() if key != "rows"}
-        values, refs = reviewed_fields(fields, REVIEWED_KEYS[name], analysis)
+        values = reviewed_fields(fields, REVIEWED_KEYS[name], analysis)
         is_complete = is_complete and REVIEWED_KEYS[name] <= fields.keys()
         if name == "relationships":
             rows = []
             for relation in section.get("rows", []):
                 evidence = relation.get("evidence", [])
-                if not evidence or not all(valid_ref(ref, analysis) for ref in evidence):
-                    raise ValueError("Relationship rows require valid script evidence.")
-                cites = [cite({**ref, "label": ref.get("label")}) for ref in evidence]
+                if not isinstance(evidence, list) or not all(valid_ref(ref, analysis) for ref in evidence):
+                    raise ValueError("Invalid evidence for relationship row.")
                 character = relationship_name(relation.get("character"), relation.get("originalCharacter"))
                 related = relationship_name(relation.get("relatedCharacter"), relation.get("originalRelatedCharacter"))
-                rows.append(table_row(character, related, relation["relationship"],
-                                      relation["confidence"], relation["summary"] + " · " + ", ".join(cites)))
-                refs.extend(cites)
+                rows.append(table_row(character, related, relation["relationship"], relation["confidence"]))
             is_complete = is_complete and ("rows" in section)
-            values["RELATIONSHIP_ROWS"] = "\n".join(rows) or table_row("—", "—", "—", labels["unverified"],
-                                                                      labels["missing"])
+            values["RELATIONSHIP_ROWS"] = "\n".join(rows) or table_row("—", "—", "—", labels["unverified"])
         if name == "game-mechanics":
             values["VARIABLE_ROWS"] = "\n".join(table_row(key, type(value).__name__, value, labels["unverified"])
                                                 for key, value in analysis["variables"].items())
@@ -208,7 +203,6 @@ def write_analysis_docs(game, info, analysis, language, review, root):
                 values["ROUTE_REQUIREMENTS"] = "\n".join(
                     f'- {cite(edge["source"])} → {cite(edge["destination"])}'
                     for edge in edges if edge["destination"]) or labels["unverified"]
-                refs.extend(cite(edge["source"]) for edge in edges)
             issues = [issue for script in analysis["scripts"].values() for issue in script["unresolved"]]
             issues.extend({"source": edge["source"], "expression": edge["target"]}
                           for edge in edges if edge["destination"] is None)
@@ -217,11 +211,8 @@ def write_analysis_docs(game, info, analysis, language, review, root):
         if name == "characters" and "CHARACTER_NAME" not in values:
             characters = {key: item for script in analysis["scripts"].values() for key, item in script["characters"].items()}
             if characters:
-                refs.extend(cite(character["source"]) for character in characters.values())
                 values["CHARACTER_NAME"] = labels["characters"]
                 values["ORIGINAL_NAME"] = "<br>".join(item["name"] for item in characters.values())
-        if refs:
-            values["SOURCE_REFERENCES"] = "\n".join("- " + ref for ref in dict.fromkeys(refs))
         rendered[name] = document_text(name, language, {**base, **values}, root)
     for name, text in rendered.items():
         path = game / "context" / localized(name + ".md", language)
