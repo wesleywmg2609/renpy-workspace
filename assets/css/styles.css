@@ -270,7 +270,15 @@ button:hover {
 }
 
 .card-header .complete {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
     font-size: var(--font-sm);
+}
+
+.card-header .complete input {
+    flex: none;
+    margin: 0;
 }
 
 .option {

@@ -28,10 +28,6 @@ def cell(value):
     return str(value).replace("|", r"\|").replace("\r", "").replace("\n", "<br>")
 
 
-def cite(source):
-    return f'{source["file"]}:{source["line"]}' + (f' ({source["label"]})' if source["label"] else "")
-
-
 def table_row(*values):
     return "| " + " | ".join(cell(value) for value in values) + " |"
 

@@ -1,6 +1,7 @@
 """Generate standalone Ren'Py patches from reviewed, source-matched translations."""
 import json
 import re
+from pathlib import PureWindowsPath
 
 from .common import ROOT, atomic_write, backup_existing, localized, read_json, stable_id, template, validate_json, write_json
 from .documents import messages, write_document
@@ -21,30 +22,54 @@ def source_strings(analysis):
 def assert_translation(original, translated):
     if type(translated) is not str or not translated.strip() or "\0" in translated:
         raise ValueError("A reviewed translation is empty or invalid.")
-    if sorted(TOKENS.findall(original)) != sorted(TOKENS.findall(translated)):
+    original_tags = TOKENS.findall(original)
+    translated_tags = TOKENS.findall(translated)
+    if sorted(original_tags) != sorted(translated_tags):
         raise ValueError("Translation changes interpolation placeholders or Ren'Py text tags.")
+    if original_tags == translated_tags:
+        # Retain the source's exact tag order, including legacy nesting Ren'Py renders.
+        open_text_tags(original_tags, preserve_source_order=True)
+        return
+    # Ren'Py allows styles such as italics to extend to the end of the string.
+    if open_text_tags(original_tags) != open_text_tags(translated_tags):
+        raise ValueError("Translation changes which text tags remain open at the end of the line.")
+
+
+def open_text_tags(tokens, *, preserve_source_order=False):
     stack = []
-    for tag in re.findall(r"\{(/?)(b|i|u|s|a|color|alpha|font|size|outlinecolor)(?:=[^{}]*)?\}", translated):
-        closing, name = tag
+    for token in tokens:
+        match = re.fullmatch(r"\{(/?)(b|i|u|s|a|color|alpha|font|size|outlinecolor)(?:=[^{}]*)?\}", token)
+        if not match:
+            continue
+        closing, name = match.groups()
         if closing:
-            if not stack or stack.pop() != name:
+            if not stack or (stack.pop() != name and not preserve_source_order):
                 raise ValueError("Translation has mismatched text tags.")
         else:
             stack.append(name)
-    if stack:
-        raise ValueError("Translation has unclosed text tags.")
+    return stack
 
 
 def quote(text):
     return json.dumps(text, ensure_ascii=False)
 
 
-def reviewed_dialogue(analysis, review):
-    units = [item for script in analysis["scripts"].values() for item in script["dialogue"]]
+def dialogue_lookup(analysis):
     units_by_id = {}
-    for item in units:
-        if identity := item["explicitId"]:
-            units_by_id.setdefault(identity, []).append(item)
+    units_by_line = {}
+    for script in analysis["scripts"].values():
+        for item in script["dialogue"]:
+            for identity in {item["explicitId"], item.get("compiledId")} - {None}:
+                units_by_id.setdefault(identity, []).append(item)
+            source = item["source"]
+            units_by_line.setdefault((source["file"], source["line"]), []).append(item)
+    return units_by_id, units_by_line
+
+
+def reviewed_dialogue(analysis, review, lookup=None):
+    if not review:
+        return
+    units_by_id, units_by_line = lookup if lookup is not None else dialogue_lookup(analysis)
     for row in review:
         identity = row["id"]
         if not LANGUAGE_ID.fullmatch(identity):
@@ -53,9 +78,9 @@ def reviewed_dialogue(analysis, review):
         translated = row["translated"]
         if not isinstance(originals, list) or not originals or len(originals) != len(translated):
             raise ValueError(f"Original and translated block lengths differ: {identity}")
-        explicit = units_by_id.get(identity, [])
-        if len(explicit) == 1 and originals == [[explicit[0]["speaker"], explicit[0]["text"]]]:
-            matched = explicit
+        identified = units_by_id.get(identity, [])
+        if len(identified) == 1 and originals == [[identified[0]["speaker"], identified[0]["text"]]]:
+            matched = identified
         else:
             source = row.get("templateSource")
             templates = [data["dialogue"][identity] for data in analysis["localizations"].values()
@@ -63,20 +88,23 @@ def reviewed_dialogue(analysis, review):
                          and data["dialogue"][identity]["source"] == source]
             if len(templates) != 1 or templates[0].get("complex") or originals != [
                     [speaker, text] for speaker, text, _ in templates[0]["original"]]:
-                raise ValueError(f"Cannot verify dialogue translation ID against a readable template: {identity}")
+                raise ValueError(f"Cannot verify dialogue translation ID against compiled evidence or a readable template: {identity}")
             ref = row.get("source", {})
-            first = [item for item in units if item["source"]["file"] == ref.get("file") and
-                     item["source"]["line"] == ref.get("line")]
+            first = units_by_line.get((ref.get("file"), ref.get("line")), [])
             if len(first) != 1:
                 raise ValueError(f"Dialogue review needs an exact source location: {identity}")
             block_start = first[0]["source"]["line"]
-            matched = [item for item in units if item["source"]["file"] == ref["file"]
-                       and block_start <= item["source"]["line"] < block_start + len(originals)]
+            matched = [item for line in range(block_start, block_start + len(originals))
+                       for item in units_by_line.get((ref["file"], line), [])]
             if originals != [[item["speaker"], item["text"]] for item in matched]:
                 raise ValueError(f"Dialogue source no longer matches: {identity}")
         for item, text in zip(matched, translated, strict=True):
             assert_translation(item["text"], text)
         yield identity, list(zip(matched, translated, strict=True))
+
+
+def registered_dialogue(identity, statements, existing):
+    return identity in existing or any(item.get("compiledAlternate") in existing for item, _ in statements)
 
 
 def render_patch(target, strings, analysis, review, language_menu_label=None):
@@ -93,8 +121,35 @@ def render_patch(target, strings, analysis, review, language_menu_label=None):
         review_lines.extend(("", f"translate {target} {identity}:"))
         for item, text in statements:
             speaker = item["speaker"] + " " if item["speaker"] else ""
-            review_lines.extend((f'    # {speaker}{quote(item["text"])}', f'    {speaker}{quote(text)}'))
+            transition = f' with {item["transition"]}' if item.get("transition") else ""
+            interaction = "" if item.get("interact", True) else " nointeract"
+            review_lines.extend((f'    # {speaker}{quote(item["text"])}{transition}{interaction}',
+                                 f'    {speaker}{quote(text)}{transition}{interaction}'))
     return "\n".join(review_lines) + "\n"
+
+
+def patch_path(game, target, *, recorded=None, root=ROOT):
+    if not isinstance(target, str) or not LANGUAGE_ID.fullmatch(target):
+        raise ValueError("Cannot confirm a compatible target language identifier.")
+    directory = game / "translation" / "game" / "tl" / target
+    if recorded is None:
+        config_path = root / "config.json"
+        config = read_json(config_path) if config_path.is_file() else {}
+        if not isinstance(config, dict):
+            raise ValueError("config.json must contain a JSON object.")
+        pattern = config.get("translationFilename", "{game}_{language}.rpy")
+        if not isinstance(pattern, str):
+            raise ValueError("translationFilename must be a filename or a filename pattern.")
+        game_name = re.sub(r"[^\w]+", "_", game.name.lower()).strip("_") or "game"
+        name = pattern.replace("{game}", game_name).replace("{language}", target)
+    else:
+        prefix = directory.relative_to(game).as_posix() + "/"
+        if not isinstance(recorded, str) or not recorded.startswith(prefix):
+            raise ValueError("Invalid managed translation patch path.")
+        name = recorded[len(prefix):]
+    if not re.fullmatch(r"[\w-]+(?:\.[\w-]+)*\.rpy", name) or PureWindowsPath(name).is_reserved():
+        raise ValueError("translationFilename must produce a valid .rpy filename without directories.")
+    return directory / name
 
 
 def patch_info(game):
@@ -130,25 +185,29 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT):
         assert_translation(old, new)
         strings[old] = new
     preserved = {}
+    lookup = dialogue_lookup(analysis) if (previous or {}).get("dialogue") or records.get("dialogue") else None
     if previous and previous["target"] == target:
         for record in previous.get("dialogue", []):
             try:
-                identity, _ = next(reviewed_dialogue(analysis, [record]))
+                identity, statements = next(reviewed_dialogue(analysis, [record], lookup))
             except ValueError:
                 continue
-            if identity not in index["dialogue"]:
+            if not registered_dialogue(identity, statements, index["dialogue"]):
                 preserved[identity] = record
     for record in records.get("dialogue", []):
-        identity, _ = next(reviewed_dialogue(analysis, [record]))
-        if identity in index["dialogue"]:
+        identity, statements = next(reviewed_dialogue(analysis, [record], lookup))
+        if registered_dialogue(identity, statements, index["dialogue"]):
             raise ValueError(f"Translation block already registered by the game: {identity}")
         preserved[identity] = record
     if not strings and not preserved:
         return "blocked", {}
     script = render_patch(target, strings, analysis, preserved.values(), language_menu_label)
-    path = game / "translation" / "game" / "tl" / target / "vn_workspace.rpy"
-    if previous and previous["path"] != path.relative_to(game).as_posix():
+    if previous and previous["target"] != target:
         raise ValueError("The compatible language ID changed. Archive the earlier standalone patch before regenerating.")
+    recorded = previous["path"] if previous else None
+    if previous and not isinstance(recorded, str):
+        raise ValueError("Invalid managed translation patch path.")
+    path = patch_path(game, target, recorded=recorded, root=root)
     if path.is_file() and not previous:
         raise ValueError("Existing patch script has no managed manifest.")
     built = translation_index({"generated.rpy": script})[target]
@@ -189,12 +248,16 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT):
     if not reused:
         write_json(progress_path, progress, game)
     labels = messages(language, root)
+    removal = {
+        "en": f"Remove the installed `{path.name}` and its generated cache.",
+        "zh-CN": f"移除已安装的 `{path.name}` 及其生成的缓存。",
+        "zh-TW": f"移除已安裝的 `{path.name}` 及其產生的快取。",
+    }
     values = {"GAME_TITLE": info["title"], "GAME_VERSION": info["gameVersion"] or info["originalRoot"],
               "TRANSLATION_VERSION": "1.0.0", "TRANSLATION_STATUS": labels["done"] if status == "completed" else labels["unverified"],
               "LAST_UPDATED": now(), "TRANSLATION_COVERAGE": f'{progress["summary"]["completed"]} / {progress["summary"]["total"]}',
               "VALIDATION_STATUS": labels["staticOnly"], "KNOWN_ISSUES": labels["unverified"],
-              "REMOVAL_STEPS": ("Remove only the installed vn_workspace.rpy and its generated cache."
-                                       if language == "en" else "仅移除已安装的 vn_workspace.rpy 及其生成的缓存。")}
+              "REMOVAL_INSTRUCTIONS": removal[language]}
     readme_path = game / "translation" / localized("README.md", language)
     if not reused or not readme_path.is_file():
         write_document(readme_path, "translation-readme", language, values, game, root)

@@ -11,6 +11,9 @@ translate schinese home_quiet:
     "这条小路很安静。"
 
 translate schinese strings:
+    old "Keeper"
+    new "守塔人"
+
     old "Answer the signal"
     new "回应信号"
 

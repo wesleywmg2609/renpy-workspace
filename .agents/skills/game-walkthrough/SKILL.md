@@ -9,6 +9,12 @@ description: Generate or regenerate an offline walkthrough for a requested game 
 
 Require a requested game and resolved version. Read game-analysis when its evidence is missing or stale. Use templates/walkthrough, templates/DESIGN.md, templates/data/choices.json, schemas/choices.schema.json, and schemas/walkthrough-progress.schema.json.
 
+## Character route filters
+
+- Use a stable route ID for each character with verified affection gains or relationship branch choices.
+- Link an option to each character whose affection it increases or whose shared relationship branch it opens, preserves, or closes. Cite the point change, branch condition, or flag assignment and any downstream check needed to establish the outcome.
+- Record quiz, interview, and minigame scores as choice consequences. When testing a route filter, check the visible choice cards against the linked options.
+
 ## Workflow
 
 1. Resolve config.json and reuse existing choice text in the configured language when the game or a compatible patch already provides it. A walkthrough request can proceed without producing a full game patch.

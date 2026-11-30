@@ -50,12 +50,12 @@ def generate_walkthrough(game, info, evidence, language, review=None, strings=No
     return data["metadata"]["analysisStatus"], destination
 
 
-def process(game, entry, language, scope="process", *, source_language=None, analysis_review=None,
+def process(game, entry, language, scope="process", *, source_language=None,
             translation_review=None, walkthrough_review=None, root=ROOT, traditional=None):
     files, fingerprint = inventory(entry)
     if scope in {"analysis", "translation", "walkthrough"}:
-        info, evidence, changes, reused = run_analysis(game, entry, files, fingerprint, language,
-                                                       analysis_review, source_language, root, traditional)
+        info, evidence, changes, reused = run_analysis(game, entry, files, fingerprint,
+                                                      source_language, root, traditional)
         if scope == "analysis":
             result = {"status": "reused" if reused else info["analysisStatus"], "changes": changes}
         elif scope == "translation":
@@ -104,8 +104,8 @@ def process(game, entry, language, scope="process", *, source_language=None, ana
     stage = "analysis"
     try:
         checkpoint(stage, "running")
-        info, evidence, change_summary, reused = run_analysis(game, entry, files, fingerprint, language,
-                                                              analysis_review, source_language, root, traditional)
+        info, evidence, change_summary, reused = run_analysis(game, entry, files, fingerprint,
+                                                      source_language, root, traditional)
         progress["gameId"] = info["gameId"]
         if previous and previous["sourceFingerprint"] == fingerprint and not any(
                 change_summary.get(key) for key in ("added", "changed", "removed")):

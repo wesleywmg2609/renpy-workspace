@@ -1,6 +1,6 @@
 ---
 name: game-analysis
-description: Analyze accessible Ren'Py scripts, existing localization, characters, choices, and game mechanics for a requested local game.
+description: Analyze a requested local Ren'Py game and complete its Simplified Chinese localization when needed.
 ---
 
 # Game Analysis
@@ -12,6 +12,7 @@ Require the exact directory name under games and original files placed by the us
 ## Workflow
 
 1. Run python -m tools.workspace analysis GAME [--version VERSION] [--source-language LANG]. This discovers and fingerprints scripts, extracts accessible sources, detects existing Chinese localization, and builds context/script-analysis.json.
-2. Read the language setting, templates/documentation, templates/data/game-info.json, schemas/game-info.schema.json, and guidelines/localization.md. Work through stable script files and labels in batches. Use the evidence JSON to find dialogue, characters, relationships, variables, choices, branch conditions, and transitions. Follow static jump and call targets across files. Review concrete script locations before inferring routes, chapter boundaries, character voice, or story developments.
-3. Save a language- and fingerprint-bound review as described in README.md. Evidence is optional for reviewed fields and relationship rows. Set each relationship row's `confidence` to the level followed by its basis in parentheses, such as `High (Explicit in script)`, `高（脚本明确）`, or `高（腳本明確）`. Match the level to the evidence and describe any uncertainty in the writeup. Keep analysis notes and reviewed terminology consistent with context/glossary.json.
-4. Reinvoke analysis with --analysis-review and validate analysis. Keep source evidence in context, save reviewed batches as private JSON, and resume from analysis-progress.json. Report inaccessible scripts separately from semantic uncertainties.
+2. Inspect context/game-info.json and context/script-analysis.json. Verify the source version and language, the localization decision, and any inaccessible scripts. Keep the analysis checkpoint and compatible source cache.
+3. Review dialogue context, speakers, and glossary terms as needed for translation. For walkthroughs, follow menu branches, label jumps, calls, and state changes to verify choice wording and outcomes. Record findings in the fingerprint-bound translation or walkthrough review. Flag dynamic logic and unresolved evidence in the affected deliverable.
+4. Run python -m tools.workspace validate GAME analysis when checking the evidence independently. Report source coverage and static validation separately from translation or route review.
+5. For a direct game-analysis request, continue with game-translation unless the user requests analysis only or verified complete Simplified Chinese is already available. Review all dialogue and translatable strings across the selected version, including alternate branches and replays. Save and validate review batches as you go. Resume from compatible evidence and report any unresolved source text or translation IDs explicitly. When this skill is called by another workflow to collect evidence, that workflow controls the remaining stages.

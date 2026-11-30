@@ -8,7 +8,9 @@ from .common import stable_id
 # Use a Python literal for the quote-aware pattern without evaluating game code.
 STRING = r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
 OPTION = re.compile(rf"({STRING})(?:\s+if\s+(.+?))?\s*:")
-SAY = re.compile(rf"(?:([A-Za-z_]\w*)\s+)?({STRING})(?:\s+id\s+(\w+))?")
+NUMBER = r"(?:\d+(?:\.\d*)?|\.\d+)"
+TRANSITION = rf"[A-Za-z_]\w*(?:\(\s*{NUMBER}(?:\s*,\s*{NUMBER})*\s*\))?"
+SAY = re.compile(rf"(?:([A-Za-z_]\w*)\s+)?({STRING})(?:\s+id\s+(\w+))?(?:\s*with\s+({TRANSITION}))?(?:\s+(nointeract))?")
 ASSIGN = re.compile(r"\$\s*([A-Za-z_]\w*)\s*(\+=|-=|=)\s*(.+)")
 BRANCH = re.compile(r"(if|elif)\s+(.+):")
 FLOW = re.compile(r"(jump|call)\s+([A-Za-z_.]\w*(?:\.\w+)*)")
@@ -20,6 +22,12 @@ def literal(text):
         return ast.literal_eval(text)
     except (SyntaxError, ValueError, RecursionError):
         return None
+
+
+def dialogue_literal(text):
+    # Ren'Py strips quote escapes and doubles escaped percent signs for interpolation.
+    unescaped = re.sub(r"\\(%|[“”‘’])|\\.", lambda m: "%%" if m[1] == "%" else m[1] or m[0], text)
+    return literal(unescaped)
 
 
 def condition(text):
@@ -67,9 +75,12 @@ def parse_source(filename, text):
     result = {"choices": [], "dialogue": [], "characters": {}, "variables": {},
               "flow": [], "unresolved": [], "labels": [], "strings": [], "assignments": []}
     rows = script_lines(text)
-    translatable = re.compile(rf"(?<!\w)_\(\s*({STRING})\s*\)")
-    result["strings"] = sorted({value for _, _, line in rows for match in translatable.finditer(line)
-                                if isinstance(value := literal(match[1]), str)})
+    translatable = re.compile(rf"(?<!\w)__?\(\s*({STRING})\s*\)")
+    input_prompt = re.compile(rf"(?<![\w.])renpy\.input\(\s*({STRING})\s*(?=[,)])")
+    strings = {value for _, _, line in rows for pattern in (translatable, input_prompt)
+               for match in pattern.finditer(line) if isinstance(value := literal(match[1]), str)}
+    caption_lines = set()
+    menu_say_lines = set()
     label = None
     global_label = None
     label_indent = -1
@@ -97,7 +108,10 @@ def parse_source(filename, text):
             continue
         match = re.fullmatch(rf"define\s+(\w+)\s*=\s*Character\(\s*({STRING}).*\)", code)
         if match:
-            result["characters"][match[1]] = {"name": literal(match[2]), "source": source}
+            name = literal(match[2])
+            result["characters"][match[1]] = {"name": name, "source": source}
+            if isinstance(name, str) and name.strip():
+                strings.add(name)
         match = re.fullmatch(r"default\s+(\w+)\s*=\s*(.+)", code)
         if match:
             value = literal(match[2])
@@ -140,7 +154,12 @@ def parse_source(filename, text):
                 if not option:
                     say = SAY.fullmatch(opt_code)
                     if say:
-                        prompt = literal(say[2])
+                        prompt = dialogue_literal(say[2])
+                        if say[1] is not None:
+                            menu_say_lines.add(opt_line)
+                        elif not any(say.groups()[2:]) and isinstance(prompt, str):
+                            strings.add(prompt)
+                            caption_lines.add(opt_line)
                     continue
                 original = literal(option[1])
                 if not isinstance(original, str):
@@ -181,12 +200,19 @@ def parse_source(filename, text):
                                           "availability": all_conditions([item for _, item in guards]),
                                           "options": options})
             continue
+        if line in caption_lines:
+            continue
         if OPTION.fullmatch(code):
             guards.append((indent, {"type": "unresolved", "expression": "parent menu option"}))
             continue
         say, flow = SAY.fullmatch(code), FLOW.fullmatch(code)
-        if say and isinstance(literal(say[2]), str):
-            result["dialogue"].append({"speaker": say[1], "text": literal(say[2]), "explicitId": say[3], "source": source})
+        if say and isinstance(value := dialogue_literal(say[2]), str):
+            unit = {"speaker": say[1], "text": value, "explicitId": say[3], "source": source}
+            if say[4]:
+                unit["transition"] = say[4]
+            if say[5] or line in menu_say_lines:
+                unit["interact"] = False
+            result["dialogue"].append(unit)
         elif flow:
             result["flow"].append({"type": flow[1], "target": flow[2], "source": source,
                                    "availability": all_conditions([item for _, item in guards])})
@@ -198,4 +224,5 @@ def parse_source(filename, text):
                                               "availability": all_conditions([item for _, item in guards])})
             else:
                 result["unresolved"].append({"source": source, "expression": code})
+    result["strings"] = sorted(strings)
     return result

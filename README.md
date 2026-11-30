@@ -67,13 +67,12 @@ Set `outputLanguage` in `config.json` to `eng` or `en` for English, `zh-cn` for 
 { "outputLanguage": "eng" }
 ```
 
-Walkthrough wording, UI, writeups, and reports follow this setting. Game source language and the target of the Simplified Chinese patch are independent. The path suffix is lowercase.
+Walkthrough wording, UI, and reports follow this setting. Game source language and the target of the Simplified Chinese patch are independent. The path suffix is lowercase.
 
 | Output | English | Simplified Chinese | Traditional Chinese |
 |---|---|---|---|
 | Walkthrough | walkthrough/index.en.html | walkthrough/index.zh-cn.html | walkthrough/index.zh-tw.html |
 | Canonical data | walkthrough/choices.en.json | walkthrough/choices.zh-cn.json | walkthrough/choices.zh-tw.json |
-| Relationship analysis | context/relationships.en.md | context/relationships.zh-cn.md | context/relationships.zh-tw.md |
 | Pipeline report | context/processing-report.en.md | context/processing-report.zh-cn.md | context/processing-report.zh-tw.md |
 | Pipeline checkpoint | context/processing-progress.en.json | context/processing-progress.zh-cn.json | context/processing-progress.zh-tw.json |
 
@@ -98,16 +97,14 @@ The CLI performs deterministic work. An AI agent or human supplies semantic revi
 
 | Flag | Required fields and content |
 |---|---|
-| --analysis-review | sourceFingerprint, outputLanguage, and optional objects keyed by characters, story-summary, relationships, and game-mechanics. Keys match template placeholders. Each reviewed field carries text. An evidence list is optional. The relationships object can include rows. Set reviewComplete to true after reviewing all required sections. Omitted fields keep the review partial. |
-| --translation-review | sourceFingerprint, strings keyed by exact original wording, and dialogue records containing id, original speaker/text pairs, and translated strings in matching order. Use genuine current game IDs. A nonexplicit ID needs templateSource from a readable translation template plus a source reference to the matching dialogue. |
+| --translation-review | sourceFingerprint, strings keyed by exact original wording, and dialogue records containing id, original speaker/text pairs, and translated strings in matching order. Use an explicit ID or the compiledId recorded in script-analysis.json. Otherwise provide templateSource from a readable translation template and a source reference to the matching dialogue. |
 | --walkthrough-review | sourceFingerprint, outputLanguage, choices keyed by stable choice ID for prompts or option ID for wording. Optional routes, chapters, achievements, and annotations provide evidence-backed editorial details. |
 
-A source reference has file relative to the game script directory, line starting at 1, and optional label. A relationship row has character, relatedCharacter, relationship, and confidence. Supporting evidence is optional. Use character and relatedCharacter for the translated names. Supply originalCharacter and originalRelatedCharacter when the original names differ. The report shows each pair as Translated Name (Original Name). A chapter has id, title, and choiceIds. An option annotation has choiceId, optionId, evidence, and any of recommendations, consequences, or flags from the choices schema. Record how each recommendation follows from the script. Skip claims with insufficient evidence.
+A source reference has file relative to the game script directory, line starting at 1, and optional label. A chapter has id, title, and choiceIds. An option annotation has choiceId, optionId, evidence, and any of recommendations, consequences, or flags from the choices schema. Record how each recommendation follows from the script. Skip claims with insufficient evidence.
 
-These fragments show a reviewed field and a dialogue translation record.
+Use `routes` for character filters. Link each option through `recommendations` to the characters whose affection it increases or whose shared relationship branch it opens, preserves, or closes. Use the same option ID for every involved character and cite the supporting script lines. Record quiz, interview, and minigame scoring in `consequences`.
 
-    { "text": "The keeper asks the player to answer the signal.",
-      "evidence": [{ "file": "script.rpy", "line": 6, "label": "start" }] }
+This example shows a dialogue translation record.
 
     { "id": "keeper_signal",
       "original": [["keeper", "Will you answer the signal?"]],
@@ -152,7 +149,7 @@ Setup passed the synthetic workspace test suite and the frontmatter validator fo
 
 ## Verification scope and limits
 
-The parser supports readable Ren'Py source and readable script members in standard RPA-3.0 archives. Compiled-only RPYC, encrypted or unknown formats, dynamic Python logic, complex menus and screens, and some nonliteral Ren'Py statements require a trusted source export or manual investigation. For a compiled-only game, place a trusted readable export for the selected version under the game's context/source-exports directory. Mirror paths relative to the Ren'Py game directory, then pass --source-export context/source-exports/VERSION. The workspace checks and fingerprints those files with the originals. Keep source extracts and reviews private. The archive reader does not execute scripts, and the CLI does not invoke a Ren'Py runtime.
+The parser supports readable Ren'Py source and readable script members in standard RPA-3.0 archives. When a matching RPYC2 companion contains transformed script data, analysis recovers dialogue IDs for simple statements whose file, line, speaker, and text match the readable source. Compiled-only RPYC, encrypted or unknown formats, dynamic Python logic, complex menus and screens, and some nonliteral Ren'Py statements require a trusted source export or manual investigation. For a compiled-only game, place a trusted readable export for the selected version under the game's context/source-exports directory. Mirror paths relative to the Ren'Py game directory, then pass --source-export context/source-exports/VERSION. The workspace checks and fingerprints those files with the originals. Keep source extracts and reviews private. The archive reader does not execute scripts, and the CLI does not invoke a Ren'Py runtime.
 
 Static choices, literal conditions, direct effects, and named flow are evidence. Chapter grouping, relationships, difficult route logic, and context-sensitive translation need semantic review. The patch generator supports recognized source strings, simple dialogue with verified explicit IDs, and contiguous simple dialogue whose ID and wording match a readable authoritative translation template. Complex or unverified dialogue blocks need authoritative translation templates and manual review. No actual game was processed or played during setup.
 

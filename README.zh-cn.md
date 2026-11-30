@@ -67,13 +67,12 @@
 { "outputLanguage": "zh-cn" }
 ```
 
-此设置控制攻略文字、界面、文档和报告的语言。游戏原文语言和简体中文补丁的目标语言分别确定。文件名中的语言后缀使用小写。
+此设置控制攻略文字、界面和报告的语言。游戏原文语言和简体中文补丁的目标语言分别确定。文件名中的语言后缀使用小写。
 
 | 输出 | 英语 | 简体中文 | 繁体中文 |
 |---|---|---|---|
 | 攻略 | `walkthrough/index.en.html` | `walkthrough/index.zh-cn.html` | `walkthrough/index.zh-tw.html` |
 | 攻略源数据 | `walkthrough/choices.en.json` | `walkthrough/choices.zh-cn.json` | `walkthrough/choices.zh-tw.json` |
-| 角色关系分析 | `context/relationships.en.md` | `context/relationships.zh-cn.md` | `context/relationships.zh-tw.md` |
 | 处理报告 | `context/processing-report.en.md` | `context/processing-report.zh-cn.md` | `context/processing-report.zh-tw.md` |
 | 处理进度 | `context/processing-progress.en.json` | `context/processing-progress.zh-cn.json` | `context/processing-progress.zh-tw.json` |
 
@@ -98,16 +97,14 @@
 
 | 参数 | 所需字段与内容 |
 |---|---|
-| `--analysis-review` | `sourceFingerprint`、`outputLanguage`，以及可选的 `characters`、`story-summary`、`relationships` 和 `game-mechanics` 对象。对象键对应模板占位符。每个审核字段包含文字，可选填证据引用。`relationships` 可包含关系行。审核完所有必需部分后将 `reviewComplete` 设为 `true`。有字段缺失时，审核仍为部分完成。 |
-| `--translation-review` | `sourceFingerprint`、以完整原文为键的 `strings`，以及包含 `id`、原始说话者与文本对、按同样顺序排列的译文的对话记录。使用当前游戏版本中的真实 ID。对于原文中未显式声明的 ID，需要提供可读翻译模板中的 `templateSource` 和对应对话的来源引用。 |
+| `--translation-review` | `sourceFingerprint`、以完整原文为键的 `strings`，以及包含 `id`、原始说话者与文本对、按同样顺序排列的译文的对话记录。可使用原文显式声明的 ID 或 `script-analysis.json` 中从匹配的编译脚本核实的 `compiledId`。其他 ID 需要提供可读翻译模板中的 `templateSource` 和对应对话的来源引用。 |
 | `--walkthrough-review` | `sourceFingerprint`、`outputLanguage` 和 `choices`。`choices` 以稳定的选择 ID 或选项 ID 为键，分别记录选择提示或选项文字。可选的 `routes`、`chapters`、`achievements`、`annotations` 用于提供有证据支持的攻略内容。 |
 
-来源引用包含相对于游戏脚本目录的 `file`、从 1 开始计数的 `line` 和可选的 `label`。角色关系行包含 `character`、`relatedCharacter`、`relationship` 和 `confidence`，证据可选。`character` 和 `relatedCharacter` 使用译名，原名不同时提供 `originalCharacter` 和 `originalRelatedCharacter`。报告以「译名 (原名)」显示。章节包含 `id`、`title` 和 `choiceIds`。选项注释包含 `choiceId`、`optionId` 和 `evidence`，还可提供攻略数据架构中的 `recommendations`、`consequences` 或 `flags`。记录每项建议所依据的脚本证据，略过证据不足的判断。
+来源引用包含相对于游戏脚本目录的 `file`、从 1 开始计数的 `line` 和可选的 `label`。章节包含 `id`、`title` 和 `choiceIds`。选项注释包含 `choiceId`、`optionId` 和 `evidence`，还可提供攻略数据架构中的 `recommendations`、`consequences` 或 `flags`。记录每项建议所依据的脚本证据，略过证据不足的判断。
 
-以下示例分别展示一个已审核字段和一条对话翻译记录。
+使用 `routes` 定义角色筛选。对于会增加角色好感，或开启、维持、关闭多人关系分支的选项，在 `recommendations` 中关联所有受影响的角色。共用同一个选项 ID，并引用相关脚本行。问答、面试和小游戏得分记录在 `consequences` 中。
 
-    { "text": "守塔人请玩家回应信号。",
-      "evidence": [{ "file": "script.rpy", "line": 6, "label": "start" }] }
+以下示例展示一条对话翻译记录。
 
     { "id": "keeper_signal",
       "original": [["keeper", "Will you answer the signal?"]],

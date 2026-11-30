@@ -163,30 +163,6 @@
         "SKIPPED",
         "UNVERIFIED"
       ]
-    },
-    "writeups": {
-      "type": "object",
-      "propertyNames": {
-        "enum": [
-          "en",
-          "zh-CN",
-          "zh-TW"
-        ]
-      },
-      "additionalProperties": {
-        "enum": [
-          "pending",
-          "running",
-          "completed",
-          "reused",
-          "skipped",
-          "partial",
-          "failed",
-          "blocked",
-          "example",
-          "verified"
-        ]
-      }
     }
   },
   "required": [

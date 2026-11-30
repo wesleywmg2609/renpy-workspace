@@ -1,9 +1,10 @@
 """Centralized scoped validation with localized evidence reports."""
-from .analysis import WRITEUPS, analysis_path
+from .analysis import analysis_path
 from .common import ROOT, localized, read_json, validate_json
 from .documents import messages, table_row, write_document
 from .localization import translation_index
-from .translation import assert_translation, patch_info, render_patch, reviewed_dialogue, source_strings
+from .translation import (assert_translation, patch_info, patch_path, registered_dialogue, render_patch,
+                          reviewed_dialogue, source_strings)
 from .walkthrough import canonical_path, now, verify_data, verify_html
 
 SCOPES = ("analysis", "translation", "walkthrough")
@@ -33,12 +34,7 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                 evidence = read_json(analysis_path(game))
                 if info["sourceFingerprint"] != progress["sourceFingerprint"] or info["sourceFingerprint"] != evidence["sourceFingerprint"]:
                     raise ValueError("Analysis source fingerprints differ.")
-                for name in WRITEUPS:
-                    file = game / "context" / localized(name + ".md", language)
-                    if not file.is_file() or not file.read_text(encoding="utf-8").strip():
-                        raise ValueError(f"Missing analysis writeup: {file.name}")
-                if progress.get("writeups", {}).get(language) != "completed" or info["limitations"]:
-                    warnings.append(labels["unverified"])
+                warnings.extend(info["limitations"])
             elif scope == "translation":
                 manifest = patch_info(game)
                 if manifest is None:
@@ -49,15 +45,14 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                     raise ValueError("Translation patch is stale.")
                 evidence = read_json(analysis_path(game))
                 target = manifest["target"]
-                path = game / manifest["path"]
-                if path != game / "translation" / "game" / "tl" / target / "vn_workspace.rpy":
-                    raise ValueError("Invalid patch path.")
+                if not isinstance(manifest["path"], str):
+                    raise ValueError("Invalid managed translation patch path.")
+                path = patch_path(game, target, recorded=manifest["path"], root=root)
                 from .common import safe_target
                 safe_target(path, game)
                 script = path.read_text(encoding="utf-8")
                 index = translation_index({str(path): script})[target]
                 verified = list(reviewed_dialogue(evidence, manifest["dialogue"]))
-                expected_ids = {identity for identity, _ in verified}
                 expected_script = render_patch(target, manifest["strings"], evidence, manifest["dialogue"],
                                                manifest.get("languageMenuLabel"))
                 if script != expected_script or not set(manifest["strings"]) <= source_strings(evidence):
@@ -69,7 +64,9 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                 expected = {identity: [[item["speaker"], text, None] for item, text in statements]
                             for identity, statements in verified}
                 if (index["conflicts"] or existing["conflicts"] or index["strings"] != manifest["strings"]
-                        or actual_dialogue != expected or expected_ids.intersection(existing["dialogue"])
+                        or actual_dialogue != expected or any(
+                            registered_dialogue(identity, statements, existing["dialogue"])
+                            for identity, statements in verified)
                         or set(index["strings"]).intersection(existing["strings"])):
                     raise ValueError("Patch differs from reviewed content or duplicates existing localization.")
                 if manifest["status"] != "completed":

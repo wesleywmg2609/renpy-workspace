@@ -262,7 +262,7 @@
         }
 
         function matches(choice, keyword) {
-            if (progress.selectedRouteId && choice.options.some((option) => option.recommendations.length) &&
+            if (progress.selectedRouteId &&
                 !choice.options.some((option) => recommendations(option).length)) return false;
             if (!keyword) return true;
             const words = [choice.prompt.displayText, choice.prompt.original];

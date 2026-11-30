@@ -18,7 +18,6 @@ def arguments(argv=None):
         cmd.add_argument("--version", help="Version metadata or path relative to original.")
         cmd.add_argument("--source-language", choices=("en", "zh-CN", "zh-TW"))
         cmd.add_argument("--source-export", help="Game-relative path under context/source-exports for a trusted source export.")
-        cmd.add_argument("--analysis-review", type=read_input)
         cmd.add_argument("--traditional-chinese", choices=("reuse", "generate"),
                          help="Reuse verified Traditional Chinese or generate a Simplified Chinese patch.")
         if name in {"translation", "process", "update"}:
@@ -110,7 +109,7 @@ def run_game_command(command, options, game, language, root):
             exported = prior.get("sourceExport")
     entry = attach_export(game, entry, exported)
     return process(game, entry, language, command, source_language=options.source_language,
-                   analysis_review=options.analysis_review, translation_review=getattr(options, "translation_review", None),
+                   translation_review=getattr(options, "translation_review", None),
                    walkthrough_review=getattr(options, "walkthrough_review", None), root=root,
                    traditional=options.traditional_chinese)
 

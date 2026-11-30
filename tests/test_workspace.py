@@ -1,14 +1,20 @@
-import copy
+import json
+import hashlib
 import pickle
 import shutil
+import struct
 import subprocess
+import sys
 import tempfile
+import types
 import unittest
 import zlib
 from pathlib import Path
+from unittest.mock import patch
 
 from tools.analysis import analysis_path
 from tools.common import ROOT, game_lock, output_language, read_json, safe_target, validate_json
+from tools.compiled import HEADER
 from tools.extraction import archive_scripts
 from tools.localization import detect, translation_index
 from tools.renpy import condition, parse_source
@@ -84,8 +90,7 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertEqual(en_before, en.read_bytes())
         self.assertEqual(before, inventory(self.entry))
         self.assertTrue((self.game / "context/processing-progress.zh-cn.json").is_file())
-        self.assertIn("| 角色 | 关联角色 | 关系 | 可信度 |\n",
-                      (self.game / "context/relationships.zh-cn.md").read_text(encoding="utf-8"))
+        self.assertEqual(second["validation"]["analysis"]["status"], "PASS")
         self.assertEqual(validate_outputs(self.game, "zh-CN", ("walkthrough",), self.workspace)[0]["status"], "PASS")
 
         config = self.workspace / "config.json"
@@ -98,31 +103,8 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertIsNone(first_choice(tw_data)["options"][0]["displayText"])
         self.assertEqual(zh_before, canonical_path(self.game, "zh-CN").read_bytes())
         self.assertEqual(en_before, en.read_bytes())
-        self.assertIn("# 角色關係", (self.game / "context/relationships.zh-tw.md").read_text(encoding="utf-8"))
         self.assertEqual(validate_outputs(self.game, "zh-TW", ("walkthrough",), self.workspace)[0]["status"], "WARNING")
         self.assertIn(str(tw.with_name("index.zh-tw.html")), run(arguments(["regenerate", "--all"]), self.workspace))
-
-    def test_analysis_accepts_optional_evidence(self):
-        _, fingerprint = inventory(self.entry)
-        review = {"outputLanguage": "en", "sourceFingerprint": fingerprint, "relationships": {"rows": [{
-            "character": "Keeper", "relatedCharacter": "Player", "relationship": "Asks for help",
-            "originalCharacter": "The Keeper", "originalRelatedCharacter": "Player",
-            "confidence": "Inferred",
-        }], "RELATIONSHIP_DEVELOPMENT": {"text": "The keeper asks the player to answer the signal."}}}
-        self.process(scope="analysis", analysis_review=review)
-        report = self.game / "context/relationships.en.md"
-        text = report.read_text(encoding="utf-8")
-        self.assertIn("| Keeper (The Keeper) | Player | Asks for help | Inferred |\n", text)
-        self.assertNotIn("## Source References", text)
-        self.assertIn("The keeper asks the player to answer the signal.", text)
-        evidence_path = analysis_path(self.game)
-        before = evidence_path.read_bytes()
-        validate_outputs(self.game, "en", ("analysis",), self.workspace)
-        self.assertEqual(before, evidence_path.read_bytes())
-        invalid = copy.deepcopy(review)
-        invalid["relationships"]["rows"][0]["evidence"] = [{"file": "script.rpy", "line": 999}]
-        with self.assertRaisesRegex(ValueError, "Invalid evidence for relationship row"):
-            self.process(scope="analysis", analysis_review=invalid)
 
     def test_translation_gate_and_reviewed_patch(self):
         for path in (self.original / "game/tl/schinese").glob("*.rpy"):
@@ -136,6 +118,7 @@ class FixtureWorkspace(unittest.TestCase):
         _, fingerprint = inventory(self.entry)
         review = {"sourceFingerprint": fingerprint, "strings": {
             "Answer the signal": "回应信号", "Leave the tower": "离开信号塔",
+            "Keeper": "守塔人",
             "Wait at the pier": "在码头等候", "Search the shore": "搜索海岸",
         }, "dialogue": [
             {"id": "keeper_signal", "original": [["keeper", "Will you answer the signal?"]], "translated": ["你会回应信号吗？"]},
@@ -146,15 +129,40 @@ class FixtureWorkspace(unittest.TestCase):
         result = self.process(scope="translation", translation_review=review)
         self.assertEqual(result["status"], "completed", result)
         self.assertEqual(result["validation"]["status"], "PASS")
-        script = (self.game / "translation/game/tl/schinese/vn_workspace.rpy").read_text(encoding="utf-8")
+        script = (self.game / "translation/game/tl/schinese/harbor_港口_schinese.rpy").read_text(encoding="utf-8")
         self.assertIn("translate schinese keeper_signal:", script)
         self.assertIn('language_titles["schinese"] = "简体中文"', script)
         result = self.process()
         self.assertIn(result["status"], {"completed", "partial"})
         report = Path(result["report"]).read_text(encoding="utf-8")
-        self.assertIn("| Translation | Reused | PASS | translation/game/tl/schinese/vn_workspace.rpy |", report)
+        self.assertIn("| Translation | Reused | PASS | translation/game/tl/schinese/harbor_港口_schinese.rpy |", report)
         self.assertIn("| Walkthrough | Walkthrough choices (", report)
         self.assertIn("walkthrough/index.en.html", report)
+
+    def test_custom_translation_name_and_legacy_manifest(self):
+        for path in (self.original / "game/tl/schinese").glob("*.rpy"):
+            path.unlink()
+        _, fingerprint = inventory(self.entry)
+        review = {"sourceFingerprint": fingerprint, "strings": {"Answer the signal": "回应信号"}}
+        config = self.workspace / "config.json"
+        config.write_text('{"translationFilename":"../invalid.rpy"}', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "without directories"):
+            self.process(scope="translation", translation_review=review)
+
+        config.write_text('{"translationFilename":"vn_workspace.rpy"}', encoding="utf-8")
+        first = self.process(scope="translation", translation_review=review)
+        self.assertFalse(first["validation"]["errors"])
+        directory = self.game / "translation"
+        manifest = read_json(directory / "patch-manifest.json")
+        self.assertEqual(manifest["path"], "translation/game/tl/schinese/vn_workspace.rpy")
+        self.assertIn("`vn_workspace.rpy`", (directory / "README.en.md").read_text(encoding="utf-8"))
+
+        config.write_text('{"translationFilename":"changed_{language}.rpy"}', encoding="utf-8")
+        rerun = self.process(scope="translation", translation_review=review)
+        self.assertFalse(rerun["validation"]["errors"])
+        self.assertEqual(read_json(directory / "patch-manifest.json"), manifest)
+        self.assertFalse((directory / "game/tl/schinese/changed_schinese.rpy").exists())
+        self.assertFalse(validate_outputs(self.game, "en", ("translation",), self.workspace)[0]["errors"])
 
     def test_update_invalidates_affected_sources(self):
         self.process()
@@ -176,21 +184,89 @@ class FixtureWorkspace(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Read-only"):
             safe_target(self.original / "new.rpy", self.game)
 
+    def test_patch_uses_verified_compiled_dialogue_id(self):
+        (self.original / "game/tl/schinese/story.rpy").unlink()
+        source = self.original / "game/script.rpy"
+        original = 'The light is fading.'
+        with source.open("a", encoding="utf-8") as handle:
+            handle.write(f'\nlabel light:\n    "{original}" with dissolve\n    "{original}"with Dissolve(1.4)\n')
+            handle.write('    menu:\n        keeper "Stay?"\n        "Yes":\n            pass\n')
+            handle.write(r'    keeper "Try the \“metric\” system: 90\%." with dissolve' + '\n')
+        lines = source.read_text(encoding="utf-8").splitlines()
+        renpy = types.ModuleType("renpy")
+        ast = types.ModuleType("renpy.ast")
+        menu_line = lines.index('        keeper "Stay?"') + 1
+        first_line = lines.index(f'    "{original}" with dissolve') + 1
+        fields = ("filename", "linenumber", "identifier", "language", "who", "what", "interact", "with_")
+        ast.TranslateSay = type("TranslateSay", (), {"__module__": ast.__name__, "__slots__": fields})
+        renpy.ast = ast
+        records = []
+        for line, speaker, what, interact, transition in (
+            (first_line, None, original, True, "dissolve"),
+            (first_line + 1, None, original, True, "Dissolve(1.4)"),
+            (menu_line, "keeper", "Stay?", False, None),
+            (len(lines), "keeper", "Try the “metric” system: 90%%.", True, "dissolve"),
+        ):
+            node = ast.TranslateSay()
+            node.with_ = transition
+            node.filename, node.linenumber = "game/script.rpy", line
+            node.identifier, node.language = f"light_{line}", None
+            node.who, node.what, node.interact = speaker, what, interact
+            records.append(node)
+        with patch.dict(sys.modules, {"renpy": renpy, "renpy.ast": ast}):
+            payload = zlib.compress(pickle.dumps(({}, records), protocol=4))
+        header = HEADER + struct.pack("<IIIIII", 2, len(HEADER) + 24, len(payload), 0, 0, 0)
+        source.with_suffix(".rpyc").write_bytes(header + payload + hashlib.md5(source.read_bytes()).digest())
 
-    def test_sparse_reviews_stay_partial_and_preserve_prior_evidence(self):
-        _, fingerprint = inventory(self.entry)
-        content = {"text": "An analyzed line.", "evidence": [{"file": "script.rpy", "line": 6}]}
-        base = {"sourceFingerprint": fingerprint, "outputLanguage": "en"}
-        review = {**base, "reviewComplete": True, "characters": {"CHARACTER_NAME": content},
-                  "relationships": {"RELATIONSHIP_DEVELOPMENT": content},
-                  "story-summary": {"STORY_OVERVIEW": content},
-                  "game-mechanics": {"MECHANICS_OVERVIEW": content}}
-        run_result = self.process(analysis_review=review)
-        self.assertEqual(run_result["status"], "partial", run_result)
-        self.process(scope="analysis", analysis_review={**base, "story-summary": {"CHAPTER_SUMMARY": content}})
-        relationships = (self.game / "context/relationships.en.md").read_text(encoding="utf-8")
-        self.assertIn("An analyzed line.", relationships)
-        self.assertEqual(read_json(self.game / "context/analysis-progress.json")["writeups"]["en"], "partial")
+        self.process(scope="analysis")
+        evidence = read_json(analysis_path(self.game))
+        self.assertEqual([unit["compiledId"] for unit in evidence["scripts"]["script.rpy"]["dialogue"][-4:]],
+                         [node.identifier for node in records])
+        rows = [
+            {"id": records[1].identifier, "original": [[None, original]], "translated": ["光线渐渐暗了。"]},
+            {"id": records[2].identifier, "original": [["keeper", "Stay?"]], "translated": ["留下吗？"]},
+            {"id": records[3].identifier, "original": [["keeper", "Try the “metric” system: 90%%."]], "translated": ["试试公制，90%%。"]},
+        ]
+        review = {"sourceFingerprint": evidence["sourceFingerprint"], "dialogue": rows}
+        patch_result = self.process(scope="translation", translation_review=review)
+        self.assertEqual(patch_result["validation"]["status"], "WARNING")
+        manifest = read_json(self.game / "translation/patch-manifest.json")
+        self.assertEqual(manifest["dialogue"], rows)
+        output = (self.game / manifest["path"]).read_text(encoding="utf-8")
+        self.assertIn('    "光线渐渐暗了。" with Dissolve(1.4)', output)
+        self.assertIn('    keeper "留下吗？" nointeract', output)
+        self.assertIn('    keeper "试试公制，90%%。" with dissolve', output)
+
+        with source.open("a", encoding="utf-8") as handle:
+            handle.write("# Changed readable source\n")
+        self.process(scope="analysis")
+        evidence = read_json(analysis_path(self.game))
+        self.assertEqual(evidence["dialogueIdRecovery"]["matched"], 0)
+        self.assertIn("checksum", evidence["dialogueIdRecovery"]["unavailable"]["script.rpy"])
+        review["sourceFingerprint"] = evidence["sourceFingerprint"]
+        with self.assertRaisesRegex(ValueError, "Cannot verify dialogue translation ID"):
+            self.process(scope="translation", translation_review=review)
+
+
+    def test_analysis_reuses_evidence_without_documentation(self):
+        result = self.process(scope="analysis")
+        self.assertEqual(result["validation"]["status"], "PASS")
+        context = self.game / "context"
+        progress_path = context / "analysis-progress.json"
+        progress = read_json(progress_path)
+        progress["writeups"] = {"en": "partial"}
+        progress_path.write_text(json.dumps(progress), encoding="utf-8")
+        evidence_path = analysis_path(self.game)
+        before = evidence_path.read_bytes()
+
+        result = validate_outputs(self.game, "en", ("analysis",), self.workspace)
+        self.assertEqual(result[0]["status"], "PASS")
+        self.assertEqual(self.process(scope="analysis")["status"], "reused")
+        self.assertEqual(evidence_path.read_bytes(), before)
+        self.assertEqual(read_json(progress_path)["status"], "completed")
+        self.assertNotIn("writeups", read_json(progress_path))
+        self.assertEqual(list(context.glob("*.md")), [context / "validation-report.en.md"])
+
 
     def test_compatible_patch_updates_chinese_review_wording(self):
         (self.original / "game/tl/schinese/story.rpy").unlink()
@@ -313,6 +389,49 @@ class SharedTests(unittest.TestCase):
         assert_translation("Hello, [name]! {b}Wait{/b}", "你好，[name]！{b}等一下{/b}")
         with self.assertRaisesRegex(ValueError, "placeholder"):
             assert_translation("Hello, [name]!", "你好！")
+
+    def test_implicit_text_tag_closures_preserve_source_stack(self):
+        assert_translation("{i}One more thing.", "{i}还有一件事。")
+        assert_translation("{{i} literal", "{{i} 字面量")
+        with self.assertRaisesRegex(ValueError, "remain open"):
+            assert_translation("{b}{i}Text", "{i}{b}译文")
+        with self.assertRaisesRegex(ValueError, "mismatched"):
+            assert_translation("{b}{i}Text{/i}{/b}", "{b}{i}译文{/b}{/i}")
+
+    def test_preserves_legacy_source_nesting_without_allowing_extra_closes(self):
+        assert_translation("{color=#fff}{b}Thanks{/color}", "{color=#fff}{b}致谢{/color}")
+        with self.assertRaisesRegex(ValueError, "mismatched"):
+            assert_translation("{color=#fff}{b}Thanks{/color}", "{b}{/color}{color=#fff}致谢")
+        with self.assertRaisesRegex(ValueError, "mismatched"):
+            assert_translation("Thanks{/b}", "致谢{/b}")
+
+    def test_extracts_default_names_and_static_speaker_labels(self):
+        parsed = parse_source("script.rpy", """define pas = Character("Public address system")
+define thought = Character("")
+define player = DynamicCharacter("player")
+label start:
+    $ player = __("Orion")
+    $ data = custom__("Unrelated")
+""")
+        self.assertEqual(parsed["strings"], ["Orion", "Public address system"])
+
+    def test_extracts_literal_input_prompts_and_bare_menu_captions(self):
+        source = """label start:
+    $ name = renpy.input("Name?", exclude="{}")
+    $ response = renpy.input(prompt_variable)
+    menu:
+        "Choose a name"
+        "Yes":
+            pass
+    menu:
+        e "Does this work?"
+        "Yes":
+            pass
+"""
+        parsed = parse_source("script.rpy", source)
+        self.assertEqual(parsed["strings"], ["Choose a name", "Name?"])
+        self.assertEqual([line["text"] for line in parsed["dialogue"]], ["Does this work?"])
+        self.assertEqual(parsed["choices"][0]["prompt"], "Choose a name")
 
     def test_rpa_readable_source(self):
         with tempfile.TemporaryDirectory() as directory:

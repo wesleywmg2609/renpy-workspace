@@ -3,7 +3,7 @@ import re
 from collections import defaultdict
 from pathlib import PurePosixPath
 
-from .renpy import SAY, STRING, literal
+from .renpy import SAY, STRING, dialogue_literal, literal
 
 BLOCK = re.compile(r"^translate\s+(\w+)\s+(\w+):\s*$", re.M)
 PAIR = re.compile(
@@ -70,7 +70,7 @@ def translation_index(texts):
                 parsed = SAY.fullmatch(code[2:] if comment else code)
                 if parsed:
                     target = original if comment else translated
-                    target.append([parsed[1], literal(parsed[2]), parsed[3]])
+                    target.append([parsed[1], dialogue_literal(parsed[2]), parsed[3]])
                 elif code and not code.startswith("#"):
                     complex_body = True
             data["dialogue"][identity] = {"original": original, "translated": translated,
