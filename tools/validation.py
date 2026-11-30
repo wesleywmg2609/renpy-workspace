@@ -1,0 +1,114 @@
+"""Centralized scoped validation with localized evidence reports."""
+from .analysis import WRITEUPS, analysis_path
+from .common import ROOT, localized, read_json, validate_json
+from .documents import messages, table_row, write_document
+from .localization import translation_index
+from .translation import assert_translation, patch_info, render_patch, reviewed_dialogue, source_strings
+from .walkthrough import canonical_path, now, verify_data, verify_html
+
+SCOPES = ("analysis", "translation", "walkthrough")
+
+
+def validate_scope(game, info, scope, language, root=ROOT, write_report=True, source_matches=True):
+    labels = messages(language, root)
+    checked = []
+    errors = []
+    warnings = []
+    display_scope = labels.get(scope, scope)
+    directory = "context" if scope == "analysis" else scope
+    if scope == "translation" and source_matches and info["localization"]["translationDecision"].startswith("skip"):
+        status = "SKIPPED"
+        directory = "context"
+        checked.append(table_row(display_scope, status, labels["staticOnly"]))
+    else:
+        schema = {"analysis": "game-info", "translation": "translation-progress", "walkthrough": "choices"}[scope]
+        try:
+            if not source_matches:
+                raise ValueError("Source inventory changed since the output was generated.")
+            if scope == "analysis":
+                validate_json("game-info", info, root)
+                validate_json("glossary", read_json(game / "context/glossary.json"), root)
+                progress = read_json(game / "context/analysis-progress.json")
+                validate_json("analysis-progress", progress, root)
+                evidence = read_json(analysis_path(game))
+                if info["sourceFingerprint"] != progress["sourceFingerprint"] or info["sourceFingerprint"] != evidence["sourceFingerprint"]:
+                    raise ValueError("Analysis source fingerprints differ.")
+                for name in WRITEUPS:
+                    file = game / "context" / localized(name + ".md", language)
+                    if not file.is_file() or not file.read_text(encoding="utf-8").strip():
+                        raise ValueError(f"Missing analysis writeup: {file.name}")
+                if progress.get("writeups", {}).get(language) != "completed" or info["limitations"]:
+                    warnings.append(labels["unverified"])
+            elif scope == "translation":
+                manifest = patch_info(game)
+                if manifest is None:
+                    raise ValueError("No generated translation patch.")
+                progress = read_json(game / "translation/progress.json")
+                validate_json(schema, progress, root)
+                if manifest["sourceFingerprint"] != info["sourceFingerprint"] or progress["sourceFingerprint"] != info["sourceFingerprint"]:
+                    raise ValueError("Translation patch is stale.")
+                evidence = read_json(analysis_path(game))
+                target = manifest["target"]
+                path = game / manifest["path"]
+                if path != game / "translation" / "game" / "tl" / target / "vn_workspace.rpy":
+                    raise ValueError("Invalid patch path.")
+                from .common import safe_target
+                safe_target(path, game)
+                script = path.read_text(encoding="utf-8")
+                index = translation_index({str(path): script})[target]
+                verified = list(reviewed_dialogue(evidence, manifest["dialogue"]))
+                expected_ids = {identity for identity, _ in verified}
+                expected_script = render_patch(target, manifest["strings"], evidence, manifest["dialogue"],
+                                               manifest.get("languageMenuLabel"))
+                if script != expected_script or not set(manifest["strings"]) <= source_strings(evidence):
+                    raise ValueError("Patch includes statements outside the reviewed source.")
+                existing = evidence["localizations"].get(target, {"strings": {}, "dialogue": {}, "conflicts": []})
+                for old, new in index["strings"].items():
+                    assert_translation(old, new)
+                actual_dialogue = {identity: block["translated"] for identity, block in index["dialogue"].items()}
+                expected = {identity: [[item["speaker"], text, None] for item, text in statements]
+                            for identity, statements in verified}
+                if (index["conflicts"] or existing["conflicts"] or index["strings"] != manifest["strings"]
+                        or actual_dialogue != expected or expected_ids.intersection(existing["dialogue"])
+                        or set(index["strings"]).intersection(existing["strings"])):
+                    raise ValueError("Patch differs from reviewed content or duplicates existing localization.")
+                if manifest["status"] != "completed":
+                    warnings.append(labels["partialLocalization"])
+            else:
+                canonical = canonical_path(game, language)
+                data = read_json(canonical)
+                verify_data(data, language, root)
+                if (data["game"]["id"] != info["gameId"] or
+                        data["game"]["version"] != (info["gameVersion"] or info["originalRoot"]) or
+                        data["metadata"]["sourceFingerprint"] != info["sourceFingerprint"]):
+                    raise ValueError("Walkthrough source or game differs from the current analysis.")
+                html_path = canonical.with_name(localized("index.html", language))
+                verify_html(html_path.read_text(encoding="utf-8"), data, html_path, root)
+                if data["metadata"]["analysisStatus"] == "partial":
+                    warnings.append(labels["partial"])
+                evidence = read_json(analysis_path(game))
+                for chapter in data["chapters"]:
+                    for choice in chapter["choices"]:
+                        ref = choice["source"]
+                        if ref["file"] not in evidence["lineCounts"] or ref["line"] > evidence["lineCounts"][ref["file"]]:
+                            raise ValueError("Walkthrough contains a stale source reference.")
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            errors.append(str(error))
+        status = "FAIL" if errors else "WARNING" if warnings else "PASS"
+        checked.append(table_row(display_scope, status, labels["staticOnly"]))
+    if write_report and not (scope == "translation" and directory == "context"):
+        loc = info["localization"]
+        decision = loc["translationDecision"]
+        loc_status = labels.get(decision, labels["unknown"])
+        values = {"GAME_TITLE": info["title"], "GAME_VERSION": info["gameVersion"] or info["originalRoot"],
+                  "TASK": display_scope, "VALIDATION_DATE": now(), "STATUS": status,
+                  "PASSED": int(status == "PASS"), "FAILED": int(status == "FAIL"), "WARNINGS": len(warnings),
+                  "SKIPPED": int(status == "SKIPPED"), "UNRESOLVED": len(warnings), "CHECK_ROWS": "\n".join(checked),
+                  "ERRORS": "\n".join("- " + text for text in errors) or labels["none"],
+                  "WARNING_DETAILS": "\n".join("- " + text for text in warnings) or labels["none"],
+                  "VERIFICATION_SCOPE": labels["staticOnly"], "SKIP_REASONS": labels["none"],
+                  "LOCALIZATION_VERIFICATION": loc_status + " · " + labels["staticOnly"],
+                  "UNRESOLVED_FINDINGS": "\n".join("- " + text for text in warnings) or labels["none"]}
+        path = game / directory / localized("validation-report.md", language)
+        write_document(path, "validation-report", language, values, game, root)
+    return {"scope": scope, "status": status, "errors": errors, "warnings": warnings}

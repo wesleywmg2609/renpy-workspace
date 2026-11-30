@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "1.0.0",
+  "gameId": "example-game",
+  "gameVersion": null,
+  "entries": [
+    {
+      "id": "term-example",
+      "category": "character",
+      "original": "Example Name",
+      "preferredTranslation": "示例名称",
+      "alternatives": [],
+      "preserveOriginal": false,
+      "translationSource": "generated",
+      "notes": "",
+      "status": "reviewed",
+      "sources": []
+    }
+  ]
+}

@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "glossary",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "gameId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "gameVersion": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1
+          },
+          "original": {
+            "type": "string"
+          },
+          "preferredTranslation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "alternatives": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "preserveOriginal": {
+            "type": "boolean"
+          },
+          "translationSource": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "file",
+                "line",
+                "label"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "category",
+          "original",
+          "preferredTranslation",
+          "alternatives",
+          "preserveOriginal",
+          "translationSource",
+          "notes",
+          "status",
+          "sources"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "gameId",
+    "gameVersion",
+    "entries"
+  ]
+}

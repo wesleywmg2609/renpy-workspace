@@ -1,0 +1,281 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "game-info",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "gameId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "gameVersion": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "title": {
+      "type": "string"
+    },
+    "engine": {
+      "type": "string",
+      "minLength": 1
+    },
+    "engineVersion": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "originalRoot": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sourceLanguage": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "targetLanguage": {
+      "type": "string",
+      "minLength": 1
+    },
+    "analysisStatus": {
+      "enum": [
+        "pending",
+        "running",
+        "completed",
+        "reused",
+        "skipped",
+        "partial",
+        "failed",
+        "blocked",
+        "example",
+        "verified"
+      ]
+    },
+    "translationStatus": {
+      "enum": [
+        "pending",
+        "running",
+        "completed",
+        "reused",
+        "skipped",
+        "partial",
+        "failed",
+        "blocked",
+        "example",
+        "verified"
+      ]
+    },
+    "walkthroughStatus": {
+      "enum": [
+        "pending",
+        "running",
+        "completed",
+        "reused",
+        "skipped",
+        "partial",
+        "failed",
+        "blocked",
+        "example",
+        "verified"
+      ]
+    },
+    "validationStatus": {
+      "enum": [
+        "pending",
+        "PASS",
+        "FAIL",
+        "WARNING",
+        "SKIPPED",
+        "UNVERIFIED"
+      ]
+    },
+    "processingStatus": {
+      "enum": [
+        "pending",
+        "running",
+        "completed",
+        "reused",
+        "skipped",
+        "partial",
+        "failed",
+        "blocked",
+        "example",
+        "verified"
+      ]
+    },
+    "sourceFingerprint": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "lastUpdated": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "localization": {
+      "type": "object",
+      "properties": {
+        "sourceLanguage": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "targetLanguage": {
+          "type": "string",
+          "minLength": 1
+        },
+        "availableLanguages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "existingChinese": {
+          "type": "object",
+          "properties": {
+            "detected": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "variant": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "languageId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sourcePaths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "coverageStatus": {
+              "enum": [
+                "unknown",
+                "complete",
+                "incomplete",
+                "outdated",
+                "interface-only",
+                "absent",
+                "native",
+                "inaccessible"
+              ]
+            },
+            "coveragePercentage": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 100
+            },
+            "versionCompatibility": {
+              "enum": [
+                "unknown",
+                "compatible",
+                "outdated"
+              ]
+            },
+            "accessible": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "detected",
+            "variant",
+            "languageId",
+            "sourcePaths",
+            "coverageStatus",
+            "coveragePercentage",
+            "versionCompatibility",
+            "accessible"
+          ]
+        },
+        "translationRequired": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "translationDecision": {
+          "enum": [
+            "generate",
+            "skip-existing",
+            "skip-native",
+            "complete-existing",
+            "update-existing",
+            "requires-confirmation",
+            "blocked",
+            "pending"
+          ]
+        },
+        "decisionReason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "sourceLanguage",
+        "targetLanguage",
+        "availableLanguages",
+        "existingChinese",
+        "translationRequired",
+        "translationDecision",
+        "decisionReason"
+      ]
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "gameId",
+    "gameVersion",
+    "title",
+    "engine",
+    "engineVersion",
+    "originalRoot",
+    "sourceLanguage",
+    "targetLanguage",
+    "analysisStatus",
+    "translationStatus",
+    "walkthroughStatus",
+    "validationStatus",
+    "processingStatus",
+    "sourceFingerprint",
+    "lastUpdated",
+    "limitations",
+    "localization"
+  ]
+}

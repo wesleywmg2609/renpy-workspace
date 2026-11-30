@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>Moon Harbor Dispatch — Walkthrough</title>
+
+    <link rel="stylesheet" href="../../assets/css/styles.css">
+
+    <script src="../../assets/js/app.js" defer></script>
+</head>
+
+<body>
+    <main class="container">
+
+        <header class="page-header">
+            <div class="metadata">
+                VISUAL NOVEL / WALKTHROUGH
+            </div>
+
+            <h1 id="game-title">Moon Harbor Dispatch</h1>
+
+            <div class="metadata">
+                Version 0.0.0
+                · Template 1.0.0
+            </div>
+
+            <button id="theme-toggle"
+                    type="button"
+                    aria-label="Toggle color theme">
+                Theme
+            </button>
+        </header>
+
+        <section class="panel progress-panel"
+                 aria-label="Walkthrough progress">
+
+            <div class="metadata">Completion</div>
+
+            <div id="completion-count">0 / 0</div>
+
+            <div id="progress-track"
+                 class="progress-track"
+                 role="progressbar"
+                 aria-label="Completion"
+                 aria-valuemin="0"
+                 aria-valuemax="100"
+                 aria-valuenow="0">
+
+                <div id="progress-fill"
+                     class="progress-fill"></div>
+            </div>
+
+            <div class="metadata">Selected route</div>
+
+            <div id="selected-route"></div>
+        </section>
+
+        <section class="panel filter-panel"
+                 aria-label="Walkthrough filters">
+
+            <label for="chapter-filter">Chapter</label>
+            <select id="chapter-filter"></select>
+
+            <label for="route-filter">Route</label>
+            <select id="route-filter"></select>
+
+            <label for="search-input">Search</label>
+
+            <input id="search-input"
+                   type="search"
+                   placeholder="Search choices">
+
+            <label>
+                <input id="spoiler-toggle"
+                       type="checkbox"
+                       checked>
+                Spoiler-free mode
+            </label>
+        </section>
+
+        <p id="notice" class="metadata" role="status" hidden></p>
+
+        <section id="walkthrough-content"
+                 aria-label="Walkthrough choices">
+        </section>
+
+        <footer class="page-footer">
+
+            <button id="export-progress" type="button">
+                Export progress
+            </button>
+
+            <button id="import-progress" type="button">
+                Import progress
+            </button>
+
+            <input id="progress-file"
+                   type="file"
+                   accept=".json,application/json"
+                   hidden>
+
+            <button id="reset-progress" type="button">
+                Reset progress
+            </button>
+
+            <div class="metadata">
+                WALKTHROUGH TEMPLATE /
+                V1.0.0
+            </div>
+        </footer>
+
+    </main>
+
+    <script id="walkthrough-data"
+            type="application/json">
+        {"schemaVersion": "1.0.0", "game": {"id": "example-game", "title": "Moon Harbor Dispatch", "version": "0.0.0", "engine": "renpy"}, "metadata": {"sourceLanguage": "en", "outputLanguage": "en", "translationSource": "native-game-text", "translationSyncStatus": "ready", "generatedAt": null, "analysisStatus": "example", "templateVersion": "1.0.0"}, "routes": [{"id": "example-route", "name": "Keeper route", "description": "Follow the path to the signal tower."}], "chapters": [{"id": "chapter-01", "number": 1, "title": "Chapter 1 · Signal Tower", "choices": [{"id": "choice-example-001", "sequence": 1, "prompt": {"original": "Should I answer the signal?", "displayText": "Should I answer the signal?"}, "availability": {"type": "always"}, "options": [{"id": "option-example-001", "original": "Answer the signal", "displayText": "Answer the signal", "translationSource": "native-game-text", "recommendations": [{"routeId": "example-route", "status": "recommended", "confidence": "verified"}], "effects": [{"type": "variable-change", "variable": "keeper_trust", "operation": "add", "value": 1}], "consequences": [{"text": "The keeper opens the west gate at dawn.", "spoilerLevel": "major"}], "flags": {"missable": false, "routeLocking": false}}, {"id": "option-example-002", "original": "Leave the tower", "displayText": "Leave the tower", "translationSource": "native-game-text", "recommendations": [], "effects": [], "consequences": [], "flags": {"missable": true, "routeLocking": false}}], "source": {"file": "example.rpy", "label": "example_label", "line": 10}, "analysisStatus": "verified"}]}, {"id": "chapter-02", "number": 2, "title": "Chapter 2 · Dawn", "choices": [{"id": "choice-example-002", "sequence": 2, "prompt": {"original": "Where should I wait?", "displayText": "Where should I wait?"}, "availability": {"type": "compare", "operator": "ge", "left": {"type": "variable", "name": "keeper_trust"}, "right": {"type": "literal", "value": 1}}, "options": [{"id": "option-example-003", "original": "Wait at the pier", "displayText": "Wait at the pier", "translationSource": "native-game-text", "recommendations": [{"routeId": "example-route", "status": "recommended", "confidence": "verified"}], "effects": [], "consequences": [], "flags": {"missable": false, "routeLocking": false}}, {"id": "option-example-004", "original": "Search the shore", "displayText": "Search the shore", "translationSource": "native-game-text", "recommendations": [], "effects": [], "consequences": [], "flags": {"missable": true, "routeLocking": false}}], "source": {"file": "example.rpy", "label": "example_label", "line": 10}, "analysisStatus": "verified"}]}], "achievements": [{"title": "Dawn message", "description": "Receive a message from the signal tower."}], "unresolvedConditions": [], "initialVariables": {"keeper_trust": 0}}
+    </script>
+
+    <script id="walkthrough-labels" type="application/json">{"eyebrow": "VISUAL NOVEL / WALKTHROUGH", "version": "Version", "template": "Template", "toggleTheme": "Toggle color theme", "theme": "Theme", "progress": "Walkthrough progress", "completion": "Completion", "selectedRoute": "Selected route", "filters": "Walkthrough filters", "chapter": "Chapter", "route": "Route", "searchChoices": "Search choices", "search": "Search", "spoilerFree": "Spoiler-free mode", "choices": "Walkthrough choices", "export": "Export progress", "import": "Import progress", "reset": "Reset progress", "footer": "WALKTHROUGH TEMPLATE /", "javascript": "JavaScript is required to use this walkthrough.", "walkthrough": "Walkthrough", "allScenes": "All analyzed choices", "allRoutes": "All routes", "allChapters": "All chapters", "noResults": "No matching choices.", "original": "Original", "translationMissing": "Translation unverified", "unverified": "Unverified", "conditional": "Availability is conditional or unresolved", "completeChoice": "Mark choice complete", "choose": "Record option", "alternatives": "Show alternatives", "consequences": "Reveal consequences", "hideConsequences": "Hide consequences", "effects": "Recorded effects", "missable": "Missable", "routeLocking": "Route locking", "recommended": "Recommended", "required": "Required", "optional": "Optional", "neutral": "Neutral", "mutually-exclusive": "Mutually exclusive", "route-locking": "Route locking", "uncertain": "Uncertain", "verified": "Verified", "inferred": "Inferred", "resetPrompt": "Reset the current walkthrough progress?", "importPrompt": "Import progress from another version? Compatible IDs will be kept.", "storageError": "Local saving is unavailable. Export your progress to keep a copy.", "importError": "This progress file is invalid or belongs to a different game.", "imported": "Progress imported.", "migrated": "Compatible progress imported. Unknown IDs were skipped.", "loadError": "Unable to load this walkthrough.", "partial": "Some game logic or text is unverified. Completion reflects the listed choices.", "conditionalProgress": "Completion is estimated where choice availability is uncertain.", "source": "Source", "achievements": "Achievements", "localization": "Choice text source", "existing-game-localization": "Existing game localization", "generated-translation": "Generated translation", "native-game-text": "Original game text", "walkthrough-only": "Walkthrough translation", "mixed": "Mixed sources", "unknown": "Unknown", "add": "Add", "subtract": "Subtract", "set": "Set", "jump": "Jump to", "call": "Call", "done": "Completed", "staticOnly": "Static script verification only", "none": "None", "checked": "Checked", "missing": "Missing", "partialLocalization": "Localization covers only part of the accessible source.", "blocked": "Blocked", "skipped": "Skipped", "notes": "Notes", "characters": "Characters", "analysis": "Analysis", "translation": "Translation", "preflight": "Preflight", "localizationDetection": "Localization detection", "finalValidation": "Final validation", "completed": "Completed", "partialStatus": "Partial", "failed": "Failed", "reused": "Reused", "pending": "Pending", "running": "Running", "true": "Yes", "false": "No", "complete": "Complete", "incomplete": "Incomplete", "native": "Native", "interface-only": "Interface only", "inaccessible": "Inaccessible", "absent": "Absent", "outdated": "Outdated", "compatible": "Compatible", "generate": "Generate", "skip-existing": "Reuse existing localization", "skip-native": "Use original game text", "complete-existing": "Complete missing localization", "update-existing": "Update existing localization", "requires-confirmation": "Requires a decision", "no-chinese-content": "No Chinese translation content found", "native-simplified": "The source is Simplified Chinese", "complete-simplified": "Recognized source units are covered", "uncertain-coverage": "Coverage is uncertain", "traditional-chinese": "Traditional Chinese localization requires a decision", "outdated-localization": "Translation references older source text", "partial-localization": "The localization is incomplete", "inaccessible-scripts": "Some scripts are inaccessible", "reviewed-translations-required": "Reviewed translations are needed to continue", "verified-traditional-choice": "Verified Traditional Chinese requested", "requested-simplified": "Simplified Chinese patch requested"}</script>
+
+    <noscript>
+        JavaScript is required to use this walkthrough.
+    </noscript>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# Source: {{SOURCE_FILE}}
+# Label: {{SOURCE_LABEL}}
+
+translate schinese {{TRANSLATION_ID}}:
+
+    # {{ORIGINAL_STATEMENT}}
+    {{TRANSLATED_STATEMENT}}

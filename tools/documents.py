@@ -1,0 +1,46 @@
+"""Localized document and HTML string resources."""
+import re
+
+from .common import ROOT, read_json, atomic_write
+
+PLACEHOLDER = re.compile(r"\{\{([A-Z][A-Z_0-9]*)\}\}")
+
+
+def messages(language, root=ROOT):
+    return read_json(root / "templates" / "walkthrough" / "messages.json")[language]
+
+
+def document_text(name, language, values, root=ROOT):
+    directory = root / "templates" / "documentation"
+    text = (directory / f"{name}.md").read_text(encoding="utf-8")
+    if language != "en":
+        labels = read_json(directory / f"{language.lower()}.json")
+        text = "\n".join(labels.get(line, line) for line in text.splitlines()) + "\n"
+    empty = messages(language, root)["unverified"]
+    return PLACEHOLDER.sub(lambda match: str(values.get(match[1], empty)), text)
+
+
+def write_document(path, name, language, values, base, root=ROOT):
+    atomic_write(path, document_text(name, language, values, root), base)
+
+
+def cell(value):
+    return str(value).replace("|", r"\|").replace("\r", "").replace("\n", "<br>")
+
+
+def cite(source):
+    return f'{source["file"]}:{source["line"]}' + (f' ({source["label"]})' if source["label"] else "")
+
+
+def table_row(*values):
+    return "| " + " | ".join(cell(value) for value in values) + " |"
+
+
+def saved_review(path, incoming, fingerprint, language):
+    previous = read_json(path) if path.is_file() else {}
+    if previous.get("sourceFingerprint") != fingerprint or previous.get("outputLanguage") != language:
+        previous = {}
+    if incoming is not None and (incoming.get("sourceFingerprint") != fingerprint
+                                 or incoming.get("outputLanguage") != language):
+        raise ValueError("Review language or source fingerprint does not match.")
+    return previous, incoming or {}

@@ -1,0 +1,5 @@
+translate schinese strings:
+
+    # Source: {{SOURCE_FILE}}
+    old "{{ORIGINAL_STRING}}"
+    new "{{TRANSLATED_STRING}}"

@@ -1,0 +1,524 @@
+{
+  "en": {
+    "schemaVersion": "1.0.0",
+    "game": {
+      "id": "example-game",
+      "title": "Moon Harbor Dispatch",
+      "version": "0.0.0",
+      "engine": "renpy"
+    },
+    "metadata": {
+      "sourceLanguage": "en",
+      "outputLanguage": "en",
+      "translationSource": "native-game-text",
+      "translationSyncStatus": "ready",
+      "generatedAt": null,
+      "analysisStatus": "example",
+      "templateVersion": "1.0.0"
+    },
+    "routes": [
+      {
+        "id": "example-route",
+        "name": "Keeper route",
+        "description": "Follow the path to the signal tower."
+      }
+    ],
+    "chapters": [
+      {
+        "id": "chapter-01",
+        "number": 1,
+        "title": "Chapter 1 · Signal Tower",
+        "choices": [
+          {
+            "id": "choice-example-001",
+            "sequence": 1,
+            "prompt": {
+              "original": "Should I answer the signal?",
+              "displayText": "Should I answer the signal?"
+            },
+            "availability": {
+              "type": "always"
+            },
+            "options": [
+              {
+                "id": "option-example-001",
+                "original": "Answer the signal",
+                "displayText": "Answer the signal",
+                "translationSource": "native-game-text",
+                "recommendations": [
+                  {
+                    "routeId": "example-route",
+                    "status": "recommended",
+                    "confidence": "verified"
+                  }
+                ],
+                "effects": [
+                  {
+                    "type": "variable-change",
+                    "variable": "keeper_trust",
+                    "operation": "add",
+                    "value": 1
+                  }
+                ],
+                "consequences": [
+                  {
+                    "text": "The keeper opens the west gate at dawn.",
+                    "spoilerLevel": "major"
+                  }
+                ],
+                "flags": {
+                  "missable": false,
+                  "routeLocking": false
+                }
+              },
+              {
+                "id": "option-example-002",
+                "original": "Leave the tower",
+                "displayText": "Leave the tower",
+                "translationSource": "native-game-text",
+                "recommendations": [],
+                "effects": [],
+                "consequences": [],
+                "flags": {
+                  "missable": true,
+                  "routeLocking": false
+                }
+              }
+            ],
+            "source": {
+              "file": "example.rpy",
+              "label": "example_label",
+              "line": 10
+            },
+            "analysisStatus": "verified"
+          }
+        ]
+      },
+      {
+        "id": "chapter-02",
+        "number": 2,
+        "title": "Chapter 2 · Dawn",
+        "choices": [
+          {
+            "id": "choice-example-002",
+            "sequence": 2,
+            "prompt": {
+              "original": "Where should I wait?",
+              "displayText": "Where should I wait?"
+            },
+            "availability": {
+              "type": "compare",
+              "operator": "ge",
+              "left": {
+                "type": "variable",
+                "name": "keeper_trust"
+              },
+              "right": {
+                "type": "literal",
+                "value": 1
+              }
+            },
+            "options": [
+              {
+                "id": "option-example-003",
+                "original": "Wait at the pier",
+                "displayText": "Wait at the pier",
+                "translationSource": "native-game-text",
+                "recommendations": [
+                  {
+                    "routeId": "example-route",
+                    "status": "recommended",
+                    "confidence": "verified"
+                  }
+                ],
+                "effects": [],
+                "consequences": [],
+                "flags": {
+                  "missable": false,
+                  "routeLocking": false
+                }
+              },
+              {
+                "id": "option-example-004",
+                "original": "Search the shore",
+                "displayText": "Search the shore",
+                "translationSource": "native-game-text",
+                "recommendations": [],
+                "effects": [],
+                "consequences": [],
+                "flags": {
+                  "missable": true,
+                  "routeLocking": false
+                }
+              }
+            ],
+            "source": {
+              "file": "example.rpy",
+              "label": "example_label",
+              "line": 10
+            },
+            "analysisStatus": "verified"
+          }
+        ]
+      }
+    ],
+    "achievements": [
+      {
+        "title": "Dawn message",
+        "description": "Receive a message from the signal tower."
+      }
+    ],
+    "unresolvedConditions": [],
+    "initialVariables": {
+      "keeper_trust": 0
+    }
+  },
+  "zh-CN": {
+    "schemaVersion": "1.0.0",
+    "game": {
+      "id": "example-game",
+      "title": "月港通信",
+      "version": "0.0.0",
+      "engine": "renpy"
+    },
+    "metadata": {
+      "sourceLanguage": "en",
+      "outputLanguage": "zh-CN",
+      "translationSource": "walkthrough-only",
+      "translationSyncStatus": "pending",
+      "generatedAt": null,
+      "analysisStatus": "example",
+      "templateVersion": "1.0.0"
+    },
+    "routes": [
+      {
+        "id": "example-route",
+        "name": "守塔人路线",
+        "description": "记下通往信号塔的路线。"
+      }
+    ],
+    "chapters": [
+      {
+        "id": "chapter-01",
+        "number": 1,
+        "title": "第一章 · 信号塔",
+        "choices": [
+          {
+            "id": "choice-example-001",
+            "sequence": 1,
+            "prompt": {
+              "original": "Should I answer the signal?",
+              "displayText": "要回应信号吗？"
+            },
+            "availability": {
+              "type": "always"
+            },
+            "options": [
+              {
+                "id": "option-example-001",
+                "original": "Answer the signal",
+                "displayText": "回应信号",
+                "translationSource": "walkthrough-only",
+                "recommendations": [
+                  {
+                    "routeId": "example-route",
+                    "status": "recommended",
+                    "confidence": "verified"
+                  }
+                ],
+                "effects": [
+                  {
+                    "type": "variable-change",
+                    "variable": "keeper_trust",
+                    "operation": "add",
+                    "value": 1
+                  }
+                ],
+                "consequences": [
+                  {
+                    "text": "守塔人将在黎明打开西门。",
+                    "spoilerLevel": "major"
+                  }
+                ],
+                "flags": {
+                  "missable": false,
+                  "routeLocking": false
+                }
+              },
+              {
+                "id": "option-example-002",
+                "original": "Leave the tower",
+                "displayText": "离开信号塔",
+                "translationSource": "walkthrough-only",
+                "recommendations": [],
+                "effects": [],
+                "consequences": [],
+                "flags": {
+                  "missable": true,
+                  "routeLocking": false
+                }
+              }
+            ],
+            "source": {
+              "file": "example.rpy",
+              "label": "example_label",
+              "line": 10
+            },
+            "analysisStatus": "verified"
+          }
+        ]
+      },
+      {
+        "id": "chapter-02",
+        "number": 2,
+        "title": "第二章 · 黎明",
+        "choices": [
+          {
+            "id": "choice-example-002",
+            "sequence": 2,
+            "prompt": {
+              "original": "Where should I wait?",
+              "displayText": "该在哪里等？"
+            },
+            "availability": {
+              "type": "compare",
+              "operator": "ge",
+              "left": {
+                "type": "variable",
+                "name": "keeper_trust"
+              },
+              "right": {
+                "type": "literal",
+                "value": 1
+              }
+            },
+            "options": [
+              {
+                "id": "option-example-003",
+                "original": "Wait at the pier",
+                "displayText": "在码头等候",
+                "translationSource": "walkthrough-only",
+                "recommendations": [
+                  {
+                    "routeId": "example-route",
+                    "status": "recommended",
+                    "confidence": "verified"
+                  }
+                ],
+                "effects": [],
+                "consequences": [],
+                "flags": {
+                  "missable": false,
+                  "routeLocking": false
+                }
+              },
+              {
+                "id": "option-example-004",
+                "original": "Search the shore",
+                "displayText": "搜索海岸",
+                "translationSource": "walkthrough-only",
+                "recommendations": [],
+                "effects": [],
+                "consequences": [],
+                "flags": {
+                  "missable": true,
+                  "routeLocking": false
+                }
+              }
+            ],
+            "source": {
+              "file": "example.rpy",
+              "label": "example_label",
+              "line": 10
+            },
+            "analysisStatus": "verified"
+          }
+        ]
+      }
+    ],
+    "achievements": [
+      {
+        "title": "黎明来信",
+        "description": "在信号塔收到一条消息。"
+      }
+    ],
+    "unresolvedConditions": [],
+    "initialVariables": {
+      "keeper_trust": 0
+    }
+  },
+  "zh-TW": {
+    "schemaVersion": "1.0.0",
+    "game": {
+      "id": "example-game",
+      "title": "月港通訊",
+      "version": "0.0.0",
+      "engine": "renpy"
+    },
+    "metadata": {
+      "sourceLanguage": "en",
+      "outputLanguage": "zh-TW",
+      "translationSource": "walkthrough-only",
+      "translationSyncStatus": "pending",
+      "generatedAt": null,
+      "analysisStatus": "example",
+      "templateVersion": "1.0.0"
+    },
+    "routes": [
+      {
+        "id": "example-route",
+        "name": "守塔人路線",
+        "description": "記下通往訊號塔的路線。"
+      }
+    ],
+    "chapters": [
+      {
+        "id": "chapter-01",
+        "number": 1,
+        "title": "第一章 · 訊號塔",
+        "choices": [
+          {
+            "id": "choice-example-001",
+            "sequence": 1,
+            "prompt": {
+              "original": "Should I answer the signal?",
+              "displayText": "要回應訊號嗎？"
+            },
+            "availability": {
+              "type": "always"
+            },
+            "options": [
+              {
+                "id": "option-example-001",
+                "original": "Answer the signal",
+                "displayText": "回應訊號",
+                "translationSource": "walkthrough-only",
+                "recommendations": [
+                  {
+                    "routeId": "example-route",
+                    "status": "recommended",
+                    "confidence": "verified"
+                  }
+                ],
+                "effects": [
+                  {
+                    "type": "variable-change",
+                    "variable": "keeper_trust",
+                    "operation": "add",
+                    "value": 1
+                  }
+                ],
+                "consequences": [
+                  {
+                    "text": "守塔人將在黎明打開西門。",
+                    "spoilerLevel": "major"
+                  }
+                ],
+                "flags": {
+                  "missable": false,
+                  "routeLocking": false
+                }
+              },
+              {
+                "id": "option-example-002",
+                "original": "Leave the tower",
+                "displayText": "離開訊號塔",
+                "translationSource": "walkthrough-only",
+                "recommendations": [],
+                "effects": [],
+                "consequences": [],
+                "flags": {
+                  "missable": true,
+                  "routeLocking": false
+                }
+              }
+            ],
+            "source": {
+              "file": "example.rpy",
+              "label": "example_label",
+              "line": 10
+            },
+            "analysisStatus": "verified"
+          }
+        ]
+      },
+      {
+        "id": "chapter-02",
+        "number": 2,
+        "title": "第二章 · 黎明",
+        "choices": [
+          {
+            "id": "choice-example-002",
+            "sequence": 2,
+            "prompt": {
+              "original": "Where should I wait?",
+              "displayText": "該在哪裡等？"
+            },
+            "availability": {
+              "type": "compare",
+              "operator": "ge",
+              "left": {
+                "type": "variable",
+                "name": "keeper_trust"
+              },
+              "right": {
+                "type": "literal",
+                "value": 1
+              }
+            },
+            "options": [
+              {
+                "id": "option-example-003",
+                "original": "Wait at the pier",
+                "displayText": "在碼頭等候",
+                "translationSource": "walkthrough-only",
+                "recommendations": [
+                  {
+                    "routeId": "example-route",
+                    "status": "recommended",
+                    "confidence": "verified"
+                  }
+                ],
+                "effects": [],
+                "consequences": [],
+                "flags": {
+                  "missable": false,
+                  "routeLocking": false
+                }
+              },
+              {
+                "id": "option-example-004",
+                "original": "Search the shore",
+                "displayText": "搜尋海岸",
+                "translationSource": "walkthrough-only",
+                "recommendations": [],
+                "effects": [],
+                "consequences": [],
+                "flags": {
+                  "missable": true,
+                  "routeLocking": false
+                }
+              }
+            ],
+            "source": {
+              "file": "example.rpy",
+              "label": "example_label",
+              "line": 10
+            },
+            "analysisStatus": "verified"
+          }
+        ]
+      }
+    ],
+    "achievements": [
+      {
+        "title": "黎明來信",
+        "description": "在訊號塔收到一則訊息。"
+      }
+    ],
+    "unresolvedConditions": [],
+    "initialVariables": {
+      "keeper_trust": 0
+    }
+  }
+}

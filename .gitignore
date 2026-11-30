@@ -1,0 +1,41 @@
+# Game library
+/games/*
+!/games/.gitkeep
+!/games/.example/
+/games/.example/**
+!/games/.example/**/
+!/games/.example/**/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Temporary files and backups
+*.tmp
+*.bak
+*.log
+/backups/
+/temp/
+
+# Operating system
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# IDE
+.idea/
+.vscode/
+
+# Test coverage
+.coverage
+htmlcov/

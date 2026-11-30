@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "1.0.0",
+  "gameId": "example-game",
+  "gameVersion": null,
+  "selectedRouteId": null,
+  "completedChoices": [],
+  "selectedOptions": {},
+  "completedChapters": [],
+  "preferences": {
+    "theme": "dark",
+    "spoilerFree": true
+  },
+  "lastUpdated": null
+}

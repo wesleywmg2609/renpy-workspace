@@ -1,0 +1,161 @@
+# 視覺小說工作區
+
+[English](README.md) · [简体中文](README.zh-cn.md) · 繁體中文
+
+在本機分析 Ren'Py 視覺小說、檢查遊戲已有的在地化、製作經過審閱的簡體中文補丁，並產生可離線使用的互動式攻略。
+
+## 使用 AI 助手快速開始
+
+1. 在此工作區建立 `games/<GameName>/original/`。每個遊戲在 `games/` 下使用一個獨立資料夾。
+2. 手動解壓縮下載的壓縮檔，將整個解壓縮後的遊戲版本資料夾移到 `original/`，保留其中的 `game/` 和 `renpy/` 子資料夾。資料夾結構範例如下。
+
+   ```text
+   games/
+   └── ExampleGame/
+       └── original/
+           └── ExampleGame-1.0-pc/
+               ├── game/
+               ├── renpy/
+               └── ExampleGame.exe
+   ```
+
+3. 在 AI 助手中開啟此工作區並輸入「處理 ExampleGame」。如果只需要攻略，可以輸入「為 ExampleGame 產生攻略」。使用 `games/` 下的實際資料夾名。有多個版本時請註明版本，例如「為 ExampleGame 1.0 產生攻略」。
+4. 在瀏覽器中開啟產生的攻略。使用儲存庫隨附的 `config.json` 時，範例輸出為 `games/ExampleGame/walkthrough/index.zh-cn.html`。
+
+資料夾結構可參考[空白範例資料夾](games/.example)。將新舊版本並列放在同一個 `original/` 資料夾下。工作流程會按需建立輸出資料夾。
+
+## 可選的命令列設定
+
+如需自己執行命令，請使用 Python 3.12 或更新版本，並在儲存庫根目錄安裝相依套件。
+
+    python -m pip install -r requirements.txt
+
+可以使用現有的 Python 環境，也可以建立虛擬環境來隔離相依套件。在 Windows 上，可在 PowerShell 中執行以下命令。
+
+    python -m venv .venv
+    .venv\Scripts\python.exe -m pip install -r requirements.txt
+    .venv\Scripts\python.exe -m unittest discover -s tests -v
+
+使用虛擬環境時，請先啟用環境，或用該環境的 Python 執行檔執行以下命令。
+
+    python -m tools.workspace list
+    python -m tools.workspace versions ExampleGame
+    python -m tools.workspace analysis ExampleGame --version 1.0
+    python -m tools.workspace process ExampleGame --version 1.0
+    python -m tools.workspace status ExampleGame
+
+`--version` 接受偵測到的版本號，也接受相對於 `original/` 的準確路徑。若有多個版本符合，請根據 `versions` 命令的輸出選擇具體路徑。如果已知遊戲原文語言，而自動偵測無法確認，可透過 `--source-language` 指定 `en`、`zh-CN` 或 `zh-TW`。
+
+工作流程說明位於 `.agents/skills/`。如 AI 助手支援技能選擇工具或 `$` 開頭的技能呼叫，可使用下表中的範例。也可以用普通語言描述任務，並請助手讀取對應的 `SKILL.md`。
+
+| 技能 | 呼叫範例 | 用途 |
+|---|---|---|
+| `game-analysis` | `$game-analysis ExampleGame` | 盤點本機來源檔案，檢查在地化並審查證據 |
+| `game-translation` | `$game-translation ExampleGame` | 沿用合適的在地化，或製作經過審閱的補丁 |
+| `game-walkthrough` | `$game-walkthrough ExampleGame` | 產生指定語言的離線攻略 |
+| `game-validate` | `$game-validate ExampleGame walkthrough` | 驗證指定類別的現有輸出 |
+| `game-process` | `$game-process ExampleGame` | 執行分析、決定如何處理翻譯、產生攻略並驗證 |
+| `game-update` | `$game-update ExampleGame` | 比較所選版本並更新受影響的輸出 |
+
+翻譯和攻略都以分析為前提，驗證可以單獨執行。完整流程先以唯讀方式尋找來源檔案，儲存分析結果和在地化處理決定，在條件允許且確有需要時製作補丁，然後產生攻略、驗證結果並寫入報告。前置條件未滿足時，完整流程會暫停。只產生攻略的任務可以在沒有完整補丁的情況下繼續。
+
+## 輸出語言和檔案路徑
+
+在 `config.json` 中將 `outputLanguage` 設為 `eng` 或 `en`（英語）、`zh-cn`（簡體中文）或 `zh-tw`（繁體中文）。儲存庫隨附的 `config.json` 預設為 `zh-CN`。如果沒有設定檔案或未設定該欄位，工具會使用 `en`。
+
+如要改用繁體中文，請將欄位設為以下值。
+
+```json
+{ "outputLanguage": "zh-tw" }
+```
+
+此設定控制攻略文字、介面、文件和報告的語言。遊戲原文語言和簡體中文補丁的目標語言分別確定。檔名中的語言後綴使用小寫。
+
+| 輸出 | 英語 | 簡體中文 | 繁體中文 |
+|---|---|---|---|
+| 攻略 | `walkthrough/index.en.html` | `walkthrough/index.zh-cn.html` | `walkthrough/index.zh-tw.html` |
+| 攻略來源資料 | `walkthrough/choices.en.json` | `walkthrough/choices.zh-cn.json` | `walkthrough/choices.zh-tw.json` |
+| 角色關係分析 | `context/relationships.en.md` | `context/relationships.zh-cn.md` | `context/relationships.zh-tw.md` |
+| 處理報告 | `context/processing-report.en.md` | `context/processing-report.zh-cn.md` | `context/processing-report.zh-tw.md` |
+| 處理進度 | `context/processing-progress.en.json` | `context/processing-progress.zh-cn.json` | `context/processing-progress.zh-tw.json` |
+
+更改設定後重新執行工作流程，即可產生或更新所選語言的檔案。各語言版本可以並存。角色關係總覽表包含「證據」列。審閱後的每一行都會引用腳本並說明關係判斷的依據。
+
+## 獨立命令
+
+    python -m tools.workspace translation ExampleGame --version 1.0 --translation-review PATH
+    python -m tools.workspace walkthrough ExampleGame --version 1.0 --walkthrough-review PATH
+    python -m tools.workspace validate ExampleGame analysis
+    python -m tools.workspace validate ExampleGame translation
+    python -m tools.workspace validate ExampleGame walkthrough
+    python -m tools.workspace validate ExampleGame
+    python -m tools.workspace compare ExampleGame --version 1.1
+    python -m tools.workspace update ExampleGame --version 1.1
+
+驗證檢查指定類別的輸出與來源檔案指紋，並寫入驗證報告。`PASS` 表示所列靜態檢查通過，`WARNING` 和 `UNVERIFIED` 標示尚待確認的範圍，`SKIPPED` 記錄主動略過的項目。驗證時無需重新產生攻略來源資料。用 `status` 查看目前語言的處理進度。要繼續中斷的任務，請使用相同的遊戲、版本和審閱輸入重新執行 `process`。已確認的來源檔案清單和相容的補丁資料可以沿用。執行更新時，工具會重新檢查在地化、比較來源檔案雜湊值，並在遊戲的 `backups/` 下備份被替換的版本相關輸出。
+
+## 審閱輸入
+
+命令列工具負責規則明確的處理。語義審閱和翻譯由 AI 助手或人工提供。分析完成後，從 `context/game-info.json` 取得目前 `sourceFingerprint`，從 `context/script-analysis.json` 取得腳本引用、穩定 ID 和原文。審閱輸入應儲存在遊戲資料夾下並保持私密。工具檢查指紋及語言，以避免套用過期的在地化審閱。工作區會保留同一語言及指紋下已接受的審閱批次。
+
+| 參數 | 所需欄位與內容 |
+|---|---|
+| `--analysis-review` | `sourceFingerprint`、`outputLanguage`，以及可選的 `characters`、`story-summary`、`relationships` 和 `game-mechanics` 物件。物件鍵對應範本預留位置。每個審閱欄位包含文字和至少一條證據引用。`relationships` 可包含關係行。審閱完所有必填部分後將 `reviewComplete` 設為 `true`。有欄位缺失時，審閱仍為部分完成。 |
+| `--translation-review` | `sourceFingerprint`、以完整原文為鍵的 `strings`，以及包含 `id`、原始說話者與文字配對、按同樣順序排列的譯文的對話記錄。使用目前遊戲版本中的真實 ID。對於原文中未明確宣告的 ID，需要提供可讀翻譯範本中的 `templateSource` 和對應對話的來源參照。 |
+| `--walkthrough-review` | `sourceFingerprint`、`outputLanguage` 和 `choices`。`choices` 以穩定的選擇 ID 或選項 ID 為鍵，分別記錄選擇提示或選項文字。可選的 `routes`、`chapters`、`achievements`、`annotations` 用於提供有證據支援的攻略內容。 |
+
+來源參照包含相對於遊戲腳本資料夾的 `file`、從 1 開始計數的 `line` 和可選的 `label`。角色關係行包含 `character`、`relatedCharacter`、`relationship`、`confidence`、`summary` 和 `evidence` 陣列。`character` 和 `relatedCharacter` 使用譯名，原名不同時提供 `originalCharacter` 和 `originalRelatedCharacter`。報告以「譯名 (原名)」顯示。章節包含 `id`、`title` 和 `choiceIds`。選項註解包含 `choiceId`、`optionId` 和 `evidence`，還可提供攻略資料架構中的 `recommendations`、`consequences` 或 `flags`。記錄每項建議所依據的腳本證據，略過證據不足的判斷。
+
+以下範例分別展示一個已審閱欄位和一條對話翻譯記錄。
+
+    { "text": "守塔人請玩家回應訊號。",
+      "evidence": [{ "file": "script.rpy", "line": 6, "label": "start" }] }
+
+    { "id": "keeper_signal",
+      "original": [["keeper", "Will you answer the signal?"]],
+      "translated": ["你会回应信号吗？"] }
+
+## 在地化與補丁
+
+偵測會檢查實際譯出的對話和字串對，核對語言宣告和文字內容，並報告已辨識原文的涵蓋情形。如果遊戲原文為簡體中文，或已有經過確認且完整相容的簡體中文在地化，翻譯階段可以直接使用。已有譯文不完整或過時時，補丁只補充缺失的項目。繁體中文、語種不明確、無法存取的項目和潛在衝突會列出供審閱。對於完整的繁體中文在地化，可以透過 `--traditional-chinese reuse` 使用現有譯文，或透過 `--traditional-chinese generate` 製作簡體中文補丁。
+
+獨立的簡體中文補丁使用 `game/tl/` 下的 `schinese`。在相容的語言選單中，`schinese` 顯示為「简体中文」，`tchinese` 顯示為「繁體中文」。自訂選單可能需要單獨設定標籤和字型。補充補丁沿用現有在地化的語言 ID。選單標籤獨立於 `outputLanguage`。
+
+產生的補丁位於工作區內各遊戲的 `translation/game/tl/` 中。安裝前請閱讀對應語言的說明檔案。先備份一份可執行的遊戲副本，再手動將產生的補丁檔案複製到該副本 `game/tl/` 下對應的語言資料夾。移除時，只刪除安裝的 `vn_workspace.rpy` 和對應的快取（如有）。請在可執行副本中確認語言選擇和補丁效果。
+
+## 預覽與共享樣式
+
+    python -m tools.workspace preview
+    python -m tools.workspace regenerate ExampleGame
+    python -m tools.workspace regenerate --all
+
+可以在瀏覽器中直接開啟 `templates/walkthrough/` 下的 `preview.en.html`、`preview.zh-cn.html` 或 `preview.zh-tw.html`。遊戲攻略的開啟方式相同。請將 HTML 檔案保留在工作區的原資料夾，以便正確載入相對路徑下的資源。重新產生 HTML 時會讀取攻略源 JSON。HTML 嵌入經過安全序列化的資料副本，以支援離線使用。匯出進度可以備份記錄，並在檔案地址、瀏覽器及相容的遊戲版本之間遷移。
+
+共享樣式位於 `assets/css/styles.css`，互動邏輯位於 `assets/js/app.js`。重新整理瀏覽器即可載入相容的 CSS 和 JavaScript 更新。修改範本時，請更新 `templates/walkthrough/index.html` 和 `templates/VERSION`，並重新產生範例預覽和指定遊戲的 HTML。介面文字位於 `templates/walkthrough/messages.json`，通用翻譯規範位於 `guidelines/localization.md`。
+
+## 儲存庫結構
+
+| 路徑 | 內容 |
+|---|---|
+| `.agents/skills/` | 供 AI 助手使用的六項工作流程技能 |
+| `AGENTS.md` 和 `config.json` | 工作規則與輸出語言設定 |
+| `assets/` | 共享樣式表和腳本 |
+| `tools/` | 命令列工具、來源檔案查找與擷取、解析、在地化、架構驗證和流程協調 |
+| `templates/` 和 `schemas/` | 可重複使用的 HTML、Markdown、Ren'Py、JSON 範本和帶版本的架構 |
+| `guidelines/` | 簡體中文在地化規範 |
+| `tests/fixtures/` | 用於測試的範例 Ren'Py 來源檔案和在地化 |
+| `games/` | 使用者自行管理的私密遊戲庫 |
+
+Git 會忽略個別遊戲的檔案。加入忽略規則前已追蹤的檔案仍會繼續追蹤。請單獨備份遊戲資料夾、私密審閱輸入、產生的檔案和瀏覽器進度。
+
+## 驗證
+
+初始設定通過了範例工作區測試和六項技能的檔頭驗證。英語與簡體中文預覽曾在 Chrome 中從磁碟直接開啟，並通過了選項與路線篩選、主題切換、劇透顯示和搜尋、窄螢幕版面以及進度匯入與匯出的檢查。範例流程涵蓋證據引用、略過或產生補丁、按類別驗證、從處理進度繼續，以及不同語言的獨立輸出。初始設定時，遊戲庫只包含 Git 預留檔案。
+
+## 驗證範圍與限制
+
+解析器支援可讀的 Ren'Py 來源檔案和標準 RPA-3.0 封存檔中可讀的腳本。僅有編譯後的 RPYC 檔案、加密或未知格式、動態 Python 邏輯、複雜選單和介面，以及某些包含非字面值的 Ren'Py 語句，需要可信的來源檔案匯出或人工查核。對於只有編譯檔的版本，請將可信的可讀匯出放在遊戲的 `context/source-exports/` 下，並保留相對於 Ren'Py 遊戲資料夾的路徑結構，然後加上 `--source-export context/source-exports/VERSION`。工作區會一起檢查匯出檔案和原始檔案並計算指紋。請將擷取的來源檔案和審閱記錄保持私密。封存檔讀取器只讀取腳本，命令列工具不會啟動 Ren'Py 執行環境。
+
+靜態選項、字面值條件、直接效果和具名的流程控制可作為證據。章節劃分、角色關係、複雜路線邏輯及需要結合上下文的翻譯仍需語義審閱。補丁產生器支援已辨識的原文字串、帶有經過確認的明確宣告的 ID 的簡單對話，以及 ID 和用字均與可信的可讀翻譯範本一致的連續簡單對話。複雜或未經確認的對話塊需要可信的翻譯範本和人工審閱。初始設定時未處理或執行任何實際遊戲。
+
+有關引擎的對話與字串翻譯機制，請參閱 [Ren'Py 翻譯文件](https://www.renpy.org/doc/html/translation.html)。

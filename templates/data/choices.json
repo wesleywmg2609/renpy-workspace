@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "1.0.0",
+  "game": {
+    "id": "example-game",
+    "title": "Example Game",
+    "version": "0.0.0",
+    "engine": "renpy"
+  },
+  "metadata": {
+    "sourceLanguage": "en",
+    "outputLanguage": "zh-CN",
+    "translationSource": "walkthrough-only",
+    "translationSyncStatus": "pending",
+    "generatedAt": null,
+    "analysisStatus": "example",
+    "templateVersion": "1.0.0"
+  },
+  "routes": [
+    {
+      "id": "example-route",
+      "name": "示例路线",
+      "description": null
+    }
+  ],
+  "chapters": [
+    {
+      "id": "chapter-01",
+      "number": 1,
+      "title": "第一章",
+      "choices": [
+        {
+          "id": "choice-example-001",
+          "sequence": 1,
+          "prompt": {
+            "original": "What should I do?",
+            "displayText": "我该怎么做？"
+          },
+          "availability": {
+            "type": "always"
+          },
+          "options": [
+            {
+              "id": "option-example-001",
+              "original": "Stay with her",
+              "displayText": "留下来陪她",
+              "translationSource": "walkthrough-only",
+              "recommendations": [
+                {
+                  "routeId": "example-route",
+                  "status": "recommended",
+                  "confidence": "verified"
+                }
+              ],
+              "effects": [
+                {
+                  "type": "variable-change",
+                  "variable": "example_affection",
+                  "operation": "add",
+                  "value": 1
+                }
+              ],
+              "consequences": [
+                {
+                  "text": "示例后果。",
+                  "spoilerLevel": "major"
+                }
+              ],
+              "flags": {
+                "missable": false,
+                "routeLocking": false
+              }
+            },
+            {
+              "id": "option-example-002",
+              "original": "Go home",
+              "displayText": "回家",
+              "translationSource": "walkthrough-only",
+              "recommendations": [],
+              "effects": [],
+              "consequences": [],
+              "flags": {
+                "missable": false,
+                "routeLocking": false
+              }
+            }
+          ],
+          "source": {
+            "file": "example.rpy",
+            "label": "example_label",
+            "line": 10
+          },
+          "analysisStatus": "verified"
+        }
+      ]
+    }
+  ],
+  "achievements": [],
+  "unresolvedConditions": []
+}

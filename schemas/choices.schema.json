@@ -1,0 +1,702 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "choices",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "game": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "engine": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "version",
+        "engine"
+      ]
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "sourceLanguage": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outputLanguage": {
+          "enum": [
+            "en",
+            "zh-CN",
+            "zh-TW"
+          ]
+        },
+        "translationSource": {
+          "enum": [
+            "existing-game-localization",
+            "generated-translation",
+            "native-game-text",
+            "walkthrough-only",
+            "mixed",
+            "unknown"
+          ]
+        },
+        "translationSyncStatus": {
+          "type": "string"
+        },
+        "generatedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "analysisStatus": {
+          "enum": [
+            "pending",
+            "running",
+            "completed",
+            "reused",
+            "skipped",
+            "partial",
+            "failed",
+            "blocked",
+            "example",
+            "verified"
+          ]
+        },
+        "templateVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceFingerprint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "sourceLanguage",
+        "outputLanguage",
+        "translationSource",
+        "translationSyncStatus",
+        "generatedAt",
+        "analysisStatus",
+        "templateVersion"
+      ]
+    },
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description"
+        ]
+      }
+    },
+    "chapters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "prompt": {
+                  "type": "object",
+                  "properties": {
+                    "original": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "displayText": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "original",
+                    "displayText"
+                  ]
+                },
+                "availability": {
+                  "$ref": "#/$defs/condition"
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "original": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "displayText": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "translationSource": {
+                        "enum": [
+                          "existing-game-localization",
+                          "generated-translation",
+                          "native-game-text",
+                          "walkthrough-only",
+                          "mixed",
+                          "unknown"
+                        ]
+                      },
+                      "recommendations": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "routeId": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "status": {
+                              "enum": [
+                                "recommended",
+                                "required",
+                                "optional",
+                                "neutral",
+                                "mutually-exclusive",
+                                "missable",
+                                "route-locking",
+                                "uncertain"
+                              ]
+                            },
+                            "confidence": {
+                              "enum": [
+                                "verified",
+                                "inferred",
+                                "uncertain"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "routeId",
+                            "status",
+                            "confidence"
+                          ]
+                        }
+                      },
+                      "effects": {
+                        "type": "array",
+                        "items": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "const": "variable-change"
+                                },
+                                "variable": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "operation": {
+                                  "enum": [
+                                    "add",
+                                    "subtract",
+                                    "set"
+                                  ]
+                                },
+                                "value": {
+                                  "type": [
+                                    "string",
+                                    "number",
+                                    "boolean",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "variable",
+                                "operation",
+                                "value"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "enum": [
+                                    "jump",
+                                    "call"
+                                  ]
+                                },
+                                "target": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "target"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "consequences": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "text": {
+                              "type": "string"
+                            },
+                            "spoilerLevel": {
+                              "enum": [
+                                "none",
+                                "minor",
+                                "major"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "spoilerLevel"
+                          ]
+                        }
+                      },
+                      "flags": {
+                        "type": "object",
+                        "properties": {
+                          "missable": {
+                            "type": "boolean"
+                          },
+                          "routeLocking": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "missable",
+                          "routeLocking"
+                        ]
+                      },
+                      "availability": {
+                        "$ref": "#/$defs/condition"
+                      },
+                      "source": {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "line": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "label": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "file",
+                          "line",
+                          "label"
+                        ]
+                      },
+                      "unresolved": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "object",
+                              "properties": {
+                                "file": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "line": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "label": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "file",
+                                "line",
+                                "label"
+                              ]
+                            },
+                            "expression": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "expression"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "original",
+                      "displayText",
+                      "translationSource",
+                      "recommendations",
+                      "effects",
+                      "consequences",
+                      "flags"
+                    ]
+                  },
+                  "minItems": 1
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "line": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "file",
+                    "line",
+                    "label"
+                  ]
+                },
+                "analysisStatus": {
+                  "enum": [
+                    "pending",
+                    "running",
+                    "completed",
+                    "reused",
+                    "skipped",
+                    "partial",
+                    "failed",
+                    "blocked",
+                    "example",
+                    "verified"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "sequence",
+                "prompt",
+                "availability",
+                "options",
+                "source",
+                "analysisStatus"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "title",
+          "choices"
+        ]
+      }
+    },
+    "achievements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "description"
+        ]
+      }
+    },
+    "unresolvedConditions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "label": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "file",
+              "line",
+              "label"
+            ]
+          },
+          "expression": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "expression"
+        ]
+      }
+    },
+    "initialVariables": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean",
+          "null"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "game",
+    "metadata",
+    "routes",
+    "chapters",
+    "achievements",
+    "unresolvedConditions"
+  ],
+  "$defs": {
+    "condition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "always"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "literal"
+            },
+            "value": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "variable"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "type",
+            "name"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "not"
+            },
+            "operand": {
+              "$ref": "#/$defs/condition"
+            }
+          },
+          "required": [
+            "type",
+            "operand"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "all",
+                "any"
+              ]
+            },
+            "operands": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/condition"
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "type",
+            "operands"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "compare"
+            },
+            "operator": {
+              "enum": [
+                "eq",
+                "ne",
+                "lt",
+                "le",
+                "gt",
+                "ge"
+              ]
+            },
+            "left": {
+              "$ref": "#/$defs/condition"
+            },
+            "right": {
+              "$ref": "#/$defs/condition"
+            }
+          },
+          "required": [
+            "type",
+            "operator",
+            "left",
+            "right"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "unresolved"
+            },
+            "expression": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "expression"
+          ]
+        }
+      ]
+    }
+  }
+}

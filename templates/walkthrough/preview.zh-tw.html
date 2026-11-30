@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-TW" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>月港通訊 — 攻略</title>
+
+    <link rel="stylesheet" href="../../assets/css/styles.css">
+
+    <script src="../../assets/js/app.js" defer></script>
+</head>
+
+<body>
+    <main class="container">
+
+        <header class="page-header">
+            <div class="metadata">
+                視覺小說 / 攻略
+            </div>
+
+            <h1 id="game-title">月港通訊</h1>
+
+            <div class="metadata">
+                版本 0.0.0
+                · 範本 1.0.0
+            </div>
+
+            <button id="theme-toggle"
+                    type="button"
+                    aria-label="切換配色">
+                主題
+            </button>
+        </header>
+
+        <section class="panel progress-panel"
+                 aria-label="攻略進度">
+
+            <div class="metadata">完成進度</div>
+
+            <div id="completion-count">0 / 0</div>
+
+            <div id="progress-track"
+                 class="progress-track"
+                 role="progressbar"
+                 aria-label="完成進度"
+                 aria-valuemin="0"
+                 aria-valuemax="100"
+                 aria-valuenow="0">
+
+                <div id="progress-fill"
+                     class="progress-fill"></div>
+            </div>
+
+            <div class="metadata">目前路線</div>
+
+            <div id="selected-route"></div>
+        </section>
+
+        <section class="panel filter-panel"
+                 aria-label="攻略篩選">
+
+            <label for="chapter-filter">章節</label>
+            <select id="chapter-filter"></select>
+
+            <label for="route-filter">路線</label>
+            <select id="route-filter"></select>
+
+            <label for="search-input">搜尋</label>
+
+            <input id="search-input"
+                   type="search"
+                   placeholder="搜尋選項">
+
+            <label>
+                <input id="spoiler-toggle"
+                       type="checkbox"
+                       checked>
+                隱藏劇透
+            </label>
+        </section>
+
+        <p id="notice" class="metadata" role="status" hidden></p>
+
+        <section id="walkthrough-content"
+                 aria-label="攻略選項">
+        </section>
+
+        <footer class="page-footer">
+
+            <button id="export-progress" type="button">
+                匯出進度
+            </button>
+
+            <button id="import-progress" type="button">
+                匯入進度
+            </button>
+
+            <input id="progress-file"
+                   type="file"
+                   accept=".json,application/json"
+                   hidden>
+
+            <button id="reset-progress" type="button">
+                重設進度
+            </button>
+
+            <div class="metadata">
+                攻略範本 /
+                V1.0.0
+            </div>
+        </footer>
+
+    </main>
+
+    <script id="walkthrough-data"
+            type="application/json">
+        {"schemaVersion": "1.0.0", "game": {"id": "example-game", "title": "月港通訊", "version": "0.0.0", "engine": "renpy"}, "metadata": {"sourceLanguage": "en", "outputLanguage": "zh-TW", "translationSource": "walkthrough-only", "translationSyncStatus": "pending", "generatedAt": null, "analysisStatus": "example", "templateVersion": "1.0.0"}, "routes": [{"id": "example-route", "name": "守塔人路線", "description": "記下通往訊號塔的路線。"}], "chapters": [{"id": "chapter-01", "number": 1, "title": "第一章 · 訊號塔", "choices": [{"id": "choice-example-001", "sequence": 1, "prompt": {"original": "Should I answer the signal?", "displayText": "要回應訊號嗎？"}, "availability": {"type": "always"}, "options": [{"id": "option-example-001", "original": "Answer the signal", "displayText": "回應訊號", "translationSource": "walkthrough-only", "recommendations": [{"routeId": "example-route", "status": "recommended", "confidence": "verified"}], "effects": [{"type": "variable-change", "variable": "keeper_trust", "operation": "add", "value": 1}], "consequences": [{"text": "守塔人將在黎明打開西門。", "spoilerLevel": "major"}], "flags": {"missable": false, "routeLocking": false}}, {"id": "option-example-002", "original": "Leave the tower", "displayText": "離開訊號塔", "translationSource": "walkthrough-only", "recommendations": [], "effects": [], "consequences": [], "flags": {"missable": true, "routeLocking": false}}], "source": {"file": "example.rpy", "label": "example_label", "line": 10}, "analysisStatus": "verified"}]}, {"id": "chapter-02", "number": 2, "title": "第二章 · 黎明", "choices": [{"id": "choice-example-002", "sequence": 2, "prompt": {"original": "Where should I wait?", "displayText": "該在哪裡等？"}, "availability": {"type": "compare", "operator": "ge", "left": {"type": "variable", "name": "keeper_trust"}, "right": {"type": "literal", "value": 1}}, "options": [{"id": "option-example-003", "original": "Wait at the pier", "displayText": "在碼頭等候", "translationSource": "walkthrough-only", "recommendations": [{"routeId": "example-route", "status": "recommended", "confidence": "verified"}], "effects": [], "consequences": [], "flags": {"missable": false, "routeLocking": false}}, {"id": "option-example-004", "original": "Search the shore", "displayText": "搜尋海岸", "translationSource": "walkthrough-only", "recommendations": [], "effects": [], "consequences": [], "flags": {"missable": true, "routeLocking": false}}], "source": {"file": "example.rpy", "label": "example_label", "line": 10}, "analysisStatus": "verified"}]}], "achievements": [{"title": "黎明來信", "description": "在訊號塔收到一則訊息。"}], "unresolvedConditions": [], "initialVariables": {"keeper_trust": 0}}
+    </script>
+
+    <script id="walkthrough-labels" type="application/json">{"eyebrow": "視覺小說 / 攻略", "version": "版本", "template": "範本", "toggleTheme": "切換配色", "theme": "主題", "progress": "攻略進度", "completion": "完成進度", "selectedRoute": "目前路線", "filters": "攻略篩選", "chapter": "章節", "route": "路線", "searchChoices": "搜尋選項", "search": "搜尋", "spoilerFree": "隱藏劇透", "choices": "攻略選項", "export": "匯出進度", "import": "匯入進度", "reset": "重設進度", "footer": "攻略範本 /", "javascript": "使用此攻略需要啟用 JavaScript。", "walkthrough": "攻略", "allScenes": "已分析的所有選項", "allRoutes": "全部路線", "allChapters": "全部章節", "noResults": "沒有符合的選項。", "original": "原文", "translationMissing": "譯文尚未確認", "unverified": "尚未確認", "conditional": "選項有條件限制，或觸發條件尚未確認", "completeChoice": "將選項標記為已完成", "choose": "記錄選擇", "alternatives": "顯示其他選項", "consequences": "顯示後果", "hideConsequences": "隱藏後果", "effects": "已記錄的影響", "missable": "可能錯過", "routeLocking": "鎖定路線", "recommended": "推薦", "required": "必選", "optional": "可選", "neutral": "中立", "mutually-exclusive": "互斥", "route-locking": "鎖定路線", "uncertain": "尚不確定", "verified": "已確認", "inferred": "推斷", "resetPrompt": "重設當前攻略進度？", "importPrompt": "要匯入其他版本的進度嗎？相容的進度會保留。", "storageError": "無法儲存至本機。請匯出進度以保留備份。", "importError": "進度檔案無效，或屬於其他遊戲。", "imported": "已匯入進度。", "migrated": "已匯入相容的進度，並略過無法辨識的項目。", "loadError": "無法載入此攻略。", "partial": "部分遊戲邏輯或文字尚未確認。完成進度僅統計已列出的選項。", "conditionalProgress": "選項觸發條件不明確時，完成進度為估算。", "source": "來源", "achievements": "成就", "localization": "選項文字來源", "existing-game-localization": "遊戲現有在地化", "generated-translation": "產生的譯文", "native-game-text": "遊戲原文", "walkthrough-only": "攻略譯文", "mixed": "混合來源", "unknown": "未知", "add": "增加", "subtract": "減少", "set": "設定", "jump": "跳至", "call": "呼叫", "done": "已完成", "staticOnly": "僅進行靜態腳本確認", "none": "無", "checked": "已檢查", "missing": "缺失", "partialLocalization": "在地化僅涵蓋部分可讀取的原文。", "blocked": "受阻", "skipped": "已略過", "notes": "備註", "characters": "角色", "analysis": "分析", "translation": "翻譯", "preflight": "預檢", "localizationDetection": "在地化偵測", "finalValidation": "最終驗證", "completed": "已完成", "partialStatus": "部分完成", "failed": "失敗", "reused": "已沿用", "pending": "待處理", "running": "進行中", "true": "是", "false": "否", "complete": "完整", "incomplete": "不完整", "native": "原生", "interface-only": "僅介面", "inaccessible": "無法存取", "absent": "無", "outdated": "已過時", "compatible": "相容", "generate": "產生", "skip-existing": "使用現有在地化", "skip-native": "使用原文", "complete-existing": "補齊缺失的在地化", "update-existing": "更新現有在地化", "requires-confirmation": "需要確認", "no-chinese-content": "未發現中文譯文", "native-simplified": "來源文字為簡體中文", "complete-simplified": "已涵蓋辨識出的來源文字", "uncertain-coverage": "涵蓋範圍不明確", "traditional-chinese": "需要決定如何處理繁體中文在地化", "outdated-localization": "譯文引用了舊版來源文字", "partial-localization": "在地化不完整", "inaccessible-scripts": "部分腳本無法存取", "reviewed-translations-required": "需要提供已審閱的譯文才能繼續", "verified-traditional-choice": "已選擇經確認的繁體中文", "requested-simplified": "已選擇產生簡體中文補丁"}</script>
+
+    <noscript>
+        使用此攻略需要啟用 JavaScript。
+    </noscript>
+</body>
+</html>

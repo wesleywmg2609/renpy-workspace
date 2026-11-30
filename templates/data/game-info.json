@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "1.0.0",
+  "gameId": "example-game",
+  "title": "Example Game",
+  "engine": "renpy",
+  "engineVersion": null,
+  "gameVersion": null,
+  "originalRoot": null,
+  "sourceLanguage": null,
+  "targetLanguage": "schinese",
+  "analysisStatus": "pending",
+  "translationStatus": "pending",
+  "walkthroughStatus": "pending",
+  "validationStatus": "pending",
+  "processingStatus": "pending",
+  "sourceFingerprint": null,
+  "localization": {
+    "sourceLanguage": null,
+    "targetLanguage": "schinese",
+    "availableLanguages": [],
+    "existingChinese": {
+      "detected": null,
+      "variant": null,
+      "languageId": null,
+      "sourcePaths": [],
+      "coverageStatus": "unknown",
+      "coveragePercentage": null,
+      "versionCompatibility": "unknown",
+      "accessible": null
+    },
+    "translationRequired": null,
+    "translationDecision": "pending",
+    "decisionReason": null
+  },
+  "lastUpdated": null,
+  "limitations": []
+}

@@ -1,0 +1,201 @@
+"""Static Ren'Py analysis. Unsupported syntax is carried forward as uncertainty."""
+import ast
+import re
+from collections import Counter
+
+from .common import stable_id
+
+# Use a Python literal for the quote-aware pattern without evaluating game code.
+STRING = r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
+OPTION = re.compile(rf"({STRING})(?:\s+if\s+(.+?))?\s*:")
+SAY = re.compile(rf"(?:([A-Za-z_]\w*)\s+)?({STRING})(?:\s+id\s+(\w+))?")
+ASSIGN = re.compile(r"\$\s*([A-Za-z_]\w*)\s*(\+=|-=|=)\s*(.+)")
+BRANCH = re.compile(r"(if|elif)\s+(.+):")
+FLOW = re.compile(r"(jump|call)\s+([A-Za-z_.]\w*(?:\.\w+)*)")
+OPS = {ast.Eq: "eq", ast.NotEq: "ne", ast.Lt: "lt", ast.LtE: "le", ast.Gt: "gt", ast.GtE: "ge"}
+
+
+def literal(text):
+    try:
+        return ast.literal_eval(text)
+    except (SyntaxError, ValueError, RecursionError):
+        return None
+
+
+def condition(text):
+    try:
+        def convert(node):
+            if isinstance(node, ast.Constant) and type(node.value) in (bool, int, float, str):
+                return {"type": "literal", "value": node.value}
+            if isinstance(node, ast.Name):
+                return {"type": "variable", "name": node.id}
+            if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+                return {"type": "not", "operand": convert(node.operand)}
+            if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub) and isinstance(node.operand, ast.Constant):
+                value = node.operand.value
+                if type(value) in (int, float):
+                    return {"type": "literal", "value": -value}
+            if isinstance(node, ast.BoolOp):
+                return {"type": "all" if isinstance(node.op, ast.And) else "any",
+                        "operands": [convert(value) for value in node.values]}
+            if isinstance(node, ast.Compare) and len(node.ops) == 1 and type(node.ops[0]) in OPS:
+                return {"type": "compare", "operator": OPS[type(node.ops[0])],
+                        "left": convert(node.left), "right": convert(node.comparators[0])}
+            raise ValueError("unsupported condition")
+        return convert(ast.parse(text, mode="eval").body)
+    except (SyntaxError, ValueError, RecursionError):
+        return {"type": "unresolved", "expression": text}
+
+
+def all_conditions(items):
+    if not items:
+        return {"type": "always"}
+    return items[0] if len(items) == 1 else {"type": "all", "operands": items}
+
+
+def script_lines(text):
+    return [(n, len(line.expandtabs(8)) - len(line.expandtabs(8).lstrip()), line.strip())
+            for n, line in enumerate(text.splitlines(), 1) if line.strip() and not line.lstrip().startswith("#")]
+
+
+def block_end(rows, index):
+    indent = rows[index][1]
+    return next((j for j in range(index + 1, len(rows)) if rows[j][1] <= indent), len(rows))
+
+
+def parse_source(filename, text):
+    result = {"choices": [], "dialogue": [], "characters": {}, "variables": {},
+              "flow": [], "unresolved": [], "labels": [], "strings": [], "assignments": []}
+    rows = script_lines(text)
+    translatable = re.compile(rf"(?<!\w)_\(\s*({STRING})\s*\)")
+    result["strings"] = sorted({value for _, _, line in rows for match in translatable.finditer(line)
+                                if isinstance(value := literal(match[1]), str)})
+    label = None
+    global_label = None
+    label_indent = -1
+    occurrence = Counter()
+    i = 0
+    guards = []
+    prior = {}
+    while i < len(rows):
+        line, indent, code = rows[i]
+        i += 1
+        guards = [(level, guard) for level, guard in guards if level < indent]
+        prior = {level: seen for level, seen in prior.items() if level <= indent}
+        if indent <= label_indent:
+            label = None
+            label_indent = -1
+        source = {"file": filename, "line": line, "label": label}
+        match = re.fullmatch(r"label\s+([\w.]+)(?:\([^)]*\))?:", code)
+        if match:
+            label, label_indent = match[1], indent
+            if label.startswith(".") and global_label:
+                label = global_label + label
+            elif not label.startswith("."):
+                global_label = label
+            result["labels"].append({"name": label, "source": {**source, "label": label}})
+            continue
+        match = re.fullmatch(rf"define\s+(\w+)\s*=\s*Character\(\s*({STRING}).*\)", code)
+        if match:
+            result["characters"][match[1]] = {"name": literal(match[2]), "source": source}
+        match = re.fullmatch(r"default\s+(\w+)\s*=\s*(.+)", code)
+        if match:
+            value = literal(match[2])
+            if type(value) in (bool, int, float, str) or match[2] == "None":
+                result["variables"][match[1]] = value
+            else:
+                result["unresolved"].append({"source": source, "expression": code})
+        if not label:
+            continue
+        branch = BRANCH.fullmatch(code)
+        if branch or code == "else:":
+            if branch and branch[1] == "if":
+                prior[indent] = []
+            previous = prior.get(indent, [])
+            active = [{"type": "not", "operand": guard} for guard in previous]
+            if branch:
+                guard = condition(branch[2])
+                active.append(guard)
+                prior[indent] = [*previous, guard]
+                if guard["type"] == "unresolved":
+                    result["unresolved"].append({"source": source, "expression": branch[2]})
+            guards.append((indent, all_conditions(active)))
+            continue
+        prior.pop(indent, None)
+        if code.startswith(("python:", "python ", "$ renpy.", "while ", "call screen ", "jump expression", "call expression")):
+            result["unresolved"].append({"source": source, "expression": code})
+            if code.endswith(":"):
+                i = block_end(rows, i - 1)
+            continue
+        if re.fullmatch(r"menu(?:\s+[\w.]+)?:", code):
+            end = block_end(rows, i - 1)
+            option_indent = rows[i][1] if i < end else indent
+            options = []
+            prompt = None
+            for j in range(i, end):
+                opt_line, opt_indent, opt_code = rows[j]
+                if opt_indent != option_indent:
+                    continue
+                option = OPTION.fullmatch(opt_code)
+                if not option:
+                    say = SAY.fullmatch(opt_code)
+                    if say:
+                        prompt = literal(say[2])
+                    continue
+                original = literal(option[1])
+                if not isinstance(original, str):
+                    continue
+                effects, unresolved = [], []
+                stop = block_end(rows, j)
+                body = rows[j + 1:stop]
+                direct_indent = body[0][1] if body else opt_indent
+                for effect_line, effect_indent, statement in body:
+                    if effect_indent != direct_indent:
+                        continue
+                    assignment, flow = ASSIGN.fullmatch(statement), FLOW.fullmatch(statement)
+                    if assignment and type(literal(assignment[3])) in (bool, int, float, str):
+                        effects.append({"type": "variable-change", "variable": assignment[1],
+                                        "operation": {"=": "set", "+=": "add", "-=": "subtract"}[assignment[2]],
+                                        "value": literal(assignment[3])})
+                    elif flow:
+                        effects.append({"type": flow[1], "target": flow[2], "source": {**source, "line": effect_line}})
+                    elif statement != "pass":
+                        unresolved.append({"source": {**source, "line": effect_line}, "expression": statement})
+                    if (flow and flow[1] == "jump") or statement == "return":
+                        break
+                availability = condition(option[2]) if option[2] else {"type": "always"}
+                if availability["type"] == "unresolved":
+                    unresolved.append({"source": {**source, "line": opt_line}, "expression": option[2]})
+                result["unresolved"].extend(unresolved)
+                options.append({"original": original, "availability": availability, "effects": effects,
+                                "source": {**source, "line": opt_line}, "unresolved": unresolved})
+            if options:
+                identity = (filename, label, code, tuple(opt["original"] for opt in options))
+                occurrence[identity] += 1
+                choice_id = stable_id(*identity, occurrence[identity])
+                seen = Counter()
+                for option in options:
+                    seen[option["original"]] += 1
+                    option["id"] = stable_id(choice_id, option["original"], seen[option["original"]])
+                result["choices"].append({"id": choice_id, "source": source, "prompt": prompt,
+                                          "availability": all_conditions([item for _, item in guards]),
+                                          "options": options})
+            continue
+        if OPTION.fullmatch(code):
+            guards.append((indent, {"type": "unresolved", "expression": "parent menu option"}))
+            continue
+        say, flow = SAY.fullmatch(code), FLOW.fullmatch(code)
+        if say and isinstance(literal(say[2]), str):
+            result["dialogue"].append({"speaker": say[1], "text": literal(say[2]), "explicitId": say[3], "source": source})
+        elif flow:
+            result["flow"].append({"type": flow[1], "target": flow[2], "source": source,
+                                   "availability": all_conditions([item for _, item in guards])})
+        elif assignment := ASSIGN.fullmatch(code):
+            value = literal(assignment[3])
+            if type(value) in (bool, int, float, str) or assignment[3] == "None":
+                result["assignments"].append({"variable": assignment[1], "operator": assignment[2],
+                                              "value": value, "source": source,
+                                              "availability": all_conditions([item for _, item in guards])})
+            else:
+                result["unresolved"].append({"source": source, "expression": code})
+    return result
