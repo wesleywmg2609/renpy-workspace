@@ -17,11 +17,18 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
+def load_config(root=ROOT):
+    path = root / "config.json"
+    values = read_json(path) if path.is_file() else {}
+    if not isinstance(values, dict):
+        raise ValueError("config.json must contain a JSON object.")
+    return values
+
+
 def output_language(root=ROOT):
-    config = root / "config.json"
-    values = read_json(config) if config.exists() else {}
+    values = load_config(root)
     supported = {**LANGUAGES, "eng": "en"}
-    if isinstance(values, dict) and "language" in values:
+    if "language" in values:
         settings = values["language"]
         if not isinstance(settings, dict):
             raise ValueError("language must be an object.")
@@ -35,7 +42,7 @@ def output_language(root=ROOT):
             raise ValueError("language.preferred must be a non-empty string.")
         return supported.get(preferred.lower(), supported[fallback.lower()])
 
-    language = values.get("outputLanguage", "en") if isinstance(values, dict) else None
+    language = values.get("outputLanguage", "en")
     if not isinstance(language, str) or language.lower() not in supported:
         raise ValueError(f"Unsupported outputLanguage. Supported languages: {', '.join(LANGUAGES.values())}, eng.")
     return supported[language.lower()]

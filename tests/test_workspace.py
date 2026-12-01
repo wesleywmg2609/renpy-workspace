@@ -230,7 +230,7 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertTrue(progress.is_file())
         self.assertFalse((directory / "patch-manifest.zh-tw.json").exists())
 
-    def test_translation_checkpoint_resumes_legacy_review_and_saves_batches(self):
+    def test_translation_review_resumes_legacy_files_and_saves_batches(self):
         for path in (self.original / "game/tl/schinese").glob("*.rpy"):
             path.unlink()
         _, fingerprint = inventory(self.entry)
@@ -245,10 +245,12 @@ class FixtureWorkspace(unittest.TestCase):
 
         outcome = self.process(scope="translation")
         self.assertFalse(outcome["validation"]["errors"])
-        checkpoint = self.game / "translation/checkpoint.zh-cn.json"
-        saved = read_json(checkpoint)
+        review_path = self.game / "translation/review.zh-cn.json"
+        saved = read_json(review_path)
         self.assertEqual(saved["schemaVersion"], "1.0.0")
         self.assertEqual(saved["strings"], previous["strings"])
+        legacy_checkpoint = review_path.with_name("checkpoint.zh-cn.json")
+        review_path.rename(legacy_checkpoint)
 
         submitted = {
             "sourceFingerprint": fingerprint,
@@ -257,10 +259,11 @@ class FixtureWorkspace(unittest.TestCase):
         }
         outcome = self.process(scope="translation", translation_review=submitted)
         self.assertFalse(outcome["validation"]["errors"])
-        saved = read_json(checkpoint)
+        saved = read_json(review_path)
         self.assertEqual(saved["strings"], {**previous["strings"], **submitted["strings"]})
         self.assertEqual(saved["characterVoices"], {**previous["characterVoices"], **submitted["characterVoices"]})
         self.assertEqual(read_json(legacy), previous)
+        self.assertEqual(read_json(legacy_checkpoint)["strings"], previous["strings"])
 
     def test_update_invalidates_affected_sources(self):
         self.process()
@@ -373,6 +376,83 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertEqual(evidence_path.read_bytes(), before)
 
 
+    def test_analysis_leaves_translation_and_walkthrough_artifacts_alone(self):
+        source = self.original / "game/tl/schinese/story.rpy"
+        source.unlink()
+        self.assertEqual(self.process(scope="analysis")["status"], "completed")
+        self.assertFalse((self.game / "translation").exists())
+        self.assertFalse((self.game / "walkthrough").exists())
+        _, fingerprint = inventory(self.entry)
+        self.process(scope="translation", translation_review={
+            "sourceFingerprint": fingerprint, "strings": {"Answer the signal": "回应信号"},
+        })
+        translation = self.game / "translation"
+        before = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in translation.rglob("*") if p.is_file()}
+        self.assertTrue(any(p.suffix == ".rpy" for p in before))
+        self.assertEqual(self.process(scope="analysis")["status"], "reused")
+        self.assertEqual(before, {p: (p.read_bytes(), p.stat().st_mtime_ns)
+                                  for p in translation.rglob("*") if p.is_file()})
+        self.assertFalse((self.game / "walkthrough").exists())
+
+    def test_downstream_workflows_reuse_current_analysis(self):
+        self.process(scope="analysis")
+        context = self.game / "context"
+        paths = [analysis_path(self.game), context / "game-info.json", context / "analysis-progress.json"]
+        before = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in paths}
+        with patch("scripts.analysis.readable_sources", side_effect=AssertionError("re-extracted sources")), patch(
+                "scripts.analysis.detect", side_effect=AssertionError("redetected localization")):
+            self.assertEqual(self.process(scope="translation")["status"], "skipped")
+            self.assertEqual(self.process("zh-CN", "walkthrough")["validation"]["status"], "PASS")
+        self.assertEqual(before, {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in paths})
+        self.assertFalse((self.game / "translation").exists())
+        self.assertTrue(canonical_path(self.game, "zh-CN").is_file())
+
+    def test_downstream_reuses_analysis_with_reported_source_gaps(self):
+        (self.original / "game/opaque.rpyc").write_bytes(b"unsupported fixture")
+        self.assertEqual(self.process(scope="analysis")["status"], "partial")
+        with patch("scripts.analysis.readable_sources", side_effect=AssertionError("re-extracted sources")):
+            result = self.process(scope="walkthrough")
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["validation"]["status"], "WARNING")
+
+    def test_downstream_repairs_missing_stale_and_interrupted_analysis(self):
+        context = self.game / "context"
+        self.assertEqual(self.process(scope="translation")["status"], "skipped")
+        progress = context / "analysis-progress.json"
+        progress.unlink()
+        with patch("scripts.analysis.readable_sources", side_effect=AssertionError("re-extracted sources")):
+            self.process(scope="walkthrough")
+        incomplete = read_json(progress)
+        incomplete["units"].clear()
+        progress.write_text(json.dumps(incomplete), encoding="utf-8")
+        with patch("scripts.analysis.readable_sources", side_effect=AssertionError("re-extracted sources")):
+            self.process(scope="walkthrough")
+        self.assertEqual(len(read_json(progress)["units"]), len(inventory(self.entry)[0]))
+
+        analysis = analysis_path(self.game)
+        stale = read_json(analysis)
+        stale["formatVersion"] -= 1
+        analysis.write_text(json.dumps(stale), encoding="utf-8")
+        self.process(scope="walkthrough")
+        self.assertGreater(read_json(analysis)["formatVersion"], stale["formatVersion"])
+
+        source = self.original / "game/script.rpy"
+        with source.open("a", encoding="utf-8") as stream:
+            stream.write("\n# Changed source\n")
+        snapshot = context / "extracted-scripts/script.rpy"
+        marker = context / ".analysis-pending"
+        with patch("scripts.analysis.recover_dialogue_ids", side_effect=RuntimeError("interrupted")):
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                self.process(scope="walkthrough")
+        self.assertTrue(marker.exists())
+        snapshot.unlink()
+        self.process(scope="walkthrough")
+        self.assertFalse(marker.exists())
+        _, fingerprint = inventory(self.entry)
+        self.assertEqual(read_json(analysis)["sourceFingerprint"], fingerprint)
+        self.assertTrue(snapshot.read_text(encoding="utf-8").endswith("# Changed source\n"))
+        self.assertEqual(read_json(canonical_path(self.game, "en"))["metadata"]["sourceFingerprint"], fingerprint)
+
     def test_compatible_patch_updates_chinese_review_wording(self):
         (self.original / "game/tl/schinese/story.rpy").unlink()
         self.process(scope="analysis")
@@ -383,14 +463,14 @@ class FixtureWorkspace(unittest.TestCase):
                   "chapters": [{"id": "signal", "title": "信号塔",
                                 "choiceIds": [analysis["scripts"]["script.rpy"]["choices"][0]["id"]]}]}
         self.process("zh-CN", "walkthrough", walkthrough_review=review)
-        notes = self.game / "walkthrough/notes.zh-cn.json"
-        saved = read_json(notes)
+        review_path = self.game / "walkthrough/review.zh-cn.json"
+        saved = read_json(review_path)
         self.assertEqual(saved["schemaVersion"], "1.0.0")
         self.assertEqual(saved["choices"], review["choices"])
-        legacy = self.game / "walkthrough/review.zh-cn.json"
-        notes.rename(legacy)
+        legacy = review_path.with_name("notes.zh-cn.json")
+        review_path.rename(legacy)
         self.process("zh-CN", "walkthrough")
-        self.assertEqual(read_json(notes), saved)
+        self.assertEqual(read_json(review_path), saved)
         self.assertEqual(read_json(legacy), saved)
         before = read_json(canonical_path(self.game, "zh-CN"))
         self.assertEqual(before["chapters"][0]["choices"][0]["options"][0]["displayText"], "攻略用语")

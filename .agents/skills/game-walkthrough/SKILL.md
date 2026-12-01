@@ -1,23 +1,14 @@
 ---
 name: game-walkthrough
-description: Generate or regenerate an offline walkthrough for a requested game in the configured output language.
+description: Build or refresh one language variant of an offline Ren'Py walkthrough from verified choices and route evidence.
 ---
 
 # Game Walkthrough
 
-## Inputs and prerequisites
+Use for a requested game release and offline walkthrough. The CLI resolves the output language from `config.json`. Run `python -m scripts.workspace walkthrough GAME [--version VERSION]` to reuse or prepare static evidence and load compatible notes. Choice wording can come from the original source, existing localization, a compatible patch, or reviewed notes.
 
-Require a requested game and resolved version. Read game-analysis when its evidence is missing or stale. Use templates/walkthrough, templates/DESIGN.md, the choices and walkthrough-notes data templates, and their schemas along with schemas/walkthrough-progress.schema.json.
+1. Query relevant choices, stable IDs, branches, flags, and source references from analysis. Read the referenced lines in the saved source snapshot around decision points and downstream checks. Keep unsupported routes or outcomes unverified.
+2. Resume from `walkthrough/review.<lang>.json` and canonical `choices.<lang>.json`. Use the [review template](../../../templates/data/walkthrough-review.json) when adding fingerprint-bound wording, caption evidence, chapter groupings, or route annotations. Pass `--walkthrough-review PATH` to import a batch. Check spoilers and preserve the exact choice wording where available.
+3. Build the selected variant and check its static validation result. Open `index.<lang>.html` locally when browser verification is possible. Report any partial choices, unresolved route conditions, or missing browser checks. Use `regenerate GAME` for HTML-only refreshes from existing canonical data.
 
-## Character route filters
-
-- Use a stable route ID for each character with verified affection gains or relationship branch choices.
-- Link an option to each character whose affection it increases or whose shared relationship branch it opens, preserves, or closes. Cite the point change, branch condition, or flag assignment and any downstream check needed to establish the outcome.
-- Record quiz, interview, and minigame scores as choice consequences. When testing a route filter, check the visible choice cards against the linked options.
-
-## Workflow
-
-1. Resolve config.json and reuse existing choice text in the configured language when the game or a compatible patch already provides it. A walkthrough request can proceed without producing a full game patch.
-2. Use context/script-analysis.json to review choices, route conditions, required options, flags, achievements, and known or unresolved outcomes. Follow branches with source references. Preserve stable choice and option IDs, and leave unsupported route recommendations unverified.
-3. Save the current source fingerprint, output language, reviewed choice texts, and optional chapter and route annotations in the game's `walkthrough/notes.<lang>.json`. Use the lowercase output language suffix, such as `zh-cn`. To supply updates from a separate file, use `--walkthrough-review PATH`. Review spoilers and source-language wording.
-4. Run python -m scripts.workspace walkthrough GAME and python -m scripts.workspace validate GAME walkthrough. Check index.<lang>.html through file access and preserve other variants and shared assets. Use regenerate GAME for templates changed after canonical data was generated. Continue partial work from canonical JSON and the saved notes.
+Read [route review guidance](references/routes.md) when adding character filters or evaluating complex route effects. Consult [shared design guidance](../../../templates/DESIGN.md) for changes to shared presentation.

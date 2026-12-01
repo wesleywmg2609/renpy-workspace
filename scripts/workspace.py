@@ -3,6 +3,7 @@ import argparse
 import json
 import sys
 
+from .analysis import analysis_path, read_analysis_cache
 from .common import LANGUAGES, ROOT, game_directory, game_lock, localized, output_language, read_json
 from .source import attach_export, compare, discover, inventory, select
 from .walkthrough import generate, regenerate
@@ -16,7 +17,7 @@ def arguments(argv=None):
         cmd = commands.add_parser(name, help=f"Run {name} for a requested local game.")
         cmd.add_argument("game")
         cmd.add_argument("--version", help="Version metadata or path relative to original.")
-        cmd.add_argument("--source-language", choices=("en", "zh-CN", "zh-TW"))
+        cmd.add_argument("--source-language", choices=tuple(LANGUAGES.values()))
         cmd.add_argument("--source-export", help="Game-relative path under context/source-exports for a trusted source export.")
         cmd.add_argument("--traditional-chinese", choices=("reuse", "generate"),
                          help="Reuse verified Traditional Chinese or generate a Simplified Chinese patch.")
@@ -82,7 +83,7 @@ def run(options, root=ROOT):
         return outputs
     game = game_directory(options.game, root)
     if command == "compare":
-        baseline_path = game / "context/script-analysis.json"
+        baseline_path = analysis_path(game)
         baseline = read_json(baseline_path)["inventory"] if baseline_path.is_file() else {}
         candidate = attach_export(game, select(game, options.version), options.source_export)
         files, fingerprint = inventory(candidate)
@@ -103,9 +104,9 @@ def run_game_command(command, options, game, language, root):
     entry = select(game, options.version)
     exported = options.source_export
     info_path = game / "context/game-info.json"
-    if exported is None and info_path.is_file():
-        prior = read_json(info_path)
-        if prior["originalRoot"] == entry["selection"]:
+    if exported is None:
+        prior = read_analysis_cache(info_path) or {}
+        if prior.get("originalRoot") == entry["selection"]:
             exported = prior.get("sourceExport")
     entry = attach_export(game, entry, exported)
     return process(game, entry, language, command, source_language=options.source_language,

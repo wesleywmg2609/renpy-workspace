@@ -93,9 +93,12 @@ def build_choices(info, analysis, language, labels, review=None, patch=None, roo
                             "prompt": {"original": choice["prompt"], "displayText": prompt},
                             "availability": choice["availability"], "options": options,
                             "analysisStatus": "partial" if unresolved or unavailable else "completed"})
-    for addition in review.get("annotations", []):
-        match = next((item for item in choices if item["id"] == addition["choiceId"]), None)
-        option = next((item for item in match["options"] if item["id"] == addition["optionId"]), None) if match else None
+    by_id = {choice["id"]: choice for choice in choices}
+    annotations = review.get("annotations", [])
+    if annotations:
+        options_by_id = {(choice["id"], option["id"]): option for choice in choices for option in choice["options"]}
+    for addition in annotations:
+        option = options_by_id.get((addition["choiceId"], addition["optionId"]))
         if not option or not addition.get("evidence") or not all(
                 ref["file"] in analysis["scripts"] and 1 <= ref["line"] <= analysis["lineCounts"][ref["file"]]
                 for ref in addition["evidence"]):
@@ -106,7 +109,6 @@ def build_choices(info, analysis, language, labels, review=None, patch=None, roo
         option["evidence"] = addition["evidence"]
     chapters = []
     assigned = set()
-    by_id = {choice["id"]: choice for choice in choices}
     for chapter in review.get("chapters", []):
         ids = chapter["choiceIds"]
         if len(ids) != len(set(ids)) or assigned.intersection(ids) or any(key not in by_id for key in ids):

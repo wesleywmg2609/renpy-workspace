@@ -3,8 +3,9 @@ import json
 import re
 from pathlib import PureWindowsPath
 
-from .common import (ROOT, TRANSLATION_LANGUAGE, atomic_write, backup_existing, localized, read_json, safe_target, stable_id,
-                     template, validate_json, write_json)
+from .analysis import source_snapshot
+from .common import (ROOT, TRANSLATION_LANGUAGE, atomic_write, backup_existing, load_config, localized,
+                     read_json, stable_id, template, validate_json, write_json)
 from .documents import messages, write_document
 from .localization import VARIANTS, translation_index
 from .renpy import STRING, block_end, literal, script_lines
@@ -30,7 +31,6 @@ def check_reviewed_overlays(game, analysis, checkpoint, covered):
             or not 1 <= end <= analysis["lineCounts"][filename]):
         raise ValueError("Translation checkpoint is outside the analyzed script.")
 
-    extracted = game / "context/extracted-scripts"
     header = re.compile(r"screen\s+([A-Za-z_]\w*)\s*(?:\(.*\))?:\s*(?:#.*)?$")
     screen_call = re.compile(r"(?:show|call)\s+screen\s+([A-Za-z_]\w*)\b")
     nested_screen = re.compile(r"use\s+([A-Za-z_]\w*)\b")
@@ -38,7 +38,7 @@ def check_reviewed_overlays(game, analysis, checkpoint, covered):
     screens = {}
 
     def source_rows(name):
-        return script_lines(safe_target(extracted / name, extracted).read_text(encoding="utf-8"))
+        return script_lines(source_snapshot(game, name).read_text(encoding="utf-8"))
 
     reviewed = [(line, indent, code) for line, indent, code in source_rows(filename) if line <= end]
     pending = {match[1] for _, _, code in reviewed if (match := screen_call.match(code))}
@@ -183,11 +183,7 @@ def patch_path(game, target, *, recorded=None, root=ROOT):
         raise ValueError("Cannot confirm a compatible target language identifier.")
     directory = game / "translation" / "game" / "tl" / target
     if recorded is None:
-        config_path = root / "config.json"
-        config = read_json(config_path) if config_path.is_file() else {}
-        if not isinstance(config, dict):
-            raise ValueError("config.json must contain a JSON object.")
-        pattern = config.get("translationFilename", "{game}_{language}.rpy")
+        pattern = load_config(root).get("translationFilename", "{game}_{language}.rpy")
         if not isinstance(pattern, str):
             raise ValueError("translationFilename must be a filename or a filename pattern.")
         game_name = re.sub(r"[^\w]+", "_", game.name.lower()).strip("_") or "game"

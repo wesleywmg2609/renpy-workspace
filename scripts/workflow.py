@@ -1,5 +1,5 @@
 """Orchestrate independent stages and per-language checkpoints."""
-from .analysis import run_analysis
+from .analysis import ensure_analysis
 from .common import ROOT, TRANSLATION_LANGUAGE, backup_existing, localized, read_json, template, validate_json, write_json
 from .documents import messages, saved_review, table_row, write_document
 from .source import inventory
@@ -15,12 +15,13 @@ def generate_translation(game, info, evidence, language, review=None, root=ROOT)
     if decision in {"blocked", "requires-confirmation"} or decision.startswith("skip"):
         return create_patch(game, info, evidence, language, review, root)
     context = game / "context"
-    name = "translation-checkpoint"
+    name = "translation-review"
     directory = game / "translation"
-    checkpoint = directory / localized("checkpoint.json", TRANSLATION_LANGUAGE)
+    review_path = directory / localized("review.json", TRANSLATION_LANGUAGE)
     previous, submitted = saved_review(
-        checkpoint, review, info["sourceFingerprint"], legacy=(
-            directory / localized(f"{name}.json", TRANSLATION_LANGUAGE),
+        review_path, review, info["sourceFingerprint"], legacy=(
+            directory / localized("checkpoint.json", TRANSLATION_LANGUAGE),
+            directory / localized("translation-checkpoint.json", TRANSLATION_LANGUAGE),
             context / localized("translation-review.json", TRANSLATION_LANGUAGE),
         ),
     )
@@ -34,25 +35,26 @@ def generate_translation(game, info, evidence, language, review=None, root=ROOT)
         dialogue.update((row["id"], row) for row in submitted.get("dialogue", []))
         merged["dialogue"] = list(dialogue.values())
     status, strings = create_patch(game, info, evidence, language, merged, root)
-    if status != "blocked" and merged and (merged != previous or not checkpoint.is_file()):
-        backup_existing(checkpoint, game)
-        write_json(checkpoint, merged, game)
+    if status != "blocked" and merged and (merged != previous or not review_path.is_file()):
+        backup_existing(review_path, game)
+        write_json(review_path, merged, game)
     return status, strings
 
 
 def generate_walkthrough(game, info, evidence, language, review=None, strings=None, root=ROOT):
     canonical = canonical_path(game, language)
-    if strings is None:
+    if (strings is None and language == TRANSLATION_LANGUAGE
+            and not info["localization"]["translationDecision"].startswith("skip")):
         manifest = patch_info(game)
-        strings = (manifest["strings"] if manifest and manifest["sourceFingerprint"] == info["sourceFingerprint"]
-                   and not info["localization"]["translationDecision"].startswith("skip") else {})
+        if manifest and manifest["sourceFingerprint"] == info["sourceFingerprint"]:
+            strings = manifest["strings"]
     destination = canonical.with_name(localized("index.html", language))
-    name = "walkthrough-notes"
-    notes_path = game / "walkthrough" / localized("notes.json", language)
-    legacy = (game / "walkthrough" / localized(f"{name}.json", language),
-              game / "walkthrough" / localized("review.json", language),
+    name = "walkthrough-review"
+    review_path = game / "walkthrough" / localized("review.json", language)
+    legacy = (review_path.with_name(localized("notes.json", language)),
+              review_path.with_name(localized("walkthrough-notes.json", language)),
               game / "context" / localized("walkthrough-review.json", language))
-    previous_review, submitted = saved_review(notes_path, review, info["sourceFingerprint"], language, legacy=legacy)
+    previous_review, submitted = saved_review(review_path, review, info["sourceFingerprint"], language, legacy=legacy)
     merged = {**template(name, root), **previous_review, **submitted} if previous_review or submitted else {}
     if merged:
         validate_json(name, merged, root)
@@ -66,7 +68,7 @@ def generate_walkthrough(game, info, evidence, language, review=None, strings=No
             annotations[key] = {**annotations.get(key, {}), **item}
         merged["annotations"] = list(annotations.values())
     data = build_choices(info, evidence, language, messages(language, root), merged,
-                         strings if language == "zh-CN" else {}, root)
+                         strings if language == TRANSLATION_LANGUAGE else {}, root)
     if canonical.is_file():
         previous = read_json(canonical)
         if previous["metadata"].get("sourceFingerprint") != info["sourceFingerprint"]:
@@ -75,17 +77,17 @@ def generate_walkthrough(game, info, evidence, language, review=None, strings=No
         elif not submitted:
             data["metadata"]["generatedAt"] = previous["metadata"]["generatedAt"]
             if previous == data and validate_scope(
-                    game, info, "walkthrough", language, root, write_report=False)["status"] != "FAIL":
-                if merged and (merged != previous_review or not notes_path.is_file()):
-                    backup_existing(notes_path, game)
-                    write_json(notes_path, merged, game)
+                    game, info, "walkthrough", language, root, write_report=False, evidence=evidence)["status"] != "FAIL":
+                if merged and (merged != previous_review or not review_path.is_file()):
+                    backup_existing(review_path, game)
+                    write_json(review_path, merged, game)
                 status = "reused" if data["metadata"]["analysisStatus"] == "completed" else "partial"
                 return status, destination
             data["metadata"]["generatedAt"] = now()
     generate(data, destination, game, root, canonical)
-    if merged and (merged != previous_review or not notes_path.is_file()):
-        backup_existing(notes_path, game)
-        write_json(notes_path, merged, game)
+    if merged and (merged != previous_review or not review_path.is_file()):
+        backup_existing(review_path, game)
+        write_json(review_path, merged, game)
     return data["metadata"]["analysisStatus"], destination
 
 
@@ -93,7 +95,7 @@ def process(game, entry, language, scope="process", *, source_language=None,
             translation_review=None, walkthrough_review=None, root=ROOT, traditional=None):
     files, fingerprint = inventory(entry)
     if scope in {"analysis", "translation", "walkthrough"}:
-        info, evidence, changes, reused = run_analysis(
+        info, evidence, changes, reused = ensure_analysis(
             game, entry, files, fingerprint, source_language, root, traditional,
             glossary_language=TRANSLATION_LANGUAGE if scope == "translation" else language,
         )
@@ -106,7 +108,7 @@ def process(game, entry, language, scope="process", *, source_language=None,
             status, destination = generate_walkthrough(game, info, evidence, language, walkthrough_review, root=root)
             result = {"status": status, "path": str(destination)}
         if result["status"] != "blocked":
-            result["validation"] = validate_scope(game, info, scope, language, root)
+            result["validation"] = validate_scope(game, info, scope, language, root, evidence=evidence)
             if result["validation"]["status"] == "FAIL":
                 result["status"] = "failed"
             elif result["validation"]["status"] == "WARNING" and result["status"] in {"completed", "reused"}:
@@ -145,14 +147,15 @@ def process(game, entry, language, scope="process", *, source_language=None,
     stage = "analysis"
     try:
         checkpoint(stage, "running")
-        info, evidence, change_summary, reused = run_analysis(game, entry, files, fingerprint,
-                                                      source_language, root, traditional)
+        info, evidence, change_summary, reused = ensure_analysis(
+            game, entry, files, fingerprint, source_language, root, traditional,
+        )
         progress["gameId"] = info["gameId"]
         if previous and previous["sourceFingerprint"] == fingerprint and not any(
                 change_summary.get(key) for key in ("added", "changed", "removed")):
             change_summary = previous.get("changes", change_summary)
         progress["changes"] = change_summary
-        outcomes[stage] = validate_scope(game, info, stage, language, root)
+        outcomes[stage] = validate_scope(game, info, stage, language, root, evidence=evidence)
         if outcomes[stage]["status"] == "FAIL":
             raise ValueError("; ".join(outcomes[stage]["errors"]))
         analysis_status = "partial" if outcomes[stage]["status"] == "WARNING" else "reused" if reused else "completed"
@@ -169,7 +172,7 @@ def process(game, entry, language, scope="process", *, source_language=None,
                                          else info["localization"]["decisionReason"] or "reviewed-translations-required"))
             checkpoint(stage, "blocked")
         else:
-            outcomes[stage] = validate_scope(game, info, stage, language, root)
+            outcomes[stage] = validate_scope(game, info, stage, language, root, evidence=evidence)
             if outcomes[stage]["status"] == "FAIL":
                 raise ValueError("; ".join(outcomes[stage]["errors"]))
             if translation_status == "skipped":
@@ -186,7 +189,7 @@ def process(game, entry, language, scope="process", *, source_language=None,
             checkpoint(stage, "running")
             status, destination = generate_walkthrough(game, info, evidence, language, walkthrough_review, strings, root)
             progress["stages"][stage]["output"] = destination.relative_to(game).as_posix()
-            outcomes[stage] = validate_scope(game, info, stage, language, root)
+            outcomes[stage] = validate_scope(game, info, stage, language, root, evidence=evidence)
             if outcomes[stage]["status"] == "FAIL":
                 raise ValueError("; ".join(outcomes[stage]["errors"]))
             walkthrough = read_json(canonical_path(game, language))

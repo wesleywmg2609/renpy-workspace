@@ -1,5 +1,5 @@
 """Centralized scoped validation with localized evidence reports."""
-from .analysis import analysis_path
+from .analysis import analysis_path, pending_path
 from .common import LANGUAGES, ROOT, localized, read_json, validate_json
 from .documents import messages, table_row, write_document
 from .localization import translation_index
@@ -10,14 +10,16 @@ from .walkthrough import canonical_path, now, verify_data, verify_html
 SCOPES = ("analysis", "translation", "walkthrough")
 
 
-def validate_scope(game, info, scope, language, root=ROOT, write_report=True, source_matches=True):
+def validate_scope(game, info, scope, language, root=ROOT, write_report=True, source_matches=True, *, evidence=None):
     labels = messages(language, root)
     checked = []
     errors = []
     warnings = []
     display_scope = labels.get(scope, scope)
     directory = "context" if scope == "analysis" else scope
-    if scope == "translation" and source_matches and info["localization"]["translationDecision"].startswith("skip"):
+    interrupted = pending_path(game).exists()
+    if (scope == "translation" and source_matches and not interrupted
+            and info["localization"]["translationDecision"].startswith("skip")):
         status = "SKIPPED"
         directory = "context"
         checked.append(table_row(display_scope, status, labels["staticOnly"]))
@@ -26,6 +28,11 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
         try:
             if not source_matches:
                 raise ValueError("Source inventory changed since the output was generated.")
+            if interrupted:
+                raise ValueError("Analysis was interrupted. Repeat the selected workflow to recover.")
+            evidence = read_json(analysis_path(game)) if evidence is None else evidence
+            if info["sourceFingerprint"] != evidence["sourceFingerprint"]:
+                raise ValueError("Analysis source fingerprints differ.")
             if scope == "analysis":
                 validate_json("game-info", info, root)
                 context = game / "context"
@@ -42,8 +49,7 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                     validate_json("glossary", read_json(context / "glossary.json"), root)
                 progress = read_json(game / "context/analysis-progress.json")
                 validate_json("analysis-progress", progress, root)
-                evidence = read_json(analysis_path(game))
-                if info["sourceFingerprint"] != progress["sourceFingerprint"] or info["sourceFingerprint"] != evidence["sourceFingerprint"]:
+                if info["sourceFingerprint"] != progress["sourceFingerprint"]:
                     raise ValueError("Analysis source fingerprints differ.")
                 warnings.extend(info["limitations"])
             elif scope == "translation":
@@ -54,7 +60,6 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                 validate_json(schema, progress, root)
                 if manifest["sourceFingerprint"] != info["sourceFingerprint"] or progress["sourceFingerprint"] != info["sourceFingerprint"]:
                     raise ValueError("Translation patch is stale.")
-                evidence = read_json(analysis_path(game))
                 target = manifest["target"]
                 if not isinstance(manifest["path"], str):
                     raise ValueError("Invalid managed translation patch path.")
@@ -96,7 +101,6 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                 verify_html(html_path.read_text(encoding="utf-8"), data, html_path, root)
                 if data["metadata"]["analysisStatus"] == "partial":
                     warnings.append(labels["partial"])
-                evidence = read_json(analysis_path(game))
                 for chapter in data["chapters"]:
                     for choice in chapter["choices"]:
                         ref = choice["source"]

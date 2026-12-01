@@ -58,7 +58,7 @@
 | `game-process` | `$game-process ExampleGame` | 執行分析、決定如何處理翻譯、產生攻略並驗證 |
 | `game-update` | `$game-update ExampleGame` | 比較所選版本並更新受影響的輸出 |
 
-翻譯和攻略都以分析為前提，驗證可以單獨執行。完整流程先以唯讀方式尋找來源檔案，儲存分析結果和在地化處理決定，在條件允許且確有需要時製作補丁，然後產生攻略、驗證結果並寫入報告。前置條件未滿足時，完整流程會暫停。只產生攻略的任務可以在沒有完整補丁的情況下繼續。
+分析只蒐集靜態證據並檢查已有的在地化。翻譯和攻略可獨立執行，優先使用相容證據，僅在缺漏或過時時補做分析。明確要求端到端處理時才執行完整流程。翻譯前置條件未滿足時，完整流程會暫停。驗證可獨立檢查現有產物。
 
 ## 翻譯與攻略
 
@@ -75,7 +75,7 @@
 大型 Ren'Py 遊戲的完整翻譯可能需要分多次完成。在 Codex 中，可以先用 `$game-translation ExampleGame` 開始翻譯，之後再請求繼續同一遊戲、同一版本的翻譯。
 
 1. 依場景或章節分批審閱。涵蓋不同分支、回放、選單、說話者名稱、提示及可編輯的畫面疊加文字。
-2. 使用共用範本 `templates/data/translation-checkpoint.json`，將已審閱的項目儲存到遊戲的 `translation/checkpoint.zh-cn.json`。保留 `sourceFingerprint`，記錄審閱停在哪裡，以及哪些項目仍待確認。
+2. 使用共用範本 `templates/data/translation-review.json`，將已審閱的項目儲存到遊戲的 `translation/review.zh-cn.json`。保留 `sourceFingerprint`，記錄審閱停在哪裡，以及哪些項目仍待確認。
 3. 每批結束後，執行 `python -m scripts.workspace translation ExampleGame --version 1.0`，再執行 `python -m scripts.workspace validate ExampleGame translation`。工作區會自動讀取相容的檢查點。使用 `--translation-review PATH` 匯入另外儲存的審閱批次。在 `translation/progress.zh-cn.json` 查看涵蓋情形。
 4. 從下一個尚未涵蓋的片段繼續。仍有涵蓋缺口或原文有待核實的項目時，將補丁標為部分完成。靜態驗證用來檢查產生的補丁。完整涵蓋還需要審閱所選版本的對話及其他可翻譯字串。
 
@@ -83,7 +83,7 @@
 
 ### 預覽與共享樣式
 
-使用共用範本 `templates/data/walkthrough-notes.json`，將攻略用的編輯註記儲存到遊戲的 `walkthrough/notes.<lang>.json`。攻略命令會自動讀取與所選原始碼和輸出語言相符的註記。使用 `--walkthrough-review PATH` 匯入另外儲存的註記。
+使用共用範本 `templates/data/walkthrough-review.json`，將攻略用的編輯註記儲存到遊戲的 `walkthrough/review.<lang>.json`。攻略命令會自動讀取與所選原始碼和輸出語言相符的註記。使用 `--walkthrough-review PATH` 匯入另外儲存的註記。
 
     python -m scripts.workspace preview
     python -m scripts.workspace regenerate ExampleGame
@@ -124,7 +124,13 @@
 如要改用繁體中文，請將欄位設為以下值。
 
 ```json
-{ "language": { "preferred": "zh-TW", "fallback": "en", "preserveOriginalText": true } }
+{
+  "language": {
+    "preferred": "zh-TW",
+    "fallback": "en",
+    "preserveOriginalText": true
+  }
+}
 ```
 
 `translationFilename` 用於設定新補丁的檔案名稱。可以使用固定的 `.rpy` 檔名，也可以在範本中用 `{game}` 表示遊戲名稱，用 `{language}` 表示 Ren'Py 語言 ID。預設值為 `{game}_{language}.rpy`。重新產生既有補丁時，工作區會使用補丁清單中儲存的路徑。
@@ -151,11 +157,15 @@
     python -m scripts.workspace compare ExampleGame --version 1.1
     python -m scripts.workspace update ExampleGame --version 1.1
 
+僅更新特定產物時，先比較版本，再將新版號傳給相應的獨立命令。明確執行 `update` 會執行完整流程並產生變更記錄。
+
 驗證檢查指定類別的輸出與來源檔案指紋，並寫入驗證報告。`PASS` 表示所列靜態檢查通過，`WARNING` 和 `UNVERIFIED` 標示尚待確認的範圍，`SKIPPED` 記錄主動略過的項目。驗證時無需重新產生攻略來源資料。用 `status` 查看目前語言的處理進度。要繼續中斷的任務，請使用相同的遊戲、版本和審閱輸入重新執行 `process`。已確認的來源檔案清單和相容的補丁資料可以沿用。執行更新時，工具會重新檢查在地化、比較來源檔案雜湊值，並在遊戲的 `backups/` 下備份被替換的版本相關輸出。
 
 ### 審閱輸入
 
-命令列工具負責規則明確的處理。語義審閱和翻譯由 AI 助手或人工提供。分析完成後，從 `context/game-info.json` 取得目前 `sourceFingerprint`，從 `context/script-analysis.json` 取得腳本引用、穩定 ID 和原文。審閱輸入應儲存在遊戲資料夾下並保持私密。工具檢查指紋及語言，以避免套用過期的在地化審閱。工作區會保留同一語言及指紋下已接受的審閱批次。
+命令列工具負責規則明確的處理。語義審閱和翻譯由 AI 助手或人工提供。分析完成後，從 `context/game-info.json` 取得目前 `sourceFingerprint`，從 `context/script-analysis.json` 取得腳本引用、穩定 ID 和原文。依檔案、場景或 ID 查詢相關證據。根據來源檔案參照，只讀取 `context/extracted-scripts/` 中快照的相關行。
+
+審閱輸入應儲存在遊戲資料夾下並保持私密。工具檢查指紋及語言，以避免套用過期的在地化審閱。工作區會保留同一語言及指紋下已接受的審閱批次。
 
 | 參數 | 所需欄位與內容 |
 |---|---|
@@ -168,9 +178,20 @@
 
 以下範例展示一條對話翻譯記錄。
 
-    { "id": "keeper_signal",
-      "original": [["keeper", "Will you answer the signal?"]],
-      "translated": ["你会回应信号吗？"] }
+```json
+{
+  "id": "keeper_signal",
+  "original": [
+    [
+      "keeper",
+      "Will you answer the signal?"
+    ]
+  ],
+  "translated": [
+    "你会回应信号吗？"
+  ]
+}
+```
 
 ## 專案參考
 

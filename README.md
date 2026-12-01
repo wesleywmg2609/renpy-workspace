@@ -58,7 +58,7 @@ The workflow instructions live in `.agents/skills/`. If your AI agent supports a
 | game-process | $game-process ExampleGame | Coordinate analysis, the translation decision, walkthrough, and validation |
 | game-update | $game-update ExampleGame | Compare a selected release and refresh affected outputs |
 
-Analysis is a prerequisite for both translation and walkthrough. Validation can run independently. The full pipeline starts with read-only source discovery, saves analysis and the localization decision, generates a patch where supported and required, generates the walkthrough, then validates and reports. End-to-end processing pauses on a blocking prerequisite. A walkthrough-only request can proceed without a full game patch.
+An analysis request collects static evidence and checks existing localization. Translation and walkthrough are independent. Each reuses compatible analysis, repairing missing or stale prerequisites as needed. Use the full pipeline for an explicit end-to-end request. It pauses on a blocking translation prerequisite. Validation checks existing outputs independently.
 
 ## Translation and walkthroughs
 
@@ -75,7 +75,7 @@ A generated patch is under the game's `translation/game/tl/` directory. Read the
 A full translation of a large Ren'Py game may take several sessions. In Codex, request `$game-translation ExampleGame` to start, then ask to resume translation for the same game and version in later sessions.
 
 1. Review a manageable batch by scene or chapter. Include alternate branches and replays, plus menus, speaker labels, prompts, and editable overlays.
-2. Add reviewed entries to the game's `translation/checkpoint.zh-cn.json` using the shared `templates/data/translation-checkpoint.json` template. Keep its `sourceFingerprint`, record where review stopped, and note unresolved entries.
+2. Add reviewed entries to the game's `translation/review.zh-cn.json` using the shared `templates/data/translation-review.json` template. Keep its `sourceFingerprint`, record where review stopped, and note unresolved entries.
 3. At the end of each batch, run `python -m scripts.workspace translation ExampleGame --version 1.0`, then run `python -m scripts.workspace validate ExampleGame translation`. The workspace loads the compatible checkpoint automatically. Use `--translation-review PATH` to import a separate batch. Check `translation/progress.zh-cn.json` for coverage.
 4. Continue from the next uncovered section. Keep the patch marked partial while coverage or source verification gaps remain. Static validation checks the generated patch. Full coverage also requires reviewing the dialogue and other translatable strings across the selected version.
 
@@ -83,7 +83,7 @@ The Simplified Chinese patch uses `translation/patch-manifest.zh-cn.json` and `t
 
 ### Preview and shared styling
 
-Save editorial walkthrough inputs in the game's `walkthrough/notes.<lang>.json`, using the shared `templates/data/walkthrough-notes.json` template. The walkthrough command loads notes that match the selected source and output language. Use `--walkthrough-review PATH` to import notes from another file.
+Save editorial walkthrough inputs in the game's `walkthrough/review.<lang>.json`, using the shared `templates/data/walkthrough-review.json` template. The walkthrough command loads notes that match the selected source and output language. Use `--walkthrough-review PATH` to import notes from another file.
 
     python -m scripts.workspace preview
     python -m scripts.workspace regenerate ExampleGame
@@ -122,7 +122,13 @@ The version selector accepts detected version metadata or the exact path relativ
 Set `language.preferred` in `config.json` to `en` (or `eng`) for English, `zh-CN` for Simplified Chinese, or `zh-TW` for Traditional Chinese. The workspace uses `language.fallback` when the preferred language is missing or unsupported. The fallback defaults to `en` and must be supported. Walkthrough data always retains original choice text, so `preserveOriginalText` must be true if set. Config files with the older `outputLanguage` setting still work.
 
 ```json
-{ "language": { "preferred": "zh-TW", "fallback": "en", "preserveOriginalText": true } }
+{
+  "language": {
+    "preferred": "zh-TW",
+    "fallback": "en",
+    "preserveOriginalText": true
+  }
+}
 ```
 
 `translationFilename` sets the filename for new patches. Use a fixed `.rpy` filename or a template with `{game}` for the game name and `{language}` for the Ren'Py language ID. The default is `{game}_{language}.rpy`. When rebuilding an existing patch, the workspace uses the path saved in its patch manifest.
@@ -149,11 +155,15 @@ Changing the setting and running the workflow creates or updates the selected la
     python -m scripts.workspace compare ExampleGame --version 1.1
     python -m scripts.workspace update ExampleGame --version 1.1
 
+The independent commands are also useful for scoped release updates. Pass the new version to the relevant command after reviewing the comparison. The explicit `update` command runs the full pipeline and writes a changelog.
+
 Validation checks scope-specific artifacts and source fingerprints. It writes validation reports without regenerating canonical data. PASS means the listed static checks passed. WARNING and UNVERIFIED identify coverage gaps. SKIPPED records an intentional decision. Run status to see the active language's process checkpoint. To resume, repeat process with the same game, version, and review inputs. Verified source inventory and compatible patch data can be reused. An update rechecks localization, compares source hashes, and backs up replaced version-dependent products under the game's backups directory.
 
 ### Review inputs
 
-The CLI performs deterministic work. An AI agent or human supplies semantic review and translation. After running analysis, use the current sourceFingerprint from context/game-info.json and script references, stable IDs, and source text from context/script-analysis.json. Keep review inputs private under the game directory. Fingerprint and language checks prevent stale localized reviews from being applied. The workspace retains accepted review batches for the selected language and fingerprint.
+The CLI performs deterministic work. An AI agent or human supplies semantic review and translation. After running analysis, use the current sourceFingerprint from context/game-info.json and script references, stable IDs, and source text from context/script-analysis.json. Query evidence by file, scene, or ID. Use its source references to read only the relevant lines in the saved snapshot under `context/extracted-scripts/`.
+
+Keep review inputs private under the game directory. Fingerprint and language checks prevent stale localized reviews from being applied. The workspace retains accepted review batches for the selected language and fingerprint.
 
 | Flag | Required fields and content |
 |---|---|
@@ -166,9 +176,20 @@ Use `routes` for character filters. Link each option through `recommendations` t
 
 This example shows a dialogue translation record.
 
-    { "id": "keeper_signal",
-      "original": [["keeper", "Will you answer the signal?"]],
-      "translated": ["你会回应信号吗？"] }
+```json
+{
+  "id": "keeper_signal",
+  "original": [
+    [
+      "keeper",
+      "Will you answer the signal?"
+    ]
+  ],
+  "translated": [
+    "你会回应信号吗？"
+  ]
+}
+```
 
 ## Project reference
 

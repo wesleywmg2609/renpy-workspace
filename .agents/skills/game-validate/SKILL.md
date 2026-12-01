@@ -1,16 +1,12 @@
 ---
 name: game-validate
-description: Validate the existing analysis, localization patch, or offline walkthrough for a requested game.
+description: Check existing Ren'Py analysis, patch, or offline walkthrough artifacts and report verification findings.
 ---
 
 # Game Validate
 
-## Inputs and prerequisites
+Use when asked to verify existing outputs for a named game. Choose the requested scope.
 
-Require a requested game and existing outputs. Accept analysis, translation, walkthrough, or all. Read templates/documentation/validation-report.md, applicable schemas, and guidelines/localization.md for translation review.
-
-## Workflow
-
-1. Run python -m scripts.workspace validate GAME SCOPE. It checks current source fingerprints, schema and asset consistency, and managed patch references.
-2. Review ambiguous findings against script evidence, localization, and route branches. If applicable, open the walkthrough HTML directly, test theme, search, route filters, spoilers, and progress import/export. Distinguish these checks from any actual in-game test.
-3. Report PASS, FAIL, WARNING, SKIPPED, or UNVERIFIED with coverage and evidence. Write only scoped reports by default. Rerun validation after authorized repairs. Do not start unrelated processing.
+1. Run `python -m scripts.workspace validate GAME SCOPE` for `analysis`, `translation`, `walkthrough`, or `all`. The CLI checks the stored release and fingerprint, scoped schemas and references, and relevant assets. Review the resulting static status and localized report where written.
+2. Investigate ambiguous findings with targeted source evidence. For a requested browser check, open the walkthrough HTML locally and exercise theme, search, route filters, spoilers, and progress import/export as applicable.
+3. Report the scope, findings, and verification method. Record coverage gaps and unverified checks. An explicit repair request uses the skill for that artifact, followed by scoped validation.

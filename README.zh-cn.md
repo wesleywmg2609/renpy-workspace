@@ -58,7 +58,7 @@
 | `game-process` | `$game-process ExampleGame` | 执行分析、决定如何处理翻译、生成攻略并验证 |
 | `game-update` | `$game-update ExampleGame` | 比较所选版本并更新受影响的输出 |
 
-翻译和攻略都以分析为前提，验证可以单独运行。完整流程先以只读方式查找源文件，保存分析结果和本地化处理决定，在条件允许且确有需要时制作补丁，然后生成攻略、验证结果并写入报告。前置条件无法满足时，完整流程会暂停。只生成攻略的任务可以在没有完整补丁的情况下继续。
+分析只收集静态证据并检查已有本地化。翻译和攻略可独立运行，优先使用兼容证据，仅在缺失或过期时补齐分析。明确要求端到端处理时才运行完整流程。翻译前置条件无法满足时，完整流程会暂停。验证可独立检查已有产物。
 
 ## 翻译与攻略
 
@@ -75,7 +75,7 @@
 大型 Ren'Py 游戏的完整翻译可能需要分多次完成。在 Codex 中，可以先用 `$game-translation ExampleGame` 开始翻译，之后再请求继续同一游戏、同一版本的翻译。
 
 1. 按场景或章节分批审核。覆盖不同分支、回放、菜单、说话者名称、提示及可编辑的画面叠加文字。
-2. 使用共享模板 `templates/data/translation-checkpoint.json`，将已审校条目保存到游戏的 `translation/checkpoint.zh-cn.json`。保留 `sourceFingerprint`，记录审校停在何处，以及哪些条目尚待确认。
+2. 使用共享模板 `templates/data/translation-review.json`，将已审校条目保存到游戏的 `translation/review.zh-cn.json`。保留 `sourceFingerprint`，记录审校停在何处，以及哪些条目尚待确认。
 3. 每批结束后，运行 `python -m scripts.workspace translation ExampleGame --version 1.0`，再运行 `python -m scripts.workspace validate ExampleGame translation`。工作区会自动读取兼容的检查点。使用 `--translation-review PATH` 导入单独保存的审校批次。在 `translation/progress.zh-cn.json` 查看覆盖情况。
 4. 从下一个尚未覆盖的片段继续。仍有覆盖缺口或原文有待核实的条目时，将补丁标为部分完成。静态验证用于检查生成的补丁。完整覆盖还需要审核所选版本的对话及其他可翻译字符串。
 
@@ -83,7 +83,7 @@
 
 ### 预览与共享样式
 
-使用共享模板 `templates/data/walkthrough-notes.json`，将攻略用的审校备注保存到游戏的 `walkthrough/notes.<lang>.json`。攻略命令会自动读取与所选源码及输出语言匹配的备注。使用 `--walkthrough-review PATH` 导入单独保存的备注。
+使用共享模板 `templates/data/walkthrough-review.json`，将攻略用的审校备注保存到游戏的 `walkthrough/review.<lang>.json`。攻略命令会自动读取与所选源码及输出语言匹配的备注。使用 `--walkthrough-review PATH` 导入单独保存的备注。
 
     python -m scripts.workspace preview
     python -m scripts.workspace regenerate ExampleGame
@@ -122,7 +122,13 @@
 在 `config.json` 中将 `language.preferred` 设为 `en` 或 `eng`（英语）、`zh-CN`（简体中文）或 `zh-TW`（繁体中文）。首选语言未设置或不受支持时，工作区使用 `language.fallback`。备用语言默认为 `en`，且必须是受支持的语言。攻略数据始终保留原始选项文本，因此若设置 `preserveOriginalText`，其值必须为 `true`。旧版 `outputLanguage` 设置仍可使用。
 
 ```json
-{ "language": { "preferred": "zh-TW", "fallback": "en", "preserveOriginalText": true } }
+{
+  "language": {
+    "preferred": "zh-TW",
+    "fallback": "en",
+    "preserveOriginalText": true
+  }
+}
 ```
 
 `translationFilename` 用于设置新补丁的文件名。可以使用固定的 `.rpy` 文件名，也可以在模板中用 `{game}` 表示游戏名称，用 `{language}` 表示 Ren'Py 语言 ID。默认值为 `{game}_{language}.rpy`。重新生成已有补丁时，工作区使用补丁清单中保存的路径。
@@ -149,11 +155,15 @@
     python -m scripts.workspace compare ExampleGame --version 1.1
     python -m scripts.workspace update ExampleGame --version 1.1
 
+仅更新某项产物时，先比较版本，再把新版号传给对应的独立命令。显式运行 `update` 会执行完整流程并生成变更日志。
+
 验证检查指定类别的输出与源文件指纹，并写入验证报告。`PASS` 表示所列静态检查通过，`WARNING` 和 `UNVERIFIED` 标记尚待核实的范围，`SKIPPED` 记录主动跳过的项目。验证时无需重新生成攻略源数据。用 `status` 查看当前语言的处理进度。要继续中断的任务，请使用相同的游戏、版本和审核输入重新运行 `process`。已核实的源文件清单和兼容的补丁数据可以复用。执行更新时，工具会重新检查本地化、比较源文件哈希，并在游戏的 `backups/` 下备份被替换的版本相关输出。
 
 ### 审核输入
 
-命令行工具负责规则明确的处理。语义审核和翻译由 AI 助手或人工提供。分析完成后，从 `context/game-info.json` 获取当前 `sourceFingerprint`，从 `context/script-analysis.json` 获取脚本引用、稳定 ID 和原文。审核输入应保存在游戏目录下并保持私有。工具检查指纹及语言，以避免应用过期的本地化审核。工作区会保留同一语言及指纹下已接受的审核批次。
+命令行工具负责规则明确的处理。语义审核和翻译由 AI 助手或人工提供。分析完成后，从 `context/game-info.json` 获取当前 `sourceFingerprint`，从 `context/script-analysis.json` 获取脚本引用、稳定 ID 和原文。按文件、场景或 ID 查询相关证据。根据源文件引用，只读取 `context/extracted-scripts/` 中快照的相关行。
+
+审核输入应保存在游戏目录下并保持私有。工具检查指纹及语言，以避免应用过期的本地化审核。工作区会保留同一语言及指纹下已接受的审核批次。
 
 | 参数 | 所需字段与内容 |
 |---|---|
@@ -166,9 +176,20 @@
 
 以下示例展示一条对话翻译记录。
 
-    { "id": "keeper_signal",
-      "original": [["keeper", "Will you answer the signal?"]],
-      "translated": ["你会回应信号吗？"] }
+```json
+{
+  "id": "keeper_signal",
+  "original": [
+    [
+      "keeper",
+      "Will you answer the signal?"
+    ]
+  ],
+  "translated": [
+    "你会回应信号吗？"
+  ]
+}
+```
 
 ## 项目参考
 

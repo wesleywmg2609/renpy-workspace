@@ -1,7 +1,7 @@
 """Collect and reuse static source evidence for localization and walkthroughs."""
 
-from .common import (LANGUAGES, ROOT, TRANSLATION_LANGUAGE, atomic_write, backup_existing, localized, read_json, stable_id,
-                     template, validate_json, write_json)
+from .common import (LANGUAGES, ROOT, TRANSLATION_LANGUAGE, atomic_write, backup_existing,
+                     localized, read_json, safe_target, stable_id, template, validate_json, write_json)
 from .compiled import recover_dialogue_ids
 from .extraction import readable_sources
 from .localization import detect, source_script, translation_index
@@ -15,6 +15,15 @@ ANALYSIS_CACHE_VERSION = 13
 
 def analysis_path(game):
     return game / "context" / "script-analysis.json"
+
+
+def source_snapshot(game, name):
+    directory = safe_target(game / "context/extracted-scripts", game)
+    return safe_target(directory / name, directory)
+
+
+def pending_path(game):
+    return game / "context/.analysis-pending"
 
 
 def stored(path):
@@ -40,18 +49,81 @@ def progress_units(files, parsed, old=None):
     return units
 
 
-def run_analysis(game, entry, files, fingerprint, source_language=None, root=ROOT, traditional=None,
+def read_analysis_cache(path):
+    try:
+        value = stored(path)
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def compatible_analysis(game, evidence, files, fingerprint):
+    return (evidence and evidence.get("formatVersion") == ANALYSIS_CACHE_VERSION
+            and evidence.get("sourceFingerprint") == fingerprint and evidence.get("inventory") == files
+            and {"scripts", "controlFlow", "dialogueIdRecovery", "localizations", "limitations",
+                 "lineCounts", "variables"} <= evidence.keys()
+            and isinstance(evidence["scripts"], dict) and evidence["scripts"]
+            and isinstance(evidence["lineCounts"], dict) and evidence["scripts"].keys() <= evidence["lineCounts"].keys()
+            and all(isinstance(unit, dict) and {"choices", "dialogue", "variables", "unresolved"} <= unit.keys()
+                    for unit in evidence["scripts"].values())
+            and not pending_path(game).exists()
+            and all(source_snapshot(game, name).is_file() for name in evidence["lineCounts"]))
+
+
+def compatible_metadata(info, progress, entry, evidence, source_language, traditional, root):
+    if not info or not progress:
+        return False
+    fingerprint = evidence["sourceFingerprint"]
+    if (info.get("sourceFingerprint") != fingerprint or progress.get("sourceFingerprint") != fingerprint
+            or info.get("originalRoot") != entry["selection"] or info.get("gameVersion") != entry["version"]
+            or progress.get("gameVersion") != entry["version"] or info.get("engineVersion") != entry.get("engineVersion")
+            or info.get("sourceExport") != entry.get("exportSelection")
+            or (source_language is not None and info.get("sourceLanguage") != source_language)
+            or (traditional is not None and info.get("traditionalChineseDecision") != traditional)
+            or info.get("limitations") != evidence["limitations"]
+            or info.get("analysisStatus") != ("partial" if evidence["limitations"] else "completed")
+            or progress.get("status") != info["analysisStatus"] or progress.get("lastCheckpoint") != "static-analysis"
+            or "writeups" in progress):
+        return False
+    try:
+        validate_json("game-info", info, root)
+        validate_json("analysis-progress", progress, root)
+    except ValueError:
+        return False
+    files = evidence["inventory"]
+    units = progress["units"]
+    return (progress["summary"]["total"] == len(files) == len(units)
+            and {unit["source"]: unit["sourceHash"] for unit in units} == files)
+
+
+def ensure_glossary(game, info, language, root):
+    context = game / "context"
+    path = context / localized("glossary.json", language)
+    if path.is_file():
+        return
+    glossary = stored(context / "glossary.json")
+    if glossary is None or legacy_glossary_language(glossary) != language:
+        glossary = template("glossary", root)
+        glossary.update(gameId=info["gameId"], gameVersion=info["gameVersion"], entries=[])
+    glossary["language"] = language
+    validate_json("glossary", glossary, root)
+    write_json(path, glossary, game)
+
+
+def ensure_analysis(game, entry, files, fingerprint, source_language=None, root=ROOT, traditional=None,
                  *, glossary_language=TRANSLATION_LANGUAGE):
     context = game / "context"
     path = analysis_path(game)
     progress_path = context / "analysis-progress.json"
     info_path = context / "game-info.json"
-    previous = stored(path)
-    old_info = stored(info_path)
-    old_progress = stored(progress_path)
-    changed = compare((previous or {}).get("inventory", {}), files)
-    cache_compatible = previous and previous.get("formatVersion") == ANALYSIS_CACHE_VERSION
-    if cache_compatible and previous.get("sourceFingerprint") == fingerprint:
+    previous = read_analysis_cache(path)
+    old_info = read_analysis_cache(info_path)
+    old_progress = read_analysis_cache(progress_path)
+    changed = compare((previous or {}).get("inventory") or {}, files)
+    if compatible_analysis(game, previous, files, fingerprint):
+        if compatible_metadata(old_info, old_progress, entry, previous, source_language, traditional, root):
+            ensure_glossary(game, old_info, glossary_language, root)
+            return old_info, previous, changed, True
         analysis = previous
         reused = True
     else:
@@ -59,16 +131,20 @@ def run_analysis(game, entry, files, fingerprint, source_language=None, root=ROO
         if not source_texts:
             raise ValueError("No accessible Ren'Py source. " + "; ".join(limitations))
         reused = False
+        # The analysis and its extracted snapshots must be refreshed together after an interruption.
+        atomic_write(pending_path(game), fingerprint, game)
         parsed = {}
         for name, text in source_texts.items():
             if source_script(name, text):
                 batch_id = stable_id(ANALYSIS_CACHE_VERSION, name, text)
                 batch = context / "analysis-cache" / f"{batch_id}.json"
-                parsed[name] = stored(batch)
+                parsed[name] = read_analysis_cache(batch)
                 if parsed[name] is None:
                     parsed[name] = parse_source(name, text)
                     write_json(batch, parsed[name], game)
-            atomic_write(context / "extracted-scripts" / name, text, game)
+            snapshot = source_snapshot(game, name)
+            if not snapshot.is_file() or snapshot.read_text(encoding="utf-8") != text:
+                atomic_write(snapshot, text, game)
         if not parsed:
             raise ValueError("Found no readable base game scripts.")
         recovery = recover_dialogue_ids(parsed, compiled, source_digests)
@@ -78,9 +154,8 @@ def run_analysis(game, entry, files, fingerprint, source_language=None, root=ROO
                     "localizations": translation_index(source_texts), "limitations": limitations,
                     "lineCounts": {name: len(text.splitlines()) for name, text in source_texts.items()},
                     "variables": {key: val for unit in parsed.values() for key, val in unit["variables"].items()}}
-        if previous:
-            backup_existing(path, game)
-    prior = (old_info or {}) if previous and previous.get("sourceFingerprint") == fingerprint else {}
+        backup_existing(path, game)
+    prior = (old_info or {}) if (old_info or {}).get("sourceFingerprint") == fingerprint else {}
     traditional = traditional or prior.get("traditionalChineseDecision")
     localization = detect(analysis["localizations"], analysis["scripts"], analysis["limitations"],
                           source_language or prior.get("sourceLanguage"), traditional)
@@ -92,15 +167,7 @@ def run_analysis(game, entry, files, fingerprint, source_language=None, root=ROO
                 sourceFingerprint=fingerprint, localization=localization, lastUpdated=now(),
                 limitations=analysis["limitations"],
                 analysisStatus="partial" if analysis["limitations"] else "completed")
-    glossary_path = context / localized("glossary.json", glossary_language)
-    if not glossary_path.is_file():
-        glossary = stored(context / "glossary.json")
-        if glossary is None or legacy_glossary_language(glossary) != glossary_language:
-            glossary = template("glossary", root)
-            glossary.update(gameId=info["gameId"], gameVersion=entry["version"], entries=[])
-        glossary["language"] = glossary_language
-        validate_json("glossary", glossary, root)
-        write_json(glossary_path, glossary, game)
+    ensure_glossary(game, info, glossary_language, root)
     units = progress_units(files, set(analysis["scripts"]) | {
         filename for item in analysis["localizations"].values() for filename in item["paths"]
     }, old_progress)
@@ -111,15 +178,18 @@ def run_analysis(game, entry, files, fingerprint, source_language=None, root=ROO
     progress["summary"].update(total=len(units), completed=sum(unit["status"] in {"completed", "reused"} for unit in units),
                                pending=sum(unit["status"] == "partial" for unit in units))
     validate_json("game-info", info, root)
-    if old_info and (not reused or old_info["originalRoot"] != info["originalRoot"]):
-        backup_existing(info_path, game)
-    elif old_info:
+    if old_info and old_info.get("originalRoot") == entry["selection"] and prior:
         for key in ("translationStatus", "walkthroughStatus", "validationStatus", "processingStatus"):
-            info[key] = old_info[key]
-    write_json(path, analysis, game)
-    write_json(info_path, info, game)
+            info[key] = old_info.get(key, info[key])
+    else:
+        backup_existing(info_path, game)
     validate_json("analysis-progress", progress, root)
+    if not reused:
+        write_json(path, analysis, game)
+    write_json(info_path, info, game)
     write_json(progress_path, progress, game)
+    if not reused:
+        pending_path(game).unlink()
     return info, analysis, changed, reused
 
 
