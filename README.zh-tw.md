@@ -76,14 +76,14 @@
 
 1. 依場景或章節分批審閱。涵蓋不同分支、回放、選單、說話者名稱、提示及可編輯的畫面疊加文字。
 2. 將已審閱的項目加入遊戲 `context/` 資料夾下的私密翻譯審閱 JSON。保留 `sourceFingerprint`，記錄審閱停在哪裡，以及哪些項目仍待確認。保留產生的 `translation/` 資料夾和其中的清單，以便沿用相容的成果。
-3. 每批結束後，使用儲存的審閱檔案執行 `python -m tools.workspace translation ExampleGame --version 1.0 --translation-review PATH`，再執行 `python -m tools.workspace validate ExampleGame translation`。在 `translation/progress.json` 查看涵蓋情形。
+3. 每批結束後，使用儲存的審閱檔案執行 `python -m scripts.workspace translation ExampleGame --version 1.0 --translation-review PATH`，再執行 `python -m scripts.workspace validate ExampleGame translation`。在 `translation/progress.json` 查看涵蓋情形。
 4. 從下一個尚未涵蓋的片段繼續。仍有涵蓋缺口或原文有待核實的項目時，將補丁標為部分完成。靜態驗證用來檢查產生的補丁。完整涵蓋還需要審閱所選版本的對話及其他可翻譯字串。
 
 ### 預覽與共享樣式
 
-    python -m tools.workspace preview
-    python -m tools.workspace regenerate ExampleGame
-    python -m tools.workspace regenerate --all
+    python -m scripts.workspace preview
+    python -m scripts.workspace regenerate ExampleGame
+    python -m scripts.workspace regenerate --all
 
 可以在瀏覽器中直接開啟 `templates/walkthrough/` 下的 `preview.en.html`、`preview.zh-cn.html` 或 `preview.zh-tw.html`。遊戲攻略的開啟方式相同。請將 HTML 檔案保留在工作區的原資料夾，以便正確載入相對路徑下的資源。重新產生 HTML 時會讀取攻略源 JSON。HTML 嵌入經過安全序列化的資料副本，以支援離線使用。匯出進度可以備份記錄，並在檔案地址、瀏覽器及相容的遊戲版本之間遷移。
 
@@ -105,11 +105,11 @@
 
 使用虛擬環境時，請先啟用環境，或用該環境的 Python 執行檔執行以下命令。
 
-    python -m tools.workspace list
-    python -m tools.workspace versions ExampleGame
-    python -m tools.workspace analysis ExampleGame --version 1.0
-    python -m tools.workspace process ExampleGame --version 1.0
-    python -m tools.workspace status ExampleGame
+    python -m scripts.workspace list
+    python -m scripts.workspace versions ExampleGame
+    python -m scripts.workspace analysis ExampleGame --version 1.0
+    python -m scripts.workspace process ExampleGame --version 1.0
+    python -m scripts.workspace status ExampleGame
 
 `--version` 接受偵測到的版本號，也接受相對於 `original/` 的準確路徑。若有多個版本符合，請根據 `versions` 命令的輸出選擇具體路徑。如果已知遊戲原文語言，而自動偵測無法確認，可透過 `--source-language` 指定 `en`、`zh-CN` 或 `zh-TW`。
 
@@ -136,14 +136,14 @@
 
 ### 獨立命令
 
-    python -m tools.workspace translation ExampleGame --version 1.0 --translation-review PATH
-    python -m tools.workspace walkthrough ExampleGame --version 1.0 --walkthrough-review PATH
-    python -m tools.workspace validate ExampleGame analysis
-    python -m tools.workspace validate ExampleGame translation
-    python -m tools.workspace validate ExampleGame walkthrough
-    python -m tools.workspace validate ExampleGame
-    python -m tools.workspace compare ExampleGame --version 1.1
-    python -m tools.workspace update ExampleGame --version 1.1
+    python -m scripts.workspace translation ExampleGame --version 1.0 --translation-review PATH
+    python -m scripts.workspace walkthrough ExampleGame --version 1.0 --walkthrough-review PATH
+    python -m scripts.workspace validate ExampleGame analysis
+    python -m scripts.workspace validate ExampleGame translation
+    python -m scripts.workspace validate ExampleGame walkthrough
+    python -m scripts.workspace validate ExampleGame
+    python -m scripts.workspace compare ExampleGame --version 1.1
+    python -m scripts.workspace update ExampleGame --version 1.1
 
 驗證檢查指定類別的輸出與來源檔案指紋，並寫入驗證報告。`PASS` 表示所列靜態檢查通過，`WARNING` 和 `UNVERIFIED` 標示尚待確認的範圍，`SKIPPED` 記錄主動略過的項目。驗證時無需重新產生攻略來源資料。用 `status` 查看目前語言的處理進度。要繼續中斷的任務，請使用相同的遊戲、版本和審閱輸入重新執行 `process`。已確認的來源檔案清單和相容的補丁資料可以沿用。執行更新時，工具會重新檢查在地化、比較來源檔案雜湊值，並在遊戲的 `backups/` 下備份被替換的版本相關輸出。
 
@@ -175,7 +175,7 @@
 | `.agents/skills/` | 供 AI 助手使用的六項工作流程技能 |
 | `AGENTS.md` 和 `config.json` | 工作規則與輸出語言設定 |
 | `assets/` | 共享樣式表和腳本 |
-| `tools/` | 命令列工具、來源檔案查找與擷取、解析、在地化、架構驗證和流程協調 |
+| `scripts/` | 命令列工具、來源檔案查找與擷取、解析、在地化、架構驗證和流程協調 |
 | `templates/` 和 `schemas/` | 可重複使用的 HTML、Markdown、Ren'Py、JSON 範本和帶版本的架構 |
 | `guidelines/` | 簡體中文在地化規範 |
 | `tests/fixtures/` | 用於測試的範例 Ren'Py 來源檔案和在地化 |

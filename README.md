@@ -76,14 +76,14 @@ A full translation of a large Ren'Py game may take several sessions. In Codex, r
 
 1. Review a manageable batch by scene or chapter. Include alternate branches and replays, plus menus, speaker labels, prompts, and editable overlays.
 2. Add the reviewed entries to the private translation review JSON under the game's `context/` directory. Keep its `sourceFingerprint`, record where review stopped, and note unresolved entries. Keep the generated `translation/` directory and its manifest so compatible work can be reused.
-3. At the end of each batch, run `python -m tools.workspace translation ExampleGame --version 1.0 --translation-review PATH` with the saved review, then run `python -m tools.workspace validate ExampleGame translation`. Check `translation/progress.json` for coverage.
+3. At the end of each batch, run `python -m scripts.workspace translation ExampleGame --version 1.0 --translation-review PATH` with the saved review, then run `python -m scripts.workspace validate ExampleGame translation`. Check `translation/progress.json` for coverage.
 4. Continue from the next uncovered section. Keep the patch marked partial while coverage or source verification gaps remain. Static validation checks the generated patch. Full coverage also requires reviewing the dialogue and other translatable strings across the selected version.
 
 ### Preview and shared styling
 
-    python -m tools.workspace preview
-    python -m tools.workspace regenerate ExampleGame
-    python -m tools.workspace regenerate --all
+    python -m scripts.workspace preview
+    python -m scripts.workspace regenerate ExampleGame
+    python -m scripts.workspace regenerate --all
 
 Open `templates/walkthrough/preview.en.html`, `preview.zh-cn.html`, or `preview.zh-tw.html` directly in a browser. A game walkthrough is opened the same way. Keep each HTML file in its workspace directory so the relative assets resolve. The canonical JSON is the input to regeneration. The HTML embeds a safely serialized copy for offline use. Export progress to retain a portable backup across file URLs, browsers, and compatible game versions.
 
@@ -105,11 +105,11 @@ You can use your existing Python environment or create a virtual environment to 
 
 If you use a virtual environment, activate it or use its Python executable for the commands below.
 
-    python -m tools.workspace list
-    python -m tools.workspace versions ExampleGame
-    python -m tools.workspace analysis ExampleGame --version 1.0
-    python -m tools.workspace process ExampleGame --version 1.0
-    python -m tools.workspace status ExampleGame
+    python -m scripts.workspace list
+    python -m scripts.workspace versions ExampleGame
+    python -m scripts.workspace analysis ExampleGame --version 1.0
+    python -m scripts.workspace process ExampleGame --version 1.0
+    python -m scripts.workspace status ExampleGame
 
 The version selector accepts detected version metadata or the exact path relative to original. When more than one release matches, choose the specific path from the versions command. Supply --source-language en, zh-CN, or zh-TW if the original language is known and automatic inference is inconclusive.
 
@@ -134,14 +134,14 @@ Changing the setting and running the workflow creates or updates the selected la
 
 ### Independent commands
 
-    python -m tools.workspace translation ExampleGame --version 1.0 --translation-review PATH
-    python -m tools.workspace walkthrough ExampleGame --version 1.0 --walkthrough-review PATH
-    python -m tools.workspace validate ExampleGame analysis
-    python -m tools.workspace validate ExampleGame translation
-    python -m tools.workspace validate ExampleGame walkthrough
-    python -m tools.workspace validate ExampleGame
-    python -m tools.workspace compare ExampleGame --version 1.1
-    python -m tools.workspace update ExampleGame --version 1.1
+    python -m scripts.workspace translation ExampleGame --version 1.0 --translation-review PATH
+    python -m scripts.workspace walkthrough ExampleGame --version 1.0 --walkthrough-review PATH
+    python -m scripts.workspace validate ExampleGame analysis
+    python -m scripts.workspace validate ExampleGame translation
+    python -m scripts.workspace validate ExampleGame walkthrough
+    python -m scripts.workspace validate ExampleGame
+    python -m scripts.workspace compare ExampleGame --version 1.1
+    python -m scripts.workspace update ExampleGame --version 1.1
 
 Validation checks scope-specific artifacts and source fingerprints. It writes validation reports without regenerating canonical data. PASS means the listed static checks passed. WARNING and UNVERIFIED identify coverage gaps. SKIPPED records an intentional decision. Run status to see the active language's process checkpoint. To resume, repeat process with the same game, version, and review inputs. Verified source inventory and compatible patch data can be reused. An update rechecks localization, compares source hashes, and backs up replaced version-dependent products under the game's backups directory.
 
@@ -173,7 +173,7 @@ This example shows a dialogue translation record.
 | .agents/skills/ | Six workflow skills for AI agents |
 | AGENTS.md and config.json | Permanent working rules and output language |
 | assets/ | One shared stylesheet and one shared script |
-| tools/ | CLI, source discovery, extraction, parser, localization, schema checks, and orchestration |
+| scripts/ | CLI, source discovery, extraction, parser, localization, schema checks, and orchestration |
 | templates/ and schemas/ | Reusable HTML, Markdown, Ren'Py, JSON templates, and versioned schemas |
 | guidelines/ | Simplified Chinese localization rules |
 | tests/fixtures/ | Synthetic Ren'Py source and localization |

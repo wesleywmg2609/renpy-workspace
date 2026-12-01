@@ -12,17 +12,17 @@ import zlib
 from pathlib import Path
 from unittest.mock import patch
 
-from tools.analysis import analysis_path
-from tools.common import ROOT, game_lock, output_language, read_json, safe_target, validate_json
-from tools.compiled import HEADER
-from tools.extraction import archive_scripts
-from tools.localization import detect, translation_index
-from tools.renpy import condition, parse_source
-from tools.source import discover, inventory, select
-from tools.translation import assert_translation
-from tools.walkthrough import canonical_path, render, verify_html
-from tools.workflow import process, validate_outputs
-from tools.workspace import arguments, run
+from scripts.analysis import analysis_path
+from scripts.common import ROOT, game_lock, output_language, read_json, safe_target, validate_json
+from scripts.compiled import HEADER
+from scripts.extraction import archive_scripts
+from scripts.localization import detect, translation_index
+from scripts.renpy import condition, parse_source
+from scripts.source import discover, inventory, select
+from scripts.translation import assert_translation
+from scripts.walkthrough import canonical_path, render, verify_html
+from scripts.workflow import process, validate_outputs
+from scripts.workspace import arguments, run
 
 FIXTURE = ROOT / "tests/fixtures/moon-harbor"
 
