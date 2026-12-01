@@ -65,6 +65,19 @@ class FixtureWorkspace(unittest.TestCase):
             run(arguments(["walkthrough", self.game.name]), self.workspace)
         self.assertFalse((self.game / "context").exists())
 
+    def test_preferred_output_language_and_fallback(self):
+        path = self.workspace / "config.json"
+        for preferred, fallback, expected in (
+            ("zh-tw", "en", "zh-TW"),
+            ("ja", "en", "en"),
+            ("Japanese", "zh-CN", "zh-CN"),
+        ):
+            with self.subTest(preferred=preferred, fallback=fallback):
+                path.write_text(json.dumps({"language": {
+                    "preferred": preferred, "fallback": fallback, "preserveOriginalText": True,
+                }}), encoding="utf-8")
+                self.assertEqual(output_language(self.workspace), expected)
+
     def test_process_skip_resume_and_language_coexistence(self):
         before = inventory(self.entry)
         first = self.process()
@@ -94,7 +107,8 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertEqual(validate_outputs(self.game, "zh-CN", ("walkthrough",), self.workspace)[0]["status"], "PASS")
 
         config = self.workspace / "config.json"
-        config.write_text('{"outputLanguage":"zh-TW"}', encoding="utf-8")
+        config.write_text('{"language":{"preferred":"zh-TW","fallback":"en","preserveOriginalText":true}}',
+                          encoding="utf-8")
         zh_before = canonical_path(self.game, "zh-CN").read_bytes()
         run(arguments(["process", self.game.name]), self.workspace)
         tw = canonical_path(self.game, "zh-TW")

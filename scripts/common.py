@@ -19,8 +19,22 @@ def read_json(path):
 def output_language(root=ROOT):
     config = root / "config.json"
     values = read_json(config) if config.exists() else {}
-    language = values.get("outputLanguage", "en") if isinstance(values, dict) else None
     supported = {**LANGUAGES, "eng": "en"}
+    if isinstance(values, dict) and "language" in values:
+        settings = values["language"]
+        if not isinstance(settings, dict):
+            raise ValueError("language must be an object.")
+        if settings.get("preserveOriginalText", True) is not True:
+            raise ValueError("language.preserveOriginalText must be true. Walkthroughs require original choice text.")
+        fallback = settings.get("fallback", "en")
+        if not isinstance(fallback, str) or fallback.lower() not in supported:
+            raise ValueError(f"Unsupported language.fallback. Supported languages: {', '.join(LANGUAGES.values())}, eng.")
+        preferred = settings.get("preferred", fallback)
+        if not isinstance(preferred, str) or not preferred.strip():
+            raise ValueError("language.preferred must be a non-empty string.")
+        return supported.get(preferred.lower(), supported[fallback.lower()])
+
+    language = values.get("outputLanguage", "en") if isinstance(values, dict) else None
     if not isinstance(language, str) or language.lower() not in supported:
         raise ValueError(f"Unsupported outputLanguage. Supported languages: {', '.join(LANGUAGES.values())}, eng.")
     return supported[language.lower()]

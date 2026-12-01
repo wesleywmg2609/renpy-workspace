@@ -115,13 +115,15 @@
 
 ### 輸出語言和檔案路徑
 
-在 `config.json` 中將 `outputLanguage` 設為 `eng` 或 `en`（英語）、`zh-cn`（簡體中文）或 `zh-tw`（繁體中文）。儲存庫隨附的 `config.json` 預設為 `zh-CN`。如果沒有設定檔案或未設定該欄位，工具會使用 `en`。
+在 `config.json` 中將 `language.preferred` 設為 `en` 或 `eng`（英語）、`zh-CN`（簡體中文）或 `zh-TW`（繁體中文）。若未設定偏好語言，或該語言不受支援，工作區會使用 `language.fallback`。備用語言預設為 `en`，且必須是受支援的語言。攻略資料一律保留原始選項文字，因此若設定 `preserveOriginalText`，其值必須為 `true`。舊版 `outputLanguage` 設定仍可使用。
 
 如要改用繁體中文，請將欄位設為以下值。
 
 ```json
-{ "outputLanguage": "zh-tw" }
+{ "language": { "preferred": "zh-TW", "fallback": "en", "preserveOriginalText": true } }
 ```
+
+`translationFilename` 用於設定新補丁的檔案名稱。可以使用固定的 `.rpy` 檔名，也可以在範本中用 `{game}` 表示遊戲名稱，用 `{language}` 表示 Ren'Py 語言 ID。預設值為 `{game}_{language}.rpy`。
 
 此設定控制攻略文字、介面和報告的語言。遊戲原文語言和簡體中文補丁的目標語言分別確定。檔名中的語言後綴使用小寫。
 

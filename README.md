@@ -66,7 +66,7 @@ Analysis is a prerequisite for both translation and walkthrough. Validation can 
 
 Detection inspects actual translated dialogue and string pairs, checks their declared language and content, and reports coverage over the recognized source units. Verified complete compatible Simplified Chinese or native Simplified Chinese can satisfy the translation stage without a generated patch. Incomplete or outdated localization only receives missing, non-duplicating additions. Traditional Chinese, ambiguous variants, inaccessible units, and possible collisions are surfaced for review. For a complete Traditional Chinese localization, pass --traditional-chinese reuse to use it, or --traditional-chinese generate to build a Simplified Chinese patch.
 
-Standalone Simplified Chinese patches use `schinese` under `game/tl/`. Compatible language menus display `简体中文` for `schinese` and `繁體中文` for `tchinese`. Custom menus may need a game-specific label and font. Supplemental patches retain the existing localization’s ID. These menu labels are independent of `outputLanguage`.
+Standalone Simplified Chinese patches use `schinese` under `game/tl/`. Compatible language menus display `简体中文` for `schinese` and `繁體中文` for `tchinese`. Custom menus may need a game-specific label and font. Supplemental patches retain the existing localization’s ID. These menu labels are independent of the configured output language.
 
 A generated patch is under the game's translation/game/tl directory. Read the matching localized README before installing. On a separate playable copy, back up your installation and manually copy the managed patch file into the same tl language path under the game's game directory. For removal, delete only the installed vn_workspace.rpy and its corresponding generated cache if present. Game language selection and patch behavior must be verified in the playable copy.
 
@@ -115,11 +115,13 @@ The version selector accepts detected version metadata or the exact path relativ
 
 ### Output language and paths
 
-Set `outputLanguage` in `config.json` to `eng` or `en` for English, `zh-cn` for Simplified Chinese, or `zh-tw` for Traditional Chinese. The supplied `config.json` defaults to `zh-CN`. The tool falls back to `en` when the config file or setting is absent.
+Set `language.preferred` in `config.json` to `en` (or `eng`) for English, `zh-CN` for Simplified Chinese, or `zh-TW` for Traditional Chinese. The workspace uses `language.fallback` when the preferred language is missing or unsupported. The fallback defaults to `en` and must be supported. Walkthrough data always retains original choice text, so `preserveOriginalText` must be true if set. Config files with the older `outputLanguage` setting still work.
 
 ```json
-{ "outputLanguage": "eng" }
+{ "language": { "preferred": "zh-TW", "fallback": "en", "preserveOriginalText": true } }
 ```
+
+`translationFilename` sets the filename for new patches. Use a fixed `.rpy` filename or a template with `{game}` for the game name and `{language}` for the Ren'Py language ID. The default is `{game}_{language}.rpy`.
 
 Walkthrough wording, UI, and reports follow this setting. Game source language and the target of the Simplified Chinese patch are independent. The path suffix is lowercase.
 

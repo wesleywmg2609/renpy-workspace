@@ -115,11 +115,13 @@
 
 ### 输出语言和文件路径
 
-在 `config.json` 中将 `outputLanguage` 设为 `eng` 或 `en`（英语）、`zh-cn`（简体中文）或 `zh-tw`（繁体中文）。仓库自带的 `config.json` 默认设为 `zh-CN`。如果没有配置文件或未设置该字段，工具会使用 `en`。
+在 `config.json` 中将 `language.preferred` 设为 `en` 或 `eng`（英语）、`zh-CN`（简体中文）或 `zh-TW`（繁体中文）。首选语言未设置或不受支持时，工作区使用 `language.fallback`。备用语言默认为 `en`，且必须是受支持的语言。攻略数据始终保留原始选项文本，因此若设置 `preserveOriginalText`，其值必须为 `true`。旧版 `outputLanguage` 设置仍可使用。
 
 ```json
-{ "outputLanguage": "zh-cn" }
+{ "language": { "preferred": "zh-TW", "fallback": "en", "preserveOriginalText": true } }
 ```
+
+`translationFilename` 用于设置新补丁的文件名。可以使用固定的 `.rpy` 文件名，也可以在模板中用 `{game}` 表示游戏名称，用 `{language}` 表示 Ren'Py 语言 ID。默认值为 `{game}_{language}.rpy`。
 
 此设置控制攻略文字、界面和报告的语言。游戏原文语言和简体中文补丁的目标语言分别确定。文件名中的语言后缀使用小写。
 

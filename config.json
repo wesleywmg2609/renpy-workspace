@@ -1,9 +1,8 @@
 {
-  "$comment": "outputLanguage controls generated walkthroughs and documentation.",
-  "$comment.en": "Use eng or en for English, the fallback when outputLanguage is absent.",
-  "$comment.zh-CN": "Use zh-CN for Simplified Chinese.",
-  "$comment.zh-TW": "Use zh-TW for Traditional Chinese.",
-  "outputLanguage": "zh-CN",
-  "$comment.translationFilename": "Used for new patches. Set a .rpy filename or use {game} for the game name and {language} for the Ren'Py language ID.",
+  "language": {
+    "preferred": "zh-CN",
+    "fallback": "en",
+    "preserveOriginalText": true
+  },
   "translationFilename": "{game}_{language}.rpy"
 }
