@@ -79,7 +79,7 @@ Context determines appropriate wording.
 
 ### Names and Terminology
 
-- Reference the game-specific glossary.
+- Reference the glossary for the target language, such as the game's `context/glossary.zh-cn.json`.
 - Preserve established name translations.
 - Avoid translating the same name differently across chapters.
 - Preserve original names when localization would be inappropriate.

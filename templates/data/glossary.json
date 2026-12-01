@@ -2,6 +2,7 @@
   "schemaVersion": "1.0.0",
   "gameId": "example-game",
   "gameVersion": null,
+  "language": "zh-CN",
   "entries": [
     {
       "id": "term-example",

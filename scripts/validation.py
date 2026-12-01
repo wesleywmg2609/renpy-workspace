@@ -1,9 +1,9 @@
 """Centralized scoped validation with localized evidence reports."""
 from .analysis import analysis_path
-from .common import ROOT, localized, read_json, validate_json
+from .common import LANGUAGES, ROOT, localized, read_json, validate_json
 from .documents import messages, table_row, write_document
 from .localization import translation_index
-from .translation import (LEGACY_PATCH_HEADER, PATCH_HEADER, assert_translation, patch_info, patch_path,
+from .translation import (LEGACY_PATCH_HEADER, PATCH_HEADER, assert_translation, patch_info, patch_path, patch_progress,
                           registered_dialogue, render_patch, reviewed_dialogue, source_strings)
 from .walkthrough import canonical_path, now, verify_data, verify_html
 
@@ -28,7 +28,18 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                 raise ValueError("Source inventory changed since the output was generated.")
             if scope == "analysis":
                 validate_json("game-info", info, root)
-                validate_json("glossary", read_json(game / "context/glossary.json"), root)
+                context = game / "context"
+                found_glossary = False
+                for variant in LANGUAGES.values():
+                    path = context / localized("glossary.json", variant)
+                    if path.is_file():
+                        glossary = read_json(path)
+                        validate_json("glossary", glossary, root)
+                        if glossary.get("language", variant) != variant:
+                            raise ValueError(f"Glossary language does not match its filename: {path.name}")
+                        found_glossary = True
+                if not found_glossary:
+                    validate_json("glossary", read_json(context / "glossary.json"), root)
                 progress = read_json(game / "context/analysis-progress.json")
                 validate_json("analysis-progress", progress, root)
                 evidence = read_json(analysis_path(game))
@@ -39,7 +50,7 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                 manifest = patch_info(game)
                 if manifest is None:
                     raise ValueError("No generated translation patch.")
-                progress = read_json(game / "translation/progress.json")
+                progress = patch_progress(game)
                 validate_json(schema, progress, root)
                 if manifest["sourceFingerprint"] != info["sourceFingerprint"] or progress["sourceFingerprint"] != info["sourceFingerprint"]:
                     raise ValueError("Translation patch is stale.")

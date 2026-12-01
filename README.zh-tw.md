@@ -68,18 +68,22 @@
 
 獨立的簡體中文補丁使用 `game/tl/` 下的 `schinese`。在相容的語言選單中，`schinese` 顯示為「简体中文」，`tchinese` 顯示為「繁體中文」。自訂選單可能需要單獨設定標籤和字型。補充補丁沿用現有在地化的語言 ID。選單標籤獨立於 `outputLanguage`。
 
-產生的補丁位於工作區內各遊戲的 `translation/game/tl/` 中。安裝前請閱讀對應語言的說明檔案。先備份一份可執行的遊戲副本，再手動將產生的補丁檔案複製到該副本 `game/tl/` 下對應的語言資料夾。移除時，只刪除安裝的 `vn_workspace.rpy` 和對應的快取（如有）。請在可執行副本中確認語言選擇和補丁效果。
+產生的補丁位於工作區內各遊戲的 `translation/game/tl/` 中。安裝前請閱讀對應語言的說明檔案。先備份一份可執行的遊戲副本，再手動將產生的補丁檔案複製到該副本 `game/tl/` 下對應的語言資料夾。移除時，刪除說明檔案列出的已安裝補丁檔案及對應的 `.rpyc` 快取（如有）。請在可執行副本中確認語言選擇和補丁效果。
 
 ### 分批繼續大型遊戲的翻譯
 
 大型 Ren'Py 遊戲的完整翻譯可能需要分多次完成。在 Codex 中，可以先用 `$game-translation ExampleGame` 開始翻譯，之後再請求繼續同一遊戲、同一版本的翻譯。
 
 1. 依場景或章節分批審閱。涵蓋不同分支、回放、選單、說話者名稱、提示及可編輯的畫面疊加文字。
-2. 將已審閱的項目加入遊戲 `context/` 資料夾下的私密翻譯審閱 JSON。保留 `sourceFingerprint`，記錄審閱停在哪裡，以及哪些項目仍待確認。保留產生的 `translation/` 資料夾和其中的清單，以便沿用相容的成果。
-3. 每批結束後，使用儲存的審閱檔案執行 `python -m scripts.workspace translation ExampleGame --version 1.0 --translation-review PATH`，再執行 `python -m scripts.workspace validate ExampleGame translation`。在 `translation/progress.json` 查看涵蓋情形。
+2. 使用共用範本 `templates/data/translation-checkpoint.json`，將已審閱的項目儲存到遊戲的 `translation/checkpoint.zh-cn.json`。保留 `sourceFingerprint`，記錄審閱停在哪裡，以及哪些項目仍待確認。
+3. 每批結束後，執行 `python -m scripts.workspace translation ExampleGame --version 1.0`，再執行 `python -m scripts.workspace validate ExampleGame translation`。工作區會自動讀取相容的檢查點。使用 `--translation-review PATH` 匯入另外儲存的審閱批次。在 `translation/progress.zh-cn.json` 查看涵蓋情形。
 4. 從下一個尚未涵蓋的片段繼續。仍有涵蓋缺口或原文有待核實的項目時，將補丁標為部分完成。靜態驗證用來檢查產生的補丁。完整涵蓋還需要審閱所選版本的對話及其他可翻譯字串。
 
+簡體中文補丁使用 `translation/patch-manifest.zh-cn.json` 和 `translation/progress.zh-cn.json`。攻略的輸出語言獨立設定。術語存入與譯文語言對應的 `context/glossary.<lang>.json`。同一遊戲版本的各語言共用 `context/game-info.json`、`context/script-analysis.json` 和 `context/analysis-progress.json`。
+
 ### 預覽與共享樣式
+
+使用共用範本 `templates/data/walkthrough-notes.json`，將攻略用的編輯註記儲存到遊戲的 `walkthrough/notes.<lang>.json`。攻略命令會自動讀取與所選原始碼和輸出語言相符的註記。使用 `--walkthrough-review PATH` 匯入另外儲存的註記。
 
     python -m scripts.workspace preview
     python -m scripts.workspace regenerate ExampleGame
@@ -123,7 +127,7 @@
 { "language": { "preferred": "zh-TW", "fallback": "en", "preserveOriginalText": true } }
 ```
 
-`translationFilename` 用於設定新補丁的檔案名稱。可以使用固定的 `.rpy` 檔名，也可以在範本中用 `{game}` 表示遊戲名稱，用 `{language}` 表示 Ren'Py 語言 ID。預設值為 `{game}_{language}.rpy`。
+`translationFilename` 用於設定新補丁的檔案名稱。可以使用固定的 `.rpy` 檔名，也可以在範本中用 `{game}` 表示遊戲名稱，用 `{language}` 表示 Ren'Py 語言 ID。預設值為 `{game}_{language}.rpy`。重新產生既有補丁時，工作區會使用補丁清單中儲存的路徑。
 
 此設定控制攻略文字、介面和報告的語言。遊戲原文語言和簡體中文補丁的目標語言分別確定。檔名中的語言後綴使用小寫。
 

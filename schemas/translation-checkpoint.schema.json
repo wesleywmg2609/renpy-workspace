@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "translation-checkpoint",
+  "type": "object",
+  "required": ["schemaVersion", "sourceFingerprint", "strings", "dialogue"],
+  "properties": {
+    "schemaVersion": { "const": "1.0.0" },
+    "sourceFingerprint": { "type": ["string", "null"], "minLength": 1 },
+    "strings": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "dialogue": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "original", "translated"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "original": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [{ "type": ["string", "null"] }, { "type": "string" }],
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "translated": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "characterVoices": { "type": "object" },
+    "lastReviewedSource": {
+      "type": "object",
+      "required": ["file", "line"],
+      "properties": {
+        "file": { "type": "string", "minLength": 1 },
+        "line": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

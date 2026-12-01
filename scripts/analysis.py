@@ -1,6 +1,6 @@
 """Collect and reuse static source evidence for localization and walkthroughs."""
 
-from .common import (ROOT, atomic_write, backup_existing, read_json, stable_id,
+from .common import (LANGUAGES, ROOT, TRANSLATION_LANGUAGE, atomic_write, backup_existing, localized, read_json, stable_id,
                      template, validate_json, write_json)
 from .compiled import recover_dialogue_ids
 from .extraction import readable_sources
@@ -10,7 +10,7 @@ from .routes import trace_named_flow
 from .source import compare
 from .walkthrough import now
 
-ANALYSIS_CACHE_VERSION = 12
+ANALYSIS_CACHE_VERSION = 13
 
 
 def analysis_path(game):
@@ -19,6 +19,11 @@ def analysis_path(game):
 
 def stored(path):
     return read_json(path) if path.is_file() else None
+
+
+def legacy_glossary_language(glossary):
+    language = glossary.get("language", glossary.get("outputLanguage", TRANSLATION_LANGUAGE))
+    return LANGUAGES.get(language.lower()) if isinstance(language, str) else None
 
 
 def progress_units(files, parsed, old=None):
@@ -35,7 +40,8 @@ def progress_units(files, parsed, old=None):
     return units
 
 
-def run_analysis(game, entry, files, fingerprint, source_language=None, root=ROOT, traditional=None):
+def run_analysis(game, entry, files, fingerprint, source_language=None, root=ROOT, traditional=None,
+                 *, glossary_language=TRANSLATION_LANGUAGE):
     context = game / "context"
     path = analysis_path(game)
     progress_path = context / "analysis-progress.json"
@@ -86,10 +92,13 @@ def run_analysis(game, entry, files, fingerprint, source_language=None, root=ROO
                 sourceFingerprint=fingerprint, localization=localization, lastUpdated=now(),
                 limitations=analysis["limitations"],
                 analysisStatus="partial" if analysis["limitations"] else "completed")
-    glossary_path = context / "glossary.json"
+    glossary_path = context / localized("glossary.json", glossary_language)
     if not glossary_path.is_file():
-        glossary = template("glossary", root)
-        glossary.update(gameId=info["gameId"], gameVersion=entry["version"], entries=[])
+        glossary = stored(context / "glossary.json")
+        if glossary is None or legacy_glossary_language(glossary) != glossary_language:
+            glossary = template("glossary", root)
+            glossary.update(gameId=info["gameId"], gameVersion=entry["version"], entries=[])
+        glossary["language"] = glossary_language
         validate_json("glossary", glossary, root)
         write_json(glossary_path, glossary, game)
     units = progress_units(files, set(analysis["scripts"]) | {

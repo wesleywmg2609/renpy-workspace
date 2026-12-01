@@ -16,6 +16,9 @@
         "null"
       ]
     },
+    "language": {
+      "enum": ["en", "zh-CN", "zh-TW"]
+    },
     "entries": {
       "type": "array",
       "items": {

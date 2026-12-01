@@ -32,11 +32,19 @@ def table_row(*values):
     return "| " + " | ".join(cell(value) for value in values) + " |"
 
 
-def saved_review(path, incoming, fingerprint, language):
-    previous = read_json(path) if path.is_file() else {}
-    if previous.get("sourceFingerprint") != fingerprint or previous.get("outputLanguage") != language:
-        previous = {}
-    if incoming is not None and (incoming.get("sourceFingerprint") != fingerprint
-                                 or incoming.get("outputLanguage") != language):
+def saved_review(path, incoming, fingerprint, language=None, *, legacy=()):
+    def matches(review):
+        return (review.get("sourceFingerprint") == fingerprint
+                and (language is None or review.get("outputLanguage") == language))
+
+    candidates = (path,) if path.is_file() else legacy
+    previous = {}
+    for candidate in candidates:
+        if candidate.is_file():
+            review = read_json(candidate)
+            if matches(review):
+                previous = review
+                break
+    if incoming is not None and not matches(incoming):
         raise ValueError("Review language or source fingerprint does not match.")
     return previous, incoming or {}

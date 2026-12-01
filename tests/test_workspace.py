@@ -86,7 +86,7 @@ class FixtureWorkspace(unittest.TestCase):
         report = Path(first["report"]).read_text(encoding="utf-8")
         self.assertIn("| Translation | Skipped | SKIPPED | Reuse existing localization |", report)
         self.assertIn("walkthrough/index.en.html", report)
-        self.assertNotIn("vn_workspace.rpy", report)
+        self.assertNotIn("translation/game/tl/", report)
         self.assertFalse((self.game / "translation").exists())
         en = canonical_path(self.game, "en")
         en_before = en.read_bytes()
@@ -160,6 +160,42 @@ class FixtureWorkspace(unittest.TestCase):
         validated = validate_outputs(self.game, "en", ("translation",), self.workspace)
         self.assertEqual(validated[0]["status"], "PASS")
 
+    def test_translation_checkpoint_requires_visible_overlay_strings(self):
+        for path in (self.original / "game/tl/schinese").glob("*.rpy"):
+            path.unlink()
+        source = self.original / "game/script.rpy"
+        with source.open("a", encoding="utf-8") as handle:
+            handle.write(
+                '\nlabel overlay_example:\n'
+                '    show screen time_card\n'
+                '    show text _("At the harbor")\n'
+                '    show screen later_card\n'
+                '\nscreen time_card():\n'
+                '    use card_text\n'
+                '\nscreen card_text():\n'
+                '    text _("A few minutes later...")\n'
+                '    text _("{size=45}[score]")\n'
+                '\nscreen later_card():\n'
+                '    text _("The next day...")\n'
+            )
+        end = source.read_text(encoding="utf-8").splitlines().index('    show text _("At the harbor")') + 1
+        _, fingerprint = inventory(self.entry)
+        review = {
+            "sourceFingerprint": fingerprint,
+            "lastReviewedSource": {"file": "script.rpy", "line": end},
+            "strings": {},
+        }
+        with self.assertRaises(ValueError) as error:
+            self.process(scope="translation", translation_review=review)
+        self.assertIn("A few minutes later...", str(error.exception))
+        self.assertIn(f"script.rpy:{end}: At the harbor", str(error.exception))
+        self.assertFalse((self.game / "translation").exists())
+
+        review["strings"].update({"A few minutes later...": "几分钟后……", "At the harbor": "在港口"})
+        result = self.process(scope="translation", translation_review=review)
+        self.assertEqual(result["status"], "partial")
+        self.assertFalse(result["validation"]["errors"])
+
     def test_custom_translation_name_and_legacy_manifest(self):
         for path in (self.original / "game/tl/schinese").glob("*.rpy"):
             path.unlink()
@@ -170,20 +206,61 @@ class FixtureWorkspace(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "without directories"):
             self.process(scope="translation", translation_review=review)
 
-        config.write_text('{"translationFilename":"vn_workspace.rpy"}', encoding="utf-8")
+        config.write_text('{"translationFilename":"custom_patch.rpy"}', encoding="utf-8")
         first = self.process(scope="translation", translation_review=review)
         self.assertFalse(first["validation"]["errors"])
         directory = self.game / "translation"
-        manifest = read_json(directory / "patch-manifest.json")
-        self.assertEqual(manifest["path"], "translation/game/tl/schinese/vn_workspace.rpy")
-        self.assertIn("`vn_workspace.rpy`", (directory / "README.en.md").read_text(encoding="utf-8"))
+        manifest_path = directory / "patch-manifest.zh-cn.json"
+        manifest = read_json(manifest_path)
+        self.assertEqual(manifest["path"], "translation/game/tl/schinese/custom_patch.rpy")
+        self.assertIn("`custom_patch.rpy`", (directory / "README.en.md").read_text(encoding="utf-8"))
 
         config.write_text('{"translationFilename":"changed_{language}.rpy"}', encoding="utf-8")
         rerun = self.process(scope="translation", translation_review=review)
         self.assertFalse(rerun["validation"]["errors"])
-        self.assertEqual(read_json(directory / "patch-manifest.json"), manifest)
+        self.assertEqual(read_json(manifest_path), manifest)
         self.assertFalse((directory / "game/tl/schinese/changed_schinese.rpy").exists())
         self.assertFalse(validate_outputs(self.game, "en", ("translation",), self.workspace)[0]["errors"])
+        progress = directory / "progress.zh-cn.json"
+        manifest_path.rename(directory / "patch-manifest.json")
+        progress.rename(directory / "progress.json")
+        self.assertFalse(validate_outputs(self.game, "en", ("translation",), self.workspace)[0]["errors"])
+        self.process("zh-TW", scope="translation")
+        self.assertEqual(read_json(manifest_path), manifest)
+        self.assertTrue(progress.is_file())
+        self.assertFalse((directory / "patch-manifest.zh-tw.json").exists())
+
+    def test_translation_checkpoint_resumes_legacy_review_and_saves_batches(self):
+        for path in (self.original / "game/tl/schinese").glob("*.rpy"):
+            path.unlink()
+        _, fingerprint = inventory(self.entry)
+        previous = {
+            "sourceFingerprint": fingerprint,
+            "strings": {"Answer the signal": "回应信号"},
+            "characterVoices": {"keeper": {"displayName": "守塔人"}},
+        }
+        legacy = self.game / "context/translation-review.zh-cn.json"
+        legacy.parent.mkdir()
+        legacy.write_text(json.dumps(previous), encoding="utf-8")
+
+        outcome = self.process(scope="translation")
+        self.assertFalse(outcome["validation"]["errors"])
+        checkpoint = self.game / "translation/checkpoint.zh-cn.json"
+        saved = read_json(checkpoint)
+        self.assertEqual(saved["schemaVersion"], "1.0.0")
+        self.assertEqual(saved["strings"], previous["strings"])
+
+        submitted = {
+            "sourceFingerprint": fingerprint,
+            "strings": {"Leave the tower": "离开灯塔"},
+            "characterVoices": {"signal": {"displayName": "信号员"}},
+        }
+        outcome = self.process(scope="translation", translation_review=submitted)
+        self.assertFalse(outcome["validation"]["errors"])
+        saved = read_json(checkpoint)
+        self.assertEqual(saved["strings"], {**previous["strings"], **submitted["strings"]})
+        self.assertEqual(saved["characterVoices"], {**previous["characterVoices"], **submitted["characterVoices"]})
+        self.assertEqual(read_json(legacy), previous)
 
     def test_update_invalidates_affected_sources(self):
         self.process()
@@ -212,7 +289,7 @@ class FixtureWorkspace(unittest.TestCase):
         with source.open("a", encoding="utf-8") as handle:
             handle.write(f'\nlabel light:\n    "{original}" with dissolve\n    "{original}"with Dissolve(1.4)\n')
             handle.write('    menu:\n        keeper "Stay?"\n        "Yes":\n            pass\n')
-            handle.write(r'    keeper "Try the \“metric\” system: 90\%." with dissolve' + '\n')
+            handle.write(r'    keeper "Try  the \“metric\” system: 90\%." with dissolve' + '\n')
         lines = source.read_text(encoding="utf-8").splitlines()
         renpy = types.ModuleType("renpy")
         ast = types.ModuleType("renpy.ast")
@@ -251,7 +328,7 @@ class FixtureWorkspace(unittest.TestCase):
         review = {"sourceFingerprint": evidence["sourceFingerprint"], "dialogue": rows}
         patch_result = self.process(scope="translation", translation_review=review)
         self.assertEqual(patch_result["validation"]["status"], "WARNING")
-        manifest = read_json(self.game / "translation/patch-manifest.json")
+        manifest = read_json(self.game / "translation/patch-manifest.zh-cn.json")
         self.assertEqual(manifest["dialogue"], rows)
         output = (self.game / manifest["path"]).read_text(encoding="utf-8")
         self.assertIn('    "光线渐渐暗了。" with Dissolve(1.4)', output)
@@ -287,6 +364,13 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertEqual(read_json(progress_path)["status"], "completed")
         self.assertNotIn("writeups", read_json(progress_path))
         self.assertEqual(list(context.glob("*.md")), [context / "validation-report.en.md"])
+        glossary_en = context / "glossary.en.json"
+        self.assertEqual(read_json(glossary_en)["language"], "en")
+        original_glossary = glossary_en.read_bytes()
+        self.process("zh-TW", scope="analysis")
+        self.assertEqual(read_json(context / "glossary.zh-tw.json")["language"], "zh-TW")
+        self.assertEqual(glossary_en.read_bytes(), original_glossary)
+        self.assertEqual(evidence_path.read_bytes(), before)
 
 
     def test_compatible_patch_updates_chinese_review_wording(self):
@@ -299,6 +383,15 @@ class FixtureWorkspace(unittest.TestCase):
                   "chapters": [{"id": "signal", "title": "信号塔",
                                 "choiceIds": [analysis["scripts"]["script.rpy"]["choices"][0]["id"]]}]}
         self.process("zh-CN", "walkthrough", walkthrough_review=review)
+        notes = self.game / "walkthrough/notes.zh-cn.json"
+        saved = read_json(notes)
+        self.assertEqual(saved["schemaVersion"], "1.0.0")
+        self.assertEqual(saved["choices"], review["choices"])
+        legacy = self.game / "walkthrough/review.zh-cn.json"
+        notes.rename(legacy)
+        self.process("zh-CN", "walkthrough")
+        self.assertEqual(read_json(notes), saved)
+        self.assertEqual(read_json(legacy), saved)
         before = read_json(canonical_path(self.game, "zh-CN"))
         self.assertEqual(before["chapters"][0]["choices"][0]["options"][0]["displayText"], "攻略用语")
         self.process("zh-CN", "translation", translation_review={

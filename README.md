@@ -68,18 +68,22 @@ Detection inspects actual translated dialogue and string pairs, checks their dec
 
 Standalone Simplified Chinese patches use `schinese` under `game/tl/`. Compatible language menus display `简体中文` for `schinese` and `繁體中文` for `tchinese`. Custom menus may need a game-specific label and font. Supplemental patches retain the existing localization’s ID. These menu labels are independent of the configured output language.
 
-A generated patch is under the game's translation/game/tl directory. Read the matching localized README before installing. On a separate playable copy, back up your installation and manually copy the managed patch file into the same tl language path under the game's game directory. For removal, delete only the installed vn_workspace.rpy and its corresponding generated cache if present. Game language selection and patch behavior must be verified in the playable copy.
+A generated patch is under the game's `translation/game/tl/` directory. Read the matching localized README before installing. Back up a playable copy and manually copy the patch files into its matching `game/tl/` language folder. To remove the patch, delete the installed patch files listed in that README and their corresponding `.rpyc` caches, if present. Verify language selection and patch behavior in the playable copy.
 
 ### Resuming translation for large games
 
 A full translation of a large Ren'Py game may take several sessions. In Codex, request `$game-translation ExampleGame` to start, then ask to resume translation for the same game and version in later sessions.
 
 1. Review a manageable batch by scene or chapter. Include alternate branches and replays, plus menus, speaker labels, prompts, and editable overlays.
-2. Add the reviewed entries to the private translation review JSON under the game's `context/` directory. Keep its `sourceFingerprint`, record where review stopped, and note unresolved entries. Keep the generated `translation/` directory and its manifest so compatible work can be reused.
-3. At the end of each batch, run `python -m scripts.workspace translation ExampleGame --version 1.0 --translation-review PATH` with the saved review, then run `python -m scripts.workspace validate ExampleGame translation`. Check `translation/progress.json` for coverage.
+2. Add reviewed entries to the game's `translation/checkpoint.zh-cn.json` using the shared `templates/data/translation-checkpoint.json` template. Keep its `sourceFingerprint`, record where review stopped, and note unresolved entries.
+3. At the end of each batch, run `python -m scripts.workspace translation ExampleGame --version 1.0`, then run `python -m scripts.workspace validate ExampleGame translation`. The workspace loads the compatible checkpoint automatically. Use `--translation-review PATH` to import a separate batch. Check `translation/progress.zh-cn.json` for coverage.
 4. Continue from the next uncovered section. Keep the patch marked partial while coverage or source verification gaps remain. Static validation checks the generated patch. Full coverage also requires reviewing the dialogue and other translatable strings across the selected version.
 
+The Simplified Chinese patch uses `translation/patch-manifest.zh-cn.json` and `translation/progress.zh-cn.json` regardless of the walkthrough language. Keep terminology in `context/glossary.<lang>.json` for the language of the terms. Each game version shares `context/game-info.json`, `context/script-analysis.json`, and `context/analysis-progress.json` across languages.
+
 ### Preview and shared styling
+
+Save editorial walkthrough inputs in the game's `walkthrough/notes.<lang>.json`, using the shared `templates/data/walkthrough-notes.json` template. The walkthrough command loads notes that match the selected source and output language. Use `--walkthrough-review PATH` to import notes from another file.
 
     python -m scripts.workspace preview
     python -m scripts.workspace regenerate ExampleGame
@@ -121,7 +125,7 @@ Set `language.preferred` in `config.json` to `en` (or `eng`) for English, `zh-CN
 { "language": { "preferred": "zh-TW", "fallback": "en", "preserveOriginalText": true } }
 ```
 
-`translationFilename` sets the filename for new patches. Use a fixed `.rpy` filename or a template with `{game}` for the game name and `{language}` for the Ren'Py language ID. The default is `{game}_{language}.rpy`.
+`translationFilename` sets the filename for new patches. Use a fixed `.rpy` filename or a template with `{game}` for the game name and `{language}` for the Ren'Py language ID. The default is `{game}_{language}.rpy`. When rebuilding an existing patch, the workspace uses the path saved in its patch manifest.
 
 Walkthrough wording, UI, and reports follow this setting. Game source language and the target of the Simplified Chinese patch are independent. The path suffix is lowercase.
 

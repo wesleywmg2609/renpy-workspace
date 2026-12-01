@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LANGUAGES = {"en": "en", "zh-cn": "zh-CN", "zh-tw": "zh-TW"}
+TRANSLATION_LANGUAGE = "zh-CN"
 SCHEMA_VERSION = "1.0.0"
 
 
