@@ -377,7 +377,7 @@ class FixtureWorkspace(unittest.TestCase):
         source = self.original / "game/script.rpy"
         original = 'The light is fading.'
         with source.open("a", encoding="utf-8") as handle:
-            handle.write(f'\nlabel light:\n    "{original}" with dissolve\n    "{original}"with Dissolve(1.4)\n')
+            handle.write(f'\nlabel light:\n    "{original}" with dissolve\n    "{original}"with Dissolve (.75)\n')
             handle.write('    menu:\n        keeper "Stay?"\n        "Yes":\n            pass\n')
             handle.write(r'    keeper "Try  the \“metric\” system: 90\%." with dissolve' + '\n')
         lines = source.read_text(encoding="utf-8").splitlines()
@@ -391,7 +391,7 @@ class FixtureWorkspace(unittest.TestCase):
         records = []
         for line, speaker, what, interact, transition in (
             (first_line, None, original, True, "dissolve"),
-            (first_line + 1, None, original, True, "Dissolve(1.4)"),
+            (first_line + 1, None, original, True, "Dissolve (.75)"),
             (menu_line, "keeper", "Stay?", False, None),
             (len(lines), "keeper", "Try the “metric” system: 90%%.", True, "dissolve"),
         ):
@@ -421,7 +421,7 @@ class FixtureWorkspace(unittest.TestCase):
         manifest = read_json(self.game / "translation/patch-manifest.zh-cn.json")
         self.assertEqual(manifest["dialogue"], rows)
         output = (self.game / manifest["path"]).read_text(encoding="utf-8")
-        self.assertIn('    "光线渐渐暗了。" with Dissolve(1.4)', output)
+        self.assertIn('    "光线渐渐暗了。" with Dissolve (.75)', output)
         self.assertIn('    keeper "留下吗？" nointeract', output)
         self.assertIn('    keeper "试试公制，90%%。" with dissolve', output)
 

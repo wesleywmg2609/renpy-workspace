@@ -9,7 +9,7 @@ from .common import stable_id
 STRING = r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
 OPTION = re.compile(rf"({STRING})(?:\s+if\s+(.+?))?\s*:")
 NUMBER = r"(?:\d+(?:\.\d*)?|\.\d+)"
-TRANSITION = rf"[A-Za-z_]\w*(?:\(\s*{NUMBER}(?:\s*,\s*{NUMBER})*\s*\))?"
+TRANSITION = rf"[A-Za-z_]\w*(?:\s*\(\s*{NUMBER}(?:\s*,\s*{NUMBER})*\s*\))?"
 SAY = re.compile(rf"(?:([A-Za-z_]\w*)\s+)?({STRING})(?:\s+id\s+(\w+))?(?:\s*with\s+({TRANSITION}))?(?:\s+(nointeract))?")
 ASSIGN = re.compile(r"\$\s*([A-Za-z_]\w*)\s*(\+=|-=|=)\s*(.+)")
 BRANCH = re.compile(r"(if|elif)\s+(.+):")

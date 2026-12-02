@@ -11,7 +11,7 @@ from .routes import trace_named_flow
 from .source import compare
 from .walkthrough import now
 
-ANALYSIS_CACHE_VERSION = 13
+ANALYSIS_CACHE_VERSION = 14
 
 
 def analysis_path(game):
