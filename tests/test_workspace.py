@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts.analysis import analysis_path
-from scripts.common import EXAMPLE_PATHS, ROOT, backup_existing, digest, game_lock, output_language, read_json, safe_target, template, validate_json
+from scripts.common import ARTIFACT_PATHS, ROOT, backup_existing, digest, game_lock, output_language, read_json, safe_target, template, validate_json
 from scripts.compiled import HEADER
 from scripts.extraction import archive_scripts
 from scripts.localization import detect, translation_index
@@ -265,7 +265,7 @@ class FixtureWorkspace(unittest.TestCase):
         script = self.game / manifest["path"]
         patch_before = script.read_bytes(), script.stat().st_mtime_ns
         (script.parent / "fonts.rpy").write_text("# font companion\n", encoding="utf-8")
-        inputs = directory / "readme-values.zh-cn.json"
+        inputs = directory / "readme.zh-cn.json"
         inputs.write_text(json.dumps({
             "sourceFingerprint": fingerprint,
             "COMPANION_FILES": ["fonts.rpy"],
@@ -598,10 +598,13 @@ class SharedTests(unittest.TestCase):
     def test_templates_schemas_and_embedded_data(self):
         directory = ROOT / "templates/data"
         self.assertEqual({path.relative_to(directory).as_posix() for path in directory.rglob("*.json")},
-                         {f"{name}.example.json" for name in EXAMPLE_PATHS.values()})
+                         {f"{name}.example.json" for name in ARTIFACT_PATHS.values()})
+        schemas = ROOT / "schemas"
+        self.assertEqual({path.relative_to(schemas).as_posix() for path in schemas.rglob("*.schema.json")},
+                         {f"{name}.schema.json" for name in ARTIFACT_PATHS.values()})
         self.assertFalse((ROOT / "examples").exists())
         self.assertTrue((FIXTURE / "game/tl/schinese/story.rpy").is_file())
-        for schema in EXAMPLE_PATHS:
+        for schema in ARTIFACT_PATHS:
             validate_json(schema, template(schema))
         for language in ("en", "zh-CN", "zh-TW"):
             data = preview_data(language)

@@ -73,7 +73,7 @@ Standalone Simplified Chinese patches use `schinese` under `game/tl/`. Compatibl
 
 A generated patch is under the game's `translation/game/tl/` directory. Read the matching localized README before installing. Back up a playable copy and manually copy the patch files into its matching `game/tl/` language folder. To remove the patch, delete the installed patch files listed in that README and their corresponding `.rpyc` caches, if present. Verify language selection and patch behavior in the playable copy.
 
-The translation workflow renders the README from `templates/documentation/translation-readme.md`. To supply game-specific values, edit `translation/readme-values.<lang>.json` under the game folder and use the `sourceFingerprint` from `context/game-info.json`. Supported optional fields are `COMPANION_FILES` (a list of .rpy filenames beside the patch), `TRANSLATION_VERSION`, `KNOWN_ISSUES`, `VALIDATION_STATUS`, and `LICENSE_INFORMATION`. The last four fields hold text. Run the translation command again to apply the changes.
+The translation workflow renders the README from `templates/documentation/translation-readme.md`. To supply game-specific values, copy `templates/data/translation/readme.example.json` to `translation/readme.<lang>.json` under the game folder and use the `sourceFingerprint` from `context/game-info.json`. Supported optional fields are `COMPANION_FILES` (a list of `.rpy` filenames beside the patch), `TRANSLATION_VERSION`, `KNOWN_ISSUES`, `VALIDATION_STATUS`, and `LICENSE_INFORMATION`. The last four fields hold text. Run the translation command again to apply the changes.
 
 ### Resuming translation for large games
 
@@ -224,7 +224,7 @@ Git ignores game-specific files. An existing tracked file stays tracked after an
 
 #### Template layout
 
-Data examples live in `templates/data/context/`, `templates/data/translation/`, and `templates/data/walkthrough/`. Each uses `<artifact>.example.json` with the generated basename and no language suffix. For example, `translation/review.example.json` follows `schemas/translation-review.schema.json` and corresponds to a private game's `translation/review.zh-cn.json`. Rendering templates remain in `templates/translation/`, `templates/walkthrough/`, and `templates/documentation/`. The walkthrough preview combines the choices example with optional localized text from `templates/walkthrough/preview-translations.json`. CSS and JavaScript live under `assets/`. Design guidance is in `templates/DESIGN.md`.
+Data examples live in `templates/data/context/`, `templates/data/translation/`, and `templates/data/walkthrough/`. Each uses `<artifact>.example.json` with the generated basename and no language suffix. For example, `translation/review.example.json` follows `schemas/translation/review.schema.json` and corresponds to a private game's `translation/review.zh-cn.json`. Rendering templates remain in `templates/translation/`, `templates/walkthrough/`, and `templates/documentation/`. The walkthrough preview combines the choices example with optional localized text from `templates/walkthrough/preview-translations.json`. CSS and JavaScript live under `assets/`. Design guidance is in `templates/DESIGN.md`.
 
 Run the catalogue test suite with `node --test tests/catalogue.test.mjs` (Node.js 22 or newer). The Python suite also checks schema examples, fixture imports, and deployment isolation.
 

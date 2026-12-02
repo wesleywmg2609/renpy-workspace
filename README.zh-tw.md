@@ -224,7 +224,7 @@ Git 會忽略個別遊戲的檔案。加入忽略規則前已追蹤的檔案仍�
 
 #### 範本結構
 
-範例位於 `templates/data/context/`、`templates/data/translation/` 和 `templates/data/walkthrough/`。檔名使用產物的基本名稱，去除語言後綴後以 `.example.json` 結尾。例如 `translation/review.example.json` 對應 `schemas/translation-review.schema.json` 及遊戲的 `translation/review.zh-cn.json`。渲染範本仍位於 `templates/translation/`、`templates/walkthrough/` 和 `templates/documentation/`。攻略預覽把選項範例和 `templates/walkthrough/preview-translations.json` 的在地化文字合用。共用的 CSS 和 JavaScript 位於 `assets/`，設計指南位於 `templates/DESIGN.md`。
+範例位於 `templates/data/context/`、`templates/data/translation/` 和 `templates/data/walkthrough/`。檔名使用產物的基本名稱，去除語言後綴後以 `.example.json` 結尾。例如 `translation/review.example.json` 對應 `schemas/translation/review.schema.json` 及遊戲的 `translation/review.zh-cn.json`。渲染範本仍位於 `templates/translation/`、`templates/walkthrough/` 和 `templates/documentation/`。攻略預覽把選項範例和 `templates/walkthrough/preview-translations.json` 的在地化文字合用。共用的 CSS 和 JavaScript 位於 `assets/`，設計指南位於 `templates/DESIGN.md`。
 
 使用 Node.js 22 或更新版本執行 `node --test tests/catalogue.test.mjs`。Python 測試也會檢查範例架構、匯入及部署檔案隔離。
 

@@ -12,12 +12,13 @@ ROOT = Path(__file__).resolve().parent.parent
 LANGUAGES = {"en": "en", "zh-cn": "zh-CN", "zh-tw": "zh-TW"}
 TRANSLATION_LANGUAGE = "zh-CN"
 SCHEMA_VERSION = "1.0.0"
-EXAMPLE_PATHS = {
+ARTIFACT_PATHS = {
     "game-info": "context/game-info",
     "glossary": "context/glossary",
     "analysis-progress": "context/analysis-progress",
     "processing-progress": "context/processing-progress",
     "translation-progress": "translation/progress",
+    "translation-readme": "translation/readme",
     "translation-review": "translation/review",
     "walkthrough-progress": "walkthrough/progress",
     "walkthrough-review": "walkthrough/review",
@@ -116,7 +117,7 @@ def write_json(path, value, base):
 def validate_json(name, value, root=ROOT):
     from jsonschema import Draft202012Validator
 
-    schema = read_json(root / "schemas" / f"{name}.schema.json")
+    schema = read_json(root / "schemas" / f"{ARTIFACT_PATHS[name]}.schema.json")
     validator = Draft202012Validator(schema)
     errors = sorted(validator.iter_errors(value), key=lambda error: error.json_path)
     if errors:
@@ -124,7 +125,7 @@ def validate_json(name, value, root=ROOT):
 
 
 def template(name, root=ROOT):
-    return read_json(root / "templates" / "data" / f"{EXAMPLE_PATHS[name]}.example.json")
+    return read_json(root / "templates" / "data" / f"{ARTIFACT_PATHS[name]}.example.json")
 
 
 def digest(path):

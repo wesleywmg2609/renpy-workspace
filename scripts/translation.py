@@ -243,20 +243,18 @@ def patch_progress(game, language=TRANSLATION_LANGUAGE):
 
 def translation_readme(game, info, language, path, values, root=ROOT):
     directory = game / "translation"
-    input_path = safe_target(directory / localized("readme-values.json", language), game)
-    overrides = read_json(input_path) if input_path.is_file() else {}
-    if not isinstance(overrides, dict):
-        raise ValueError(f"{input_path.name} must contain a JSON object.")
-    if overrides.get("sourceFingerprint") != info["sourceFingerprint"]:
-        overrides = {}
+    input_path = safe_target(directory / localized("readme.json", language), game)
+    if not input_path.exists():
+        input_path = safe_target(directory / localized("readme-values.json", language), game)
+    overrides = {}
+    if input_path.is_file():
+        submitted = read_json(input_path)
+        validate_json("translation-readme", submitted, root)
+        if submitted["sourceFingerprint"] == info["sourceFingerprint"]:
+            overrides = submitted
     fields = ("TRANSLATION_VERSION", "KNOWN_ISSUES", "VALIDATION_STATUS", "LICENSE_INFORMATION")
     prose = {key: overrides[key] for key in fields if key in overrides}
-    if any(not isinstance(value, str) for value in prose.values()):
-        raise ValueError(f"{input_path.name} text values must be strings.")
     companions = overrides.get("COMPANION_FILES", [])
-    if not isinstance(companions, list) or any(
-            not isinstance(name, str) or not re.fullmatch(r"[\w.-]+\.rpy", name) for name in companions):
-        raise ValueError(f"{input_path.name} companion files must be .rpy filenames.")
     for name in companions:
         if not safe_target(path.with_name(name), game).is_file():
             raise ValueError(f"Missing translation README companion file: {name}")

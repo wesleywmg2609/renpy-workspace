@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "translation-readme",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sourceFingerprint"],
+  "properties": {
+    "sourceFingerprint": { "type": ["string", "null"], "minLength": 1 },
+    "COMPANION_FILES": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[\\w.-]+\\.rpy$" }
+    },
+    "TRANSLATION_VERSION": { "type": "string" },
+    "KNOWN_ISSUES": { "type": "string" },
+    "VALIDATION_STATUS": { "type": "string" },
+    "LICENSE_INFORMATION": { "type": "string" }
+  }
+}

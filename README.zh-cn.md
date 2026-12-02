@@ -222,7 +222,7 @@ Git 会忽略具体游戏的文件。加入忽略规则前已跟踪的文件仍�
 
 #### 模板结构
 
-示例位于 `templates/data/context/`、`templates/data/translation/` 和 `templates/data/walkthrough/`。文件名使用生成产物的基本名称，去掉语言后缀并以 `.example.json` 结尾。例如 `translation/review.example.json` 对应 `schemas/translation-review.schema.json` 和游戏的 `translation/review.zh-cn.json`。渲染模板仍位于 `templates/translation/`、`templates/walkthrough/` 和 `templates/documentation/`。攻略预览将选择示例与 `templates/walkthrough/preview-translations.json` 的本地化文本结合。共享 CSS 和 JavaScript 位于 `assets/`，设计指南位于 `templates/DESIGN.md`。
+示例位于 `templates/data/context/`、`templates/data/translation/` 和 `templates/data/walkthrough/`。文件名使用生成产物的基本名称，去掉语言后缀并以 `.example.json` 结尾。例如 `translation/review.example.json` 对应 `schemas/translation/review.schema.json` 和游戏的 `translation/review.zh-cn.json`。渲染模板仍位于 `templates/translation/`、`templates/walkthrough/` 和 `templates/documentation/`。攻略预览将选择示例与 `templates/walkthrough/preview-translations.json` 的本地化文本结合。共享 CSS 和 JavaScript 位于 `assets/`，设计指南位于 `templates/DESIGN.md`。
 
 使用 Node.js 22 或更新版本运行 `node --test tests/catalogue.test.mjs`。Python 测试也检查示例架构、导入及部署文件隔离。
 
