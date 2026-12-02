@@ -1,5 +1,7 @@
 # {{GAME_TITLE}} — Simplified Chinese Translation
 
+[Public patch catalogue on GitHub Pages](https://wesleywmg2609.github.io/renpy-workspace/)
+
 | Field | Value |
 |---|---|
 | Game version | {{GAME_VERSION}} |
@@ -10,25 +12,22 @@
 
 ## Compatibility
 
-{{COMPATIBILITY}}
+This patch was generated for `{{GAME_VERSION}}`.
 
 ## Installation
 
-1. Back up your playable game installation.
-2. Locate the generated translation patch.
-3. Copy the patch files into the appropriate game directory.
-4. Launch the game manually.
-5. Select Simplified Chinese using the available language setting.
-
-{{GAME_SPECIFIC_INSTALLATION_NOTES}}
+1. Back up your game. Use a clean copy of the same release for a standalone patch.
+2. Merge the patch's `game` folder into the game root. Keep {{PATCH_FILES}} together in `{{PATCH_DIRECTORY}}/`.
+3. Launch the game manually and select Simplified Chinese in the language settings.
 
 ## Removal
 
-{{REMOVAL_INSTRUCTIONS}}
+Switch back to the original language and exit the game. Remove {{PATCH_FILES}} and their corresponding `.rpyc` caches.
 
 ## Translation Coverage
 
-{{TRANSLATION_COVERAGE}}
+- Dialogue entries ({{DIALOGUE_COVERAGE}})
+- Interface, choices, and speaker labels ({{STRING_COVERAGE}})
 
 ## Known Issues
 

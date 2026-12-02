@@ -252,6 +252,39 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertTrue(progress.is_file())
         self.assertFalse((directory / "patch-manifest.zh-tw.json").exists())
 
+    def test_translation_readme_refreshes_from_json_without_rebuilding_patch(self):
+        for path in (self.original / "game/tl/schinese").glob("*.rpy"):
+            path.unlink()
+        _, fingerprint = inventory(self.entry)
+        review = {"sourceFingerprint": fingerprint, "strings": {"Answer the signal": "回应信号"}}
+        self.process("zh-CN", scope="translation", translation_review=review)
+        directory = self.game / "translation"
+        readme = directory / "README.zh-cn.md"
+        before = readme.read_bytes()
+        manifest = read_json(directory / "patch-manifest.zh-cn.json")
+        script = self.game / manifest["path"]
+        patch_before = script.read_bytes(), script.stat().st_mtime_ns
+        (script.parent / "fonts.rpy").write_text("# font companion\n", encoding="utf-8")
+        inputs = directory / "readme-values.zh-cn.json"
+        inputs.write_text(json.dumps({
+            "sourceFingerprint": fingerprint,
+            "COMPANION_FILES": ["fonts.rpy"],
+            "KNOWN_ISSUES": "Game-specific notes.",
+        }), encoding="utf-8")
+        result = self.process("zh-CN", scope="translation")
+        self.assertFalse(result["validation"]["errors"])
+        content = readme.read_text(encoding="utf-8")
+        self.assertIn("GitHub Pages 公开补丁目录", content)
+        self.assertIn("台词：0 /", content)
+        self.assertIn("Game-specific notes.", content)
+        self.assertEqual(content.count("`fonts.rpy`"), 2)
+        self.assertEqual((script.read_bytes(), script.stat().st_mtime_ns), patch_before)
+        self.assertEqual(next((self.game / "backups").glob("*/translation/README.zh-cn.md")).read_bytes(), before)
+        self.process("zh-TW", scope="translation")
+        traditional = (directory / "README.zh-tw.md").read_text(encoding="utf-8")
+        self.assertIn("GitHub Pages 公開補丁目錄", traditional)
+        self.assertNotIn("Game-specific notes.", traditional)
+
     def test_translation_review_resumes_legacy_files_and_saves_batches(self):
         for path in (self.original / "game/tl/schinese").glob("*.rpy"):
             path.unlink()

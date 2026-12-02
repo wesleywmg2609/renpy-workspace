@@ -73,6 +73,8 @@ Standalone Simplified Chinese patches use `schinese` under `game/tl/`. Compatibl
 
 A generated patch is under the game's `translation/game/tl/` directory. Read the matching localized README before installing. Back up a playable copy and manually copy the patch files into its matching `game/tl/` language folder. To remove the patch, delete the installed patch files listed in that README and their corresponding `.rpyc` caches, if present. Verify language selection and patch behavior in the playable copy.
 
+The translation workflow renders the README from `templates/documentation/translation-readme.md`. To supply game-specific values, edit `translation/readme-values.<lang>.json` under the game folder and use the `sourceFingerprint` from `context/game-info.json`. Supported optional fields are `COMPANION_FILES` (a list of .rpy filenames beside the patch), `TRANSLATION_VERSION`, `KNOWN_ISSUES`, `VALIDATION_STATUS`, and `LICENSE_INFORMATION`. The last four fields hold text. Run the translation command again to apply the changes.
+
 ### Resuming translation for large games
 
 A full translation of a large Ren'Py game may take several sessions. In Codex, request `$game-translation ExampleGame` to start, then ask to resume translation for the same game and version in later sessions.
@@ -199,6 +201,8 @@ This example shows a dialogue translation record.
 
 ### Public patch catalogue
 
+[Browse the public patch catalogue on GitHub Pages](https://wesleywmg2609.github.io/renpy-workspace/)
+
 The [catalogue setup guide](guidelines/patch-catalogue.md) covers Google Cloud, key restrictions, Drive sharing, metadata, Pages deployment, and manual publishing. Enable Drive API v3 in your Google Cloud project and restrict a public browser key to Drive and the Pages origin. Share the patch folder as **Anyone with the link → Viewer**, then set its ID, optional resource key, and the public key in `website/config.mjs`. Select **GitHub Actions** under **Settings → Pages**. The workflow publishes `website/` entry points and the shared stylesheet. Upload and remove patches in Drive under `GAME/VERSION/LANGUAGE.zip`. The site refreshes from Drive at runtime.
 
 ### Repository structure
@@ -252,4 +256,5 @@ The parser supports readable Ren'Py source and readable script members in standa
 
 Static choices, literal conditions, direct effects, and named flow are evidence. Chapter grouping, relationships, difficult route logic, and context-sensitive translation need semantic review. The patch generator supports recognized source strings, simple dialogue with verified explicit IDs, and contiguous simple dialogue whose ID and wording match a readable authoritative translation template. Complex or unverified dialogue blocks need authoritative translation templates and manual review. No actual game was processed or played during setup.
 
-See the Ren'Py project documentation for the engine's dialogue and string translation semantics. [Ren'Py translation documentation](https://www.renpy.org/doc/html/translation.html)
+See the Ren'Py project documentation for the engine's dialogue and string translation semantics. 
+[Ren'Py translation documentation](https://www.renpy.org/doc/html/translation.html)

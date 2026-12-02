@@ -201,6 +201,8 @@
 
 ### 公開補丁目錄
 
+[在 GitHub Pages 查看公開補丁目錄](https://wesleywmg2609.github.io/renpy-workspace/)
+
 在 Google Cloud 專案中啟用 Drive API，建立公開 API 金鑰，並限制它只能用於 Drive API 和網站來源。將 Drive 資料夾設為「知道連結的任何人」可檢視，在 `website/config.mjs` 填寫資料夾 ID、選用的資源金鑰及公開 API 金鑰。在 GitHub 的 **Settings → Pages** 選擇 **GitHub Actions** 後部署。手動將 ZIP 上傳到 Drive 的 `遊戲/版本/語言.zip`，也可按遊戲提供 `metadata.json`。網站重新整理時會讀取最新檔案。詳細設定、目錄格式、配額及發佈說明見[公開補丁目錄指南](guidelines/patch-catalogue.md)。
 
 ### 儲存庫結構

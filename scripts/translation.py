@@ -5,8 +5,8 @@ from pathlib import PureWindowsPath
 
 from .analysis import source_snapshot
 from .common import (ROOT, TRANSLATION_LANGUAGE, atomic_write, backup_existing, load_config, localized,
-                     read_json, stable_id, template, validate_json, version_for_fingerprint, write_json)
-from .documents import messages, write_document
+                     read_json, safe_target, stable_id, template, validate_json, version_for_fingerprint, write_json)
+from .documents import document_text, messages
 from .localization import VARIANTS, translation_index
 from .renpy import STRING, block_end, literal, script_lines
 from .walkthrough import now
@@ -241,6 +241,30 @@ def patch_progress(game, language=TRANSLATION_LANGUAGE):
     raise FileNotFoundError(f"No translation progress file for {language}: {progress}")
 
 
+def translation_readme(game, info, language, path, values, root=ROOT):
+    directory = game / "translation"
+    input_path = safe_target(directory / localized("readme-values.json", language), game)
+    overrides = read_json(input_path) if input_path.is_file() else {}
+    if not isinstance(overrides, dict):
+        raise ValueError(f"{input_path.name} must contain a JSON object.")
+    if overrides.get("sourceFingerprint") != info["sourceFingerprint"]:
+        overrides = {}
+    fields = ("TRANSLATION_VERSION", "KNOWN_ISSUES", "VALIDATION_STATUS", "LICENSE_INFORMATION")
+    prose = {key: overrides[key] for key in fields if key in overrides}
+    if any(not isinstance(value, str) for value in prose.values()):
+        raise ValueError(f"{input_path.name} text values must be strings.")
+    companions = overrides.get("COMPANION_FILES", [])
+    if not isinstance(companions, list) or any(
+            not isinstance(name, str) or not re.fullmatch(r"[\w.-]+\.rpy", name) for name in companions):
+        raise ValueError(f"{input_path.name} companion files must be .rpy filenames.")
+    for name in companions:
+        if not safe_target(path.with_name(name), game).is_file():
+            raise ValueError(f"Missing translation README companion file: {name}")
+    values = {**values, **prose, "PATCH_DIRECTORY": path.parent.relative_to(directory).as_posix(),
+              "PATCH_FILES": ", ".join(f"`{name}`" for name in dict.fromkeys([path.name, *companions]))}
+    return document_text("translation-readme", language, values, root)
+
+
 def create_patch(game, info, analysis, language, review=None, root=ROOT, *, workflow="translation"):
     decision = info["localization"]["translationDecision"]
     if decision.startswith("skip"):
@@ -307,6 +331,7 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *, work
     remaining_dialogue = [item for item in dialogue
                           if (item["source"]["file"], item["source"]["line"]) not in translated_lines]
     checked_dialogue = len(translated_lines) + covered_dialogue(index, remaining_dialogue)
+    checked_string_count = len(allowed_strings & checked_strings)
     status = "completed" if (allowed_strings <= checked_strings and checked_dialogue == len(dialogue)
                              and not info["limitations"] and not any(
                              script_data["unresolved"] for script_data in analysis["scripts"].values())) else "partial"
@@ -318,7 +343,7 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *, work
     progress.update(gameId=info["gameId"], gameVersion=info["gameVersion"], task="translation", status=status,
                     sourceFingerprint=info["sourceFingerprint"], lastUpdated=now(), lastCheckpoint="static-patch",
                     validationStatus="PASS")
-    progress["summary"].update(total=len(allowed_strings) + len(dialogue), completed=len(allowed_strings & checked_strings)
+    progress["summary"].update(total=len(allowed_strings) + len(dialogue), completed=checked_string_count
                                + checked_dialogue, pending=len(allowed_strings - checked_strings) + len(dialogue)
                                - checked_dialogue, reviewed=len(strings) + len(preserved))
     validate_json("translation-progress", progress, root)
@@ -328,6 +353,20 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *, work
     manifest_path = directory / localized("patch-manifest.json", TRANSLATION_LANGUAGE)
     progress_path = directory / localized("progress.json", TRANSLATION_LANGUAGE)
     reused = script_matches and manifest_matches and manifest_path.is_file() and progress_path.is_file()
+    labels = messages(language, root)
+    release = info["gameVersion"] or info["originalRoot"]
+    values = {"GAME_TITLE": info["title"], "GAME_VERSION": release, "TRANSLATION_VERSION": "1.0.0",
+              "TRANSLATION_STATUS": labels["done" if status == "completed" else "partialStatus"],
+              "LAST_UPDATED": read_json(progress_path)["lastUpdated"] if reused else progress["lastUpdated"],
+              "DIALOGUE_COVERAGE": f"{checked_dialogue} / {len(dialogue)}",
+              "STRING_COVERAGE": f"{checked_string_count} / {len(allowed_strings)}",
+              "VALIDATION_STATUS": labels["staticOnly"],
+              "KNOWN_ISSUES": labels["partialLocalization" if status == "partial" else "unverified"]}
+    readme_path = safe_target(directory / localized("README.md", language), game)
+    readme = translation_readme(game, info, language, path, values, root)
+    readme_changed = not readme_path.is_file() or readme_path.read_bytes() != readme.encode("utf-8")
+    if readme_changed:
+        backup_existing(readme_path, game, workflow=workflow, release_version=release, language=language)
     if not script_matches:
         previous_progress = None
         if path.is_file():
@@ -343,18 +382,6 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *, work
         write_json(manifest_path, manifest, game)
     if not reused:
         write_json(progress_path, progress, game)
-    labels = messages(language, root)
-    removal = {
-        "en": f"Remove the installed `{path.name}` and its generated cache.",
-        "zh-CN": f"移除已安装的 `{path.name}` 及其生成的缓存。",
-        "zh-TW": f"移除已安裝的 `{path.name}` 及其產生的快取。",
-    }
-    values = {"GAME_TITLE": info["title"], "GAME_VERSION": info["gameVersion"] or info["originalRoot"],
-              "TRANSLATION_VERSION": "1.0.0", "TRANSLATION_STATUS": labels["done"] if status == "completed" else labels["unverified"],
-              "LAST_UPDATED": now(), "TRANSLATION_COVERAGE": f'{progress["summary"]["completed"]} / {progress["summary"]["total"]}',
-              "VALIDATION_STATUS": labels["staticOnly"], "KNOWN_ISSUES": labels["unverified"],
-              "REMOVAL_INSTRUCTIONS": removal[language]}
-    readme_path = game / "translation" / localized("README.md", language)
-    if not reused or not readme_path.is_file():
-        write_document(readme_path, "translation-readme", language, values, game, root)
+    if readme_changed:
+        atomic_write(readme_path, readme, game)
     return ("reused" if reused and status == "completed" else status), strings
