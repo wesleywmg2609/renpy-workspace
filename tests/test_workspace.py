@@ -54,6 +54,27 @@ class FixtureWorkspace(unittest.TestCase):
             select(self.game)
         self.assertEqual(select(self.game, "2.0")["path"], second)
 
+    def test_standalone_source_omits_only_recorded_patch_copies(self):
+        before = inventory(self.entry)
+        local = self.original / "game/tl/schinese/workspace_preview.rpy"
+        local.parent.mkdir(parents=True, exist_ok=True)
+        local.write_text("# Workspace patch", encoding="utf-8")
+        compiled = local.with_suffix(".rpyc")
+        compiled.write_bytes(b"compiled patch")
+        self.assertNotEqual(inventory(select(self.game)), before)
+        policy = self.game / "context/standalone-patch-source.json"
+        policy.parent.mkdir()
+        policy.write_text(json.dumps({"release": self.entry["selection"], "files": {
+            f"tl/schinese/{path.name}": digest(path) for path in (local, compiled)
+        }}), encoding="utf-8")
+        self.assertEqual(inventory(select(self.game)), before)
+        local.write_text("# Changed patch", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Installed patch file changed"):
+            inventory(select(self.game))
+        local.unlink()
+        compiled.unlink()
+        self.assertEqual(inventory(select(self.game)), before)
+
     def test_english_default_and_invalid_config(self):
         path = self.workspace / "config.json"
         self.assertEqual(output_language(self.workspace), "en")

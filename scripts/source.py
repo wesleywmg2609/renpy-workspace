@@ -93,6 +93,20 @@ def select(game, selection=None):
     entry = matches[0]
     if entry["version"] is None and not selection:
         raise ValueError(f"Version metadata unavailable. Confirm with --version {entry['selection']}")
+    policy = game / "context/standalone-patch-source.json"
+    if policy.exists() or policy.is_symlink():
+        config = read_json(safe_target(policy, game))
+        if not isinstance(config, dict) or not isinstance(config.get("release"), str):
+            raise ValueError(f"Invalid standalone patch source policy: {policy}")
+        if config["release"] == entry["selection"]:
+            files = config.get("files")
+            if not isinstance(files, dict) or any(
+                not re.fullmatch(r"tl/schinese/[A-Za-z0-9_.-]+\.rpyc?", name)
+                or not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-f]{64}", checksum)
+                for name, checksum in files.items()
+            ):
+                raise ValueError(f"Invalid standalone patch files in {policy}")
+            entry["installedPatchFiles"] = files
     return entry
 
 
@@ -110,6 +124,12 @@ def attach_export(game, entry, source_export):
 def inventory(entry):
     directory = entry["path"] / "game"
     entries = {path.relative_to(directory).as_posix(): digest(path) for path in script_paths(directory)}
+    # A standalone rebuild omits only explicitly recorded copies of our own patch.
+    for name, checksum in entry.get("installedPatchFiles", {}).items():
+        if name in entries:
+            if entries[name] != checksum:
+                raise ValueError(f"Installed patch file changed since it was recorded: {name}")
+            del entries[name]
     if entry.get("export"):
         export = entry["export"]
         entries.update({SOURCE_EXPORT_PREFIX + path.relative_to(export).as_posix(): digest(path)
