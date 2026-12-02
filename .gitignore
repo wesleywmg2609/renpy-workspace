@@ -1,10 +1,6 @@
-# Game library
+# Private game library, including backups
 /games/*
 !/games/.gitkeep
-!/games/.example/
-/games/.example/**
-!/games/.example/**/
-!/games/.example/**/.gitkeep
 
 # Python
 __pycache__/

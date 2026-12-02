@@ -12,3 +12,5 @@ Use for source inventories, static script evidence, or existing localization che
 3. Confirm the analysis validation result and report source coverage. The CLI maintains `context/analysis-progress.json`, per-script caches, and the extracted source snapshot. Repeat the command with the same selection to recover an interrupted run.
 
 The deliverable is analysis evidence and its static validation. Leave patch generation, semantic translation review, and walkthrough authoring to their own workflows.
+
+If a required backup fails verification, resolve the backup error before retrying. Match the archived analysis files to their source fingerprint when restoring. See [backup verification and restoration](../../../README.md#backups-and-restoration).

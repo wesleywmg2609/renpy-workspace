@@ -5,7 +5,7 @@ from pathlib import PureWindowsPath
 
 from .analysis import source_snapshot
 from .common import (ROOT, TRANSLATION_LANGUAGE, atomic_write, backup_existing, load_config, localized,
-                     read_json, stable_id, template, validate_json, write_json)
+                     read_json, stable_id, template, validate_json, version_for_fingerprint, write_json)
 from .documents import messages, write_document
 from .localization import VARIANTS, translation_index
 from .renpy import STRING, block_end, literal, script_lines
@@ -241,7 +241,7 @@ def patch_progress(game, language=TRANSLATION_LANGUAGE):
     raise FileNotFoundError(f"No translation progress file for {language}: {progress}")
 
 
-def create_patch(game, info, analysis, language, review=None, root=ROOT):
+def create_patch(game, info, analysis, language, review=None, root=ROOT, *, workflow="translation"):
     decision = info["localization"]["translationDecision"]
     if decision.startswith("skip"):
         return "skipped", {}
@@ -329,7 +329,15 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT):
     progress_path = directory / localized("progress.json", TRANSLATION_LANGUAGE)
     reused = script_matches and manifest_matches and manifest_path.is_file() and progress_path.is_file()
     if not script_matches:
-        backup_existing(path, game)
+        previous_progress = None
+        if path.is_file():
+            try:
+                previous_progress = patch_progress(game)
+            except (OSError, ValueError):
+                pass
+        release_version = version_for_fingerprint((previous or {}).get("sourceFingerprint"), previous_progress, info)
+        backup_existing(path, game, workflow=workflow, release_version=release_version,
+                        language=TRANSLATION_LANGUAGE)
         atomic_write(path, script, game)
     if not manifest_matches or not manifest_path.is_file():
         write_json(manifest_path, manifest, game)

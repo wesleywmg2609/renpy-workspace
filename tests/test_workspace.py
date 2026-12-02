@@ -1,6 +1,7 @@
 import json
 import hashlib
 import pickle
+import re
 import shutil
 import struct
 import subprocess
@@ -13,14 +14,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts.analysis import analysis_path
-from scripts.common import ROOT, game_lock, output_language, read_json, safe_target, validate_json
+from scripts.common import EXAMPLE_PATHS, ROOT, backup_existing, digest, game_lock, output_language, read_json, safe_target, template, validate_json
 from scripts.compiled import HEADER
 from scripts.extraction import archive_scripts
 from scripts.localization import detect, translation_index
 from scripts.renpy import condition, parse_source
 from scripts.source import discover, inventory, select
 from scripts.translation import assert_translation
-from scripts.walkthrough import canonical_path, render, verify_html
+from scripts.walkthrough import canonical_path, preview_data, render, verify_html
 from scripts.workflow import process, validate_outputs
 from scripts.workspace import arguments, run
 
@@ -264,6 +265,13 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertEqual(saved["characterVoices"], {**previous["characterVoices"], **submitted["characterVoices"]})
         self.assertEqual(read_json(legacy), previous)
         self.assertEqual(read_json(legacy_checkpoint)["strings"], previous["strings"])
+        backups = self.game / "backups"
+        patch_backup = next(backups.glob("*/translation/game/tl/schinese/*.rpy"))
+        snapshot = backups / patch_backup.relative_to(backups).parts[0]
+        manifest = read_json(snapshot / "manifest.json")
+        self.assertEqual((manifest["releaseVersion"], manifest["language"], manifest["workflow"]),
+                         ("1.0", "zh-CN", "translation"))
+        self.assertEqual(manifest["files"][patch_backup.relative_to(snapshot).as_posix()], digest(patch_backup))
 
     def test_update_invalidates_affected_sources(self):
         self.process()
@@ -278,8 +286,33 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertIn("options.rpy", result["changes"]["changed"])
         self.assertIn("script.rpy", result["changes"]["unchanged"])
         self.assertEqual(read_json(path)["game"]["version"], "2.0")
-        self.assertTrue(any(item.read_bytes() == before for item in
-                            (self.game / "backups").glob("*/walkthrough/choices.en.json")))
+        backup = next((self.game / "backups").glob("*/walkthrough/choices.en.json"))
+        self.assertEqual(backup.read_bytes(), before)
+        manifest = read_json(backup.parents[1] / "manifest.json")
+        self.assertEqual((manifest["releaseVersion"], manifest["language"], manifest["workflow"]), ("1.0", "en", "update"))
+        self.assertEqual(manifest["files"]["walkthrough/choices.en.json"], digest(backup))
+        analyzed = next((self.game / "backups").glob("*/context/script-analysis.json"))
+        manifest = read_json(analyzed.parents[1] / "manifest.json")
+        self.assertEqual((manifest["releaseVersion"], manifest["language"], manifest["workflow"]), ("1.0", None, "update"))
+        report = next((self.game / "backups").glob("*/context/processing-report.en.md"))
+        self.assertEqual(read_json(report.parents[1] / "manifest.json")["releaseVersion"], "1.0")
+
+    def test_backup_integrity_failure_aborts_analysis_replacement(self):
+        self.process(scope="analysis")
+        active = analysis_path(self.game)
+        before = active.read_bytes()
+        info = self.game / "context/game-info.json"
+        previous_info = info.read_bytes()
+        backup = backup_existing(active, self.game, workflow="analysis", release_version="1.0")
+        backup.write_bytes(b"damaged backup")
+        second = self.game / "original/Second"
+        shutil.copytree(FIXTURE, second)
+        (second / "game/options.rpy").write_text('define config.version = "2.0"\n', encoding="utf-8")
+        self.entry = select(self.game, "2.0")
+        with self.assertRaisesRegex(ValueError, "Backup integrity check failed"):
+            self.process(scope="analysis")
+        self.assertEqual(active.read_bytes(), before)
+        self.assertEqual(info.read_bytes(), previous_info)
 
     def test_read_only_write_target(self):
         with self.assertRaisesRegex(ValueError, "Read-only"):
@@ -509,16 +542,34 @@ class FixtureWorkspace(unittest.TestCase):
 
 class SharedTests(unittest.TestCase):
     def test_templates_schemas_and_embedded_data(self):
-        for path in (ROOT / "templates/data").glob("*.json"):
-            validate_json(path.stem, read_json(path))
-        for language, data in read_json(ROOT / "templates/walkthrough/preview-data.json").items():
+        directory = ROOT / "templates/data"
+        self.assertEqual({path.relative_to(directory).as_posix() for path in directory.rglob("*.json")},
+                         {f"{name}.example.json" for name in EXAMPLE_PATHS.values()})
+        self.assertFalse((ROOT / "examples").exists())
+        self.assertTrue((FIXTURE / "game/tl/schinese/story.rpy").is_file())
+        for schema in EXAMPLE_PATHS:
+            validate_json(schema, template(schema))
+        for language in ("en", "zh-CN", "zh-TW"):
+            data = preview_data(language)
+            filename = ROOT / f"templates/walkthrough/preview.{language.lower()}.html"
+            verify_html(filename.read_text(encoding="utf-8"), data, filename)
             data["game"]["title"] = "<script>test</script>"
             data["chapters"][0]["choices"][0]["prompt"]["original"] = "</script><script>test</script>"
-            filename = ROOT / f"templates/walkthrough/preview.{language.lower()}.html"
             html = render(data, filename)
             self.assertNotIn("<script>test</script>", html)
             verify_html(html, data, filename)
             self.assertIn("../../assets/css/styles.css", html)
+
+    def test_documented_example_links_resolve(self):
+        documents = list(ROOT.glob("README*.md"))
+        documents.extend((ROOT / ".agents/skills").glob("*/SKILL.md"))
+        references = set()
+        for document in documents:
+            references.update(re.findall(r"templates/data/[a-z0-9_./-]+\.json", document.read_text(encoding="utf-8")))
+        self.assertIn("templates/data/translation/review.example.json", references)
+        self.assertIn("templates/data/walkthrough/review.example.json", references)
+        for reference in references:
+            self.assertTrue((ROOT / reference).is_file(), reference)
 
     def test_static_options_effects_and_conditions(self):
         script = (FIXTURE / "game/script.rpy").read_text(encoding="utf-8-sig")
@@ -641,7 +692,8 @@ label start:
 
     def test_gitignore(self):
         files = ["games/Example/original/game/script.rpy", "games/Example/context/game-info.json",
-                 "games/Example/translation/game/tl/schinese/a.rpy", "games/Example/walkthrough/index.en.html"]
+                 "games/Example/translation/game/tl/schinese/a.rpy", "games/Example/walkthrough/index.en.html",
+                 "games/Example/backups/20261201-143000/manifest.json"]
         for path in files:
             self.assertEqual(subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT).returncode, 0, path)
         for path in ("games/.gitkeep", "templates/walkthrough/index.html", "tests/fixtures/moon-harbor/game/script.rpy"):

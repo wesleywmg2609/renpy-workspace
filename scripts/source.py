@@ -3,9 +3,10 @@ import os
 import re
 from pathlib import Path
 
-from .common import digest, safe_target, stable_id
+from .common import digest, read_json, safe_target, stable_id
 
 VERSION = re.compile(r"""^\s*define\s+config\.version\s*=\s*(["'])([^"']+)\1\s*(?:\#.*)?$""", re.M)
+IMPORT_RECEIPT = ".workspace-import.json"
 SCRIPT_SUFFIXES = {".rpy", ".rpyc", ".rpa"}
 SOURCE_EXPORT_PREFIX = "@source-export:"
 ENGINE_VERSION = re.compile(r"""(?m)^\s*version_tuple\s*=\s*\(\s*(\d+(?:\s*,\s*\d+){1,3})\s*,?\s*\)""")
@@ -41,24 +42,43 @@ def discover(game):
     original = game / "original"
     if original.is_symlink() or original.is_junction() or not original.is_dir():
         raise ValueError(f"Add a local game under {original}")
+    return discover_releases(original)
+
+
+def discover_releases(base, *, imported_metadata=True):
     results = []
-    for directory, dirs, _ in walk(original):
+    for directory, dirs, _ in walk(base):
         if "game" not in dirs:
             continue
         scripts = list(script_paths(directory / "game"))
         if "renpy" not in dirs and not scripts:
             continue
         dirs[:] = []
-        versions = set()
-        for path in scripts:
-            if path.name.lower() == "options.rpy" and "tl" not in path.relative_to(directory / "game").parts:
-                versions.update(match[2] for match in VERSION.finditer(
-                    path.read_text(encoding="utf-8-sig", errors="replace")))
+        versions = options_values(directory, scripts, VERSION)
         version = next(iter(versions)) if len(versions) == 1 else None
+        conflicts = sorted(versions) if len(versions) > 1 else []
+        receipt = directory / IMPORT_RECEIPT
+        if imported_metadata and receipt.is_file() and not receipt.is_symlink():
+            try:
+                recorded = read_json(receipt)
+                if (isinstance(recorded, dict) and recorded.get("release") == directory.name
+                        and isinstance(recorded.get("version"), str) and recorded["version"].strip()):
+                    version, conflicts = recorded["version"], []
+            except (ValueError, OSError):
+                pass
         results.append({"path": directory, "version": version, "engine": "renpy",
-                        "selection": directory.relative_to(original).as_posix(), "engineVersion": engine_version(directory),
-                        "versionConflict": sorted(versions) if len(versions) > 1 else []})
+                        "selection": directory.relative_to(base).as_posix(), "engineVersion": engine_version(directory),
+                        "versionConflict": conflicts})
     return results
+
+
+def options_values(directory, scripts, pattern, value_group=2):
+    values = set()
+    for path in scripts:
+        if path.name.lower() == "options.rpy" and "tl" not in path.relative_to(directory / "game").parts:
+            values.update(match[value_group] for match in pattern.finditer(
+                path.read_text(encoding="utf-8-sig", errors="replace")))
+    return values
 
 
 def select(game, selection=None):

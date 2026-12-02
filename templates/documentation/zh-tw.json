@@ -38,6 +38,7 @@
   "## Failed or Blocked Work": "## 失敗或受阻的工作",
   "## Generated Outputs": "## 產生的檔案",
   "| Output | Location |": "| 輸出 | 位置 |",
+  "When the workflow backs up an output, it saves a timestamped snapshot and `manifest.json` under `backups/`.": "工作流程備份輸出時，會將帶時間戳記的快照和 `manifest.json` 儲存到 `backups/` 下。",
   "## Validation Summary": "## 驗證摘要",
   "## Known Limitations": "## 已知限制",
   "## Unresolved Issues": "## 未解決的問題",

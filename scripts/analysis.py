@@ -1,7 +1,8 @@
 """Collect and reuse static source evidence for localization and walkthroughs."""
 
 from .common import (LANGUAGES, ROOT, TRANSLATION_LANGUAGE, atomic_write, backup_existing,
-                     localized, read_json, safe_target, stable_id, template, validate_json, write_json)
+                     localized, read_json, safe_target, stable_id, template, validate_json,
+                     version_for_fingerprint, write_json)
 from .compiled import recover_dialogue_ids
 from .extraction import readable_sources
 from .localization import detect, source_script, translation_index
@@ -111,7 +112,7 @@ def ensure_glossary(game, info, language, root):
 
 
 def ensure_analysis(game, entry, files, fingerprint, source_language=None, root=ROOT, traditional=None,
-                 *, glossary_language=TRANSLATION_LANGUAGE):
+                 *, glossary_language=TRANSLATION_LANGUAGE, workflow="analysis"):
     context = game / "context"
     path = analysis_path(game)
     progress_path = context / "analysis-progress.json"
@@ -154,7 +155,9 @@ def ensure_analysis(game, entry, files, fingerprint, source_language=None, root=
                     "localizations": translation_index(source_texts), "limitations": limitations,
                     "lineCounts": {name: len(text.splitlines()) for name, text in source_texts.items()},
                     "variables": {key: val for unit in parsed.values() for key, val in unit["variables"].items()}}
-        backup_existing(path, game)
+        previous_version = version_for_fingerprint(
+            (previous or {}).get("sourceFingerprint"), old_info, old_progress)
+        backup_existing(path, game, workflow=workflow, release_version=previous_version)
     prior = (old_info or {}) if (old_info or {}).get("sourceFingerprint") == fingerprint else {}
     traditional = traditional or prior.get("traditionalChineseDecision")
     localization = detect(analysis["localizations"], analysis["scripts"], analysis["limitations"],
@@ -182,7 +185,8 @@ def ensure_analysis(game, entry, files, fingerprint, source_language=None, root=
         for key in ("translationStatus", "walkthroughStatus", "validationStatus", "processingStatus"):
             info[key] = old_info.get(key, info[key])
     else:
-        backup_existing(info_path, game)
+        backup_existing(info_path, game, workflow=workflow,
+                        release_version=(old_info or {}).get("gameVersion"))
     validate_json("analysis-progress", progress, root)
     if not reused:
         write_json(path, analysis, game)

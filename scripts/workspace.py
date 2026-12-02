@@ -5,14 +5,20 @@ import sys
 
 from .analysis import analysis_path, read_analysis_cache
 from .common import LANGUAGES, ROOT, game_directory, game_lock, localized, output_language, read_json
+from .import_game import import_release
 from .source import attach_export, compare, discover, inventory, select
-from .walkthrough import generate, regenerate
+from .walkthrough import generate, preview_data, regenerate
 from .workflow import process, validate_outputs
 
 
 def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    importer = commands.add_parser("import", help="Import a local Ren'Py ZIP or extracted directory.")
+    importer.add_argument("path", help="Absolute or relative path to the local release.")
+    importer.add_argument("--name", help="Override the game directory name.")
+    importer.add_argument("--version", help="Override the release version.")
+    importer.add_argument("--move", action="store_true", help="Move an extracted release instead of copying it.")
     for name in ("analysis", "translation", "walkthrough", "process", "update"):
         cmd = commands.add_parser(name, help=f"Run {name} for a requested local game.")
         cmd.add_argument("game")
@@ -56,12 +62,15 @@ def read_input(filename):
 
 def local_games(root):
     return sorted(path for path in (root / "games").iterdir()
-                  if path.name != ".example" and path.is_dir()
+                  if path.is_dir()
                   and not (path.is_symlink() or path.is_junction()))
 
 
 def run(options, root=ROOT):
     command = options.command
+    if command == "import":
+        return import_release(options.path, root=root, name=options.name,
+                              version=options.version, move=options.move)
     if command == "list":
         return [path.name for path in local_games(root)]
     if command == "versions":
@@ -70,7 +79,7 @@ def run(options, root=ROOT):
     language = output_language(root)
     if command == "preview":
         directory = root / "templates" / "walkthrough"
-        preview = read_json(directory / "preview-data.json")[language]
+        preview = preview_data(language, root)
         preview["metadata"]["templateVersion"] = (root / "templates" / "VERSION").read_text(encoding="utf-8").strip()
         return {"path": str(generate(preview, directory / localized("preview.html", language), root, root))}
     if command == "regenerate" and options.all:
@@ -123,7 +132,11 @@ def main(argv=None):
         print(f"{error}. Install dependencies with python -m pip install -r requirements.txt.", file=sys.stderr)
         return 2
     except (ValueError, OSError, TypeError, KeyError) as error:
-        print(error, file=sys.stderr)
+        if options.command == "import":
+            print(json.dumps({"source": options.path, "status": "failed", "errors": [str(error)]},
+                             ensure_ascii=True, indent=2), file=sys.stderr)
+        else:
+            print(error, file=sys.stderr)
         return 2
     print(json.dumps(result, ensure_ascii=True, indent=2))
     if isinstance(result, dict) and result.get("status") in {"failed", "blocked"}:

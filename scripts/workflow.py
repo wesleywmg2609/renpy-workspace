@@ -1,7 +1,8 @@
 """Orchestrate independent stages and per-language checkpoints."""
-from .analysis import ensure_analysis
-from .common import ROOT, TRANSLATION_LANGUAGE, backup_existing, localized, read_json, template, validate_json, write_json
-from .documents import messages, saved_review, table_row, write_document
+from .analysis import ensure_analysis, read_analysis_cache
+from .common import (ROOT, TRANSLATION_LANGUAGE, backup_existing, localized, read_json, template,
+                     validate_json, version_for_fingerprint, write_json)
+from .documents import messages, processing_report_version, saved_review, table_row, write_document
 from .source import inventory
 from .translation import create_patch, patch_info, patch_progress
 from .validation import SCOPES, validate_scope
@@ -10,10 +11,18 @@ from .walkthrough import build_choices, canonical_path, generate, now
 STAGES = ("preflight", "analysis", "localizationDetection", "translation", "walkthrough", "finalValidation")
 
 
-def generate_translation(game, info, evidence, language, review=None, root=ROOT):
+def backup_review(path, game, language, workflow, info, prior_info):
+    if path.is_file():
+        review = read_json(path)
+        version = version_for_fingerprint(review.get("sourceFingerprint"), info, prior_info)
+        backup_existing(path, game, workflow=workflow, release_version=version, language=language)
+
+
+def generate_translation(game, info, evidence, language, review=None, root=ROOT, *,
+                         workflow="translation", prior_info=None):
     decision = info["localization"]["translationDecision"]
     if decision in {"blocked", "requires-confirmation"} or decision.startswith("skip"):
-        return create_patch(game, info, evidence, language, review, root)
+        return create_patch(game, info, evidence, language, review, root, workflow=workflow)
     context = game / "context"
     name = "translation-review"
     directory = game / "translation"
@@ -34,14 +43,15 @@ def generate_translation(game, info, evidence, language, review=None, root=ROOT)
         dialogue = {row["id"]: row for row in previous.get("dialogue", [])}
         dialogue.update((row["id"], row) for row in submitted.get("dialogue", []))
         merged["dialogue"] = list(dialogue.values())
-    status, strings = create_patch(game, info, evidence, language, merged, root)
+    status, strings = create_patch(game, info, evidence, language, merged, root, workflow=workflow)
     if status != "blocked" and merged and (merged != previous or not review_path.is_file()):
-        backup_existing(review_path, game)
+        backup_review(review_path, game, TRANSLATION_LANGUAGE, workflow, info, prior_info)
         write_json(review_path, merged, game)
     return status, strings
 
 
-def generate_walkthrough(game, info, evidence, language, review=None, strings=None, root=ROOT):
+def generate_walkthrough(game, info, evidence, language, review=None, strings=None, root=ROOT, *,
+                         workflow="walkthrough", prior_info=None):
     canonical = canonical_path(game, language)
     if (strings is None and language == TRANSLATION_LANGUAGE
             and not info["localization"]["translationDecision"].startswith("skip")):
@@ -72,21 +82,22 @@ def generate_walkthrough(game, info, evidence, language, review=None, strings=No
     if canonical.is_file():
         previous = read_json(canonical)
         if previous["metadata"].get("sourceFingerprint") != info["sourceFingerprint"]:
-            backup_existing(canonical, game)
-            backup_existing(destination, game)
+            version = previous.get("game", {}).get("version")
+            backup_existing(canonical, game, workflow=workflow, release_version=version, language=language)
+            backup_existing(destination, game, workflow=workflow, release_version=version, language=language)
         elif not submitted:
             data["metadata"]["generatedAt"] = previous["metadata"]["generatedAt"]
             if previous == data and validate_scope(
                     game, info, "walkthrough", language, root, write_report=False, evidence=evidence)["status"] != "FAIL":
                 if merged and (merged != previous_review or not review_path.is_file()):
-                    backup_existing(review_path, game)
+                    backup_review(review_path, game, language, workflow, info, prior_info)
                     write_json(review_path, merged, game)
                 status = "reused" if data["metadata"]["analysisStatus"] == "completed" else "partial"
                 return status, destination
             data["metadata"]["generatedAt"] = now()
     generate(data, destination, game, root, canonical)
     if merged and (merged != previous_review or not review_path.is_file()):
-        backup_existing(review_path, game)
+        backup_review(review_path, game, language, workflow, info, prior_info)
         write_json(review_path, merged, game)
     return data["metadata"]["analysisStatus"], destination
 
@@ -94,18 +105,21 @@ def generate_walkthrough(game, info, evidence, language, review=None, strings=No
 def process(game, entry, language, scope="process", *, source_language=None,
             translation_review=None, walkthrough_review=None, root=ROOT, traditional=None):
     files, fingerprint = inventory(entry)
+    prior_info = read_analysis_cache(game / "context/game-info.json")
     if scope in {"analysis", "translation", "walkthrough"}:
         info, evidence, changes, reused = ensure_analysis(
             game, entry, files, fingerprint, source_language, root, traditional,
-            glossary_language=TRANSLATION_LANGUAGE if scope == "translation" else language,
+            glossary_language=TRANSLATION_LANGUAGE if scope == "translation" else language, workflow=scope,
         )
         if scope == "analysis":
             result = {"status": "reused" if reused else info["analysisStatus"], "changes": changes}
         elif scope == "translation":
-            status, _ = generate_translation(game, info, evidence, language, translation_review, root)
+            status, _ = generate_translation(
+                game, info, evidence, language, translation_review, root, workflow=scope, prior_info=prior_info)
             result = {"status": status, "decision": info["localization"]["translationDecision"]}
         else:
-            status, destination = generate_walkthrough(game, info, evidence, language, walkthrough_review, root=root)
+            status, destination = generate_walkthrough(
+                game, info, evidence, language, walkthrough_review, root=root, workflow=scope, prior_info=prior_info)
             result = {"status": status, "path": str(destination)}
         if result["status"] != "blocked":
             result["validation"] = validate_scope(game, info, scope, language, root, evidence=evidence)
@@ -122,7 +136,7 @@ def process(game, entry, language, scope="process", *, source_language=None,
     progress.update(gameId=previous["gameId"] if previous else game.name,
                     gameVersion=entry["version"], sourceFingerprint=fingerprint, outputLanguage=language)
     if previous and previous["sourceFingerprint"] != fingerprint:
-        backup_existing(path, game)
+        backup_existing(path, game, workflow=scope, release_version=previous.get("gameVersion"), language=language)
     outcomes = {}
     info = None
     change_summary = {}
@@ -148,7 +162,7 @@ def process(game, entry, language, scope="process", *, source_language=None,
     try:
         checkpoint(stage, "running")
         info, evidence, change_summary, reused = ensure_analysis(
-            game, entry, files, fingerprint, source_language, root, traditional,
+            game, entry, files, fingerprint, source_language, root, traditional, workflow=scope,
         )
         progress["gameId"] = info["gameId"]
         if previous and previous["sourceFingerprint"] == fingerprint and not any(
@@ -163,7 +177,8 @@ def process(game, entry, language, scope="process", *, source_language=None,
         checkpoint("localizationDetection", "completed")
         stage = "translation"
         checkpoint(stage, "running")
-        translation_status, strings = generate_translation(game, info, evidence, language, translation_review, root)
+        translation_status, strings = generate_translation(
+                game, info, evidence, language, translation_review, root, workflow=scope, prior_info=prior_info)
         translation_stage = progress["stages"][stage]
         translation_stage["decision"] = info["localization"]["translationDecision"]
         translation_stage["required"] = info["localization"]["translationRequired"]
@@ -187,7 +202,8 @@ def process(game, entry, language, scope="process", *, source_language=None,
             checkpoint(stage, translation_status, outcomes[stage]["status"])
             stage = "walkthrough"
             checkpoint(stage, "running")
-            status, destination = generate_walkthrough(game, info, evidence, language, walkthrough_review, strings, root)
+            status, destination = generate_walkthrough(
+                game, info, evidence, language, walkthrough_review, strings, root, workflow=scope, prior_info=prior_info)
             progress["stages"][stage]["output"] = destination.relative_to(game).as_posix()
             outcomes[stage] = validate_scope(game, info, stage, language, root, evidence=evidence)
             if outcomes[stage]["status"] == "FAIL":
@@ -251,7 +267,8 @@ def process(game, entry, language, scope="process", *, source_language=None,
         "OUTPUT_ROWS": "\n".join(table_row(labels.get(key, key), item["output"])
                                  for key, item in progress["stages"].items() if "output" in item) or labels["none"],
     }
-    backup_existing(report, game)
+    report_version = processing_report_version(report, game, language, root)
+    backup_existing(report, game, workflow=scope, release_version=report_version, language=language)
     write_document(report, "processing-report", language, values, game, root)
     if scope == "update" and info:
         update_path = game / "context" / localized("changelog.md", language)

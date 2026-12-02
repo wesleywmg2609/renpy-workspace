@@ -19,7 +19,9 @@ A local-first workspace for analyzing Ren'Py visual novels, checking their exist
   - [Independent commands](#independent-commands)
   - [Review inputs](#review-inputs)
 - [Project reference](#project-reference)
+  - [Public patch catalogue](#public-patch-catalogue)
   - [Repository structure](#repository-structure)
+  - [Backups and restoration](#backups-and-restoration)
   - [Verification](#verification)
   - [Verification scope and limits](#verification-scope-and-limits)
 
@@ -27,8 +29,8 @@ A local-first workspace for analyzing Ren'Py visual novels, checking their exist
 
 ### Quick start with an AI agent
 
-1. Create `games/<GameName>/original/` in this workspace. Use one folder under `games/` for each game.
-2. Extract the downloaded archive yourself. Move the entire extracted release folder, including its `game/` and `renpy/` subfolders, into `original/`. For example, an extracted Ren’Py release could look like this.
+1. Import a local ZIP or extracted directory with `$game-import "D:\Downloads\ExampleGame-1.0-pc.zip"`. Manual import is also supported. Place the complete extracted release, with `game/` and any engine and launcher files, in `games/ExampleGame/original/`.
+2. Keep each release in its own directory under `original/`.
 
    ```text
    games/
@@ -43,7 +45,7 @@ A local-first workspace for analyzing Ren'Py visual novels, checking their exist
 3. Open this workspace in your AI agent and ask it to “Process ExampleGame.” For just a walkthrough, ask it to “Generate a walkthrough for ExampleGame.” Use the exact name of your folder under `games/`. If you have several releases, include the version, as in “Generate a walkthrough for ExampleGame 1.0.”
 4. Open the generated walkthrough in your browser. With the supplied `config.json`, the example output is `games/ExampleGame/walkthrough/index.zh-cn.html`.
 
-Use [the empty example tree](games/.example) as a layout reference. Add new releases alongside older ones inside the same `original/` directory. The workflow creates output folders as needed.
+Add new releases alongside older ones inside the same `original/` directory. The workflow creates output folders as needed.
 
 ### Workflow skills
 
@@ -51,6 +53,7 @@ The workflow instructions live in `.agents/skills/`. If your AI agent supports a
 
 | Skill | Example | Work |
 |---|---|---|
+| game-import | $game-import PATH | Import one local release |
 | game-analysis | $game-analysis ExampleGame | Inventory local sources, inspect localization, and review evidence |
 | game-translation | $game-translation ExampleGame | Reuse suitable localization or create a reviewed patch |
 | game-walkthrough | $game-walkthrough ExampleGame | Build the selected language’s offline walkthrough |
@@ -75,7 +78,7 @@ A generated patch is under the game's `translation/game/tl/` directory. Read the
 A full translation of a large Ren'Py game may take several sessions. In Codex, request `$game-translation ExampleGame` to start, then ask to resume translation for the same game and version in later sessions.
 
 1. Review a manageable batch by scene or chapter. Include alternate branches and replays, plus menus, speaker labels, prompts, and editable overlays.
-2. Add reviewed entries to the game's `translation/review.zh-cn.json` using the shared `templates/data/translation-review.json` template. Keep its `sourceFingerprint`, record where review stopped, and note unresolved entries.
+2. Add reviewed entries to the game's `translation/review.zh-cn.json` using the shared `templates/data/translation/review.example.json` template. Keep its `sourceFingerprint`, record where review stopped, and note unresolved entries.
 3. At the end of each batch, run `python -m scripts.workspace translation ExampleGame --version 1.0`, then run `python -m scripts.workspace validate ExampleGame translation`. The workspace loads the compatible checkpoint automatically. Use `--translation-review PATH` to import a separate batch. Check `translation/progress.zh-cn.json` for coverage.
 4. Continue from the next uncovered section. Keep the patch marked partial while coverage or source verification gaps remain. Static validation checks the generated patch. Full coverage also requires reviewing the dialogue and other translatable strings across the selected version.
 
@@ -83,7 +86,7 @@ The Simplified Chinese patch uses `translation/patch-manifest.zh-cn.json` and `t
 
 ### Preview and shared styling
 
-Save editorial walkthrough inputs in the game's `walkthrough/review.<lang>.json`, using the shared `templates/data/walkthrough-review.json` template. The walkthrough command loads notes that match the selected source and output language. Use `--walkthrough-review PATH` to import notes from another file.
+Save editorial walkthrough inputs in the game's `walkthrough/review.<lang>.json`, using the shared `templates/data/walkthrough/review.example.json` template. The walkthrough command loads notes that match the selected source and output language. Use `--walkthrough-review PATH` to import notes from another file.
 
     python -m scripts.workspace preview
     python -m scripts.workspace regenerate ExampleGame
@@ -146,6 +149,7 @@ Changing the setting and running the workflow creates or updates the selected la
 
 ### Independent commands
 
+    python -m scripts.workspace import "D:\Downloads\ExampleGame-1.0-pc.zip"
     python -m scripts.workspace translation ExampleGame --version 1.0 --translation-review PATH
     python -m scripts.workspace walkthrough ExampleGame --version 1.0 --walkthrough-review PATH
     python -m scripts.workspace validate ExampleGame analysis
@@ -193,20 +197,50 @@ This example shows a dialogue translation record.
 
 ## Project reference
 
+### Public patch catalogue
+
+The [catalogue setup guide](guidelines/patch-catalogue.md) covers Google Cloud, key restrictions, Drive sharing, metadata, Pages deployment, and manual publishing. Enable Drive API v3 in your Google Cloud project and restrict a public browser key to Drive and the Pages origin. Share the patch folder as **Anyone with the link → Viewer**, then set its ID, optional resource key, and the public key in `website/config.mjs`. Select **GitHub Actions** under **Settings → Pages**. The workflow publishes `website/` entry points and the shared stylesheet. Upload and remove patches in Drive under `GAME/VERSION/LANGUAGE.zip`. The site refreshes from Drive at runtime.
+
 ### Repository structure
 
 | Path | Contents |
 |---|---|
-| .agents/skills/ | Six workflow skills for AI agents |
+| .agents/skills/ | Seven workflow skills for AI agents |
 | AGENTS.md and config.json | Permanent working rules and output language |
 | assets/ | One shared stylesheet and one shared script |
 | scripts/ | CLI, source discovery, extraction, parser, localization, schema checks, and orchestration |
-| templates/ and schemas/ | Reusable HTML, Markdown, Ren'Py, JSON templates, and versioned schemas |
+| templates/ and schemas/ | Rendering templates, schema-backed examples, and versioned schemas |
+| website/ | Static public patch catalogue and Drive configuration |
+| .github/ | Pages workflow and public staging script |
 | guidelines/ | Simplified Chinese localization rules |
 | tests/fixtures/ | Synthetic Ren'Py source and localization |
-| games/ | User-managed private game library |
+| games/ | Private game library with releases, generated outputs, and backups |
 
 Git ignores game-specific files. An existing tracked file stays tracked after an ignore rule is added. Back up game directories, private reviewed inputs, generated files, and browser progress separately.
+
+#### Template layout
+
+Data examples live in `templates/data/context/`, `templates/data/translation/`, and `templates/data/walkthrough/`. Each uses `<artifact>.example.json` with the generated basename and no language suffix. For example, `translation/review.example.json` follows `schemas/translation-review.schema.json` and corresponds to a private game's `translation/review.zh-cn.json`. Rendering templates remain in `templates/translation/`, `templates/walkthrough/`, and `templates/documentation/`. The walkthrough preview combines the choices example with optional localized text from `templates/walkthrough/preview-translations.json`. CSS and JavaScript live under `assets/`. Design guidance is in `templates/DESIGN.md`.
+
+Run the catalogue test suite with `node --test tests/catalogue.test.mjs` (Node.js 22 or newer). The Python suite also checks schema examples, fixture imports, and deployment isolation.
+
+### Backups and restoration
+
+Protected outputs are backed up file by file under the game's `backups/` directory. Each new snapshot uses a UTC directory name such as `20261201-143000`. Backups created in the same second use suffixes such as `-000001` and `-000002`, so the names sort chronologically. The saved file keeps its original path relative to the game directory.
+
+```text
+games/<GameName>/backups/
+└── 20261201-143000/
+    ├── context/
+    │   └── game-info.json
+    └── manifest.json
+```
+
+The manifest records `createdAt`, `game`, `releaseVersion`, `language`, `workflow`, and a `files` map from original paths to SHA-256 hashes. The release refers to the saved artifact when identifiable. Unknown or inapplicable release and language values use `null`. An identical, verified copy at the same relative path is reused. If the required backup cannot be written or verified, the protected file stays in place.
+
+To restore a file, pause workflows for the game and locate the snapshot by path, version, and language. Run `Get-FileHash -Algorithm SHA256 PATH` in PowerShell on the saved file and compare the result to its manifest entry. Save any active copy you still need, then copy the archived file back to the listed game-relative path. Restore related artifacts from the same release and source fingerprint together where needed, then run the corresponding validation command.
+
+Legacy hash-named backups stay in place and require no migration. They have no manifest. Confirm their version and content manually before restoration. Historical snapshots are kept until you remove them. Removing them leaves active artifacts intact, and the next required backup recreates the directory. Backups are excluded from Git and Pages.
 
 ### Verification
 

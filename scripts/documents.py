@@ -1,7 +1,7 @@
 """Localized document and HTML string resources."""
 import re
 
-from .common import ROOT, read_json, atomic_write
+from .common import ROOT, read_json, atomic_write, safe_target
 
 PLACEHOLDER = re.compile(r"\{\{([A-Z][A-Z_0-9]*)\}\}")
 
@@ -18,6 +18,24 @@ def document_text(name, language, values, root=ROOT):
         text = "\n".join(labels.get(line, line) for line in text.splitlines()) + "\n"
     empty = messages(language, root)["unverified"]
     return PLACEHOLDER.sub(lambda match: str(values.get(match[1], empty)), text)
+
+
+def processing_report_version(path, game, language, root=ROOT):
+    path = safe_target(path, game)
+    if not path.is_file():
+        return None
+    marker = "{{GAME_VERSION}}"
+    template_text = document_text("processing-report", language, {"GAME_VERSION": marker}, root)
+    heading = next((line for line in template_text.splitlines() if marker in line), "")
+    if not heading:
+        return None
+    prefix, suffix = heading.split(marker, 1)
+    with path.open(encoding="utf-8", errors="replace") as report:
+        for line in report:
+            line = line.rstrip("\n")
+            if line.startswith(prefix) and line.endswith(suffix):
+                return line[len(prefix):].removesuffix(suffix).strip() or None
+    return None
 
 
 def write_document(path, name, language, values, base, root=ROOT):

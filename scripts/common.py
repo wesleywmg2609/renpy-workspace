@@ -5,12 +5,24 @@ import os
 import re
 import tempfile
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LANGUAGES = {"en": "en", "zh-cn": "zh-CN", "zh-tw": "zh-TW"}
 TRANSLATION_LANGUAGE = "zh-CN"
 SCHEMA_VERSION = "1.0.0"
+EXAMPLE_PATHS = {
+    "game-info": "context/game-info",
+    "glossary": "context/glossary",
+    "analysis-progress": "context/analysis-progress",
+    "processing-progress": "context/processing-progress",
+    "translation-progress": "translation/progress",
+    "translation-review": "translation/review",
+    "walkthrough-progress": "walkthrough/progress",
+    "walkthrough-review": "walkthrough/review",
+    "choices": "walkthrough/choices",
+}
 
 
 def read_json(path):
@@ -86,8 +98,12 @@ def atomic_write(path, text, base, encoding="utf-8"):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, staging = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding=encoding, newline="\n") as stream:
-            stream.write(text)
+        if isinstance(text, bytes):
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(text)
+        else:
+            with os.fdopen(fd, "w", encoding=encoding, newline="\n") as stream:
+                stream.write(text)
         os.replace(staging, path)
     finally:
         Path(staging).unlink(missing_ok=True)
@@ -108,7 +124,7 @@ def validate_json(name, value, root=ROOT):
 
 
 def template(name, root=ROOT):
-    return read_json(root / "templates" / "data" / f"{name}.json")
+    return read_json(root / "templates" / "data" / f"{EXAMPLE_PATHS[name]}.example.json")
 
 
 def digest(path):
@@ -120,13 +136,103 @@ def stable_id(*parts):
     return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode()).hexdigest()[:20]
 
 
-def backup_existing(path, base):
-    """Keep a content-addressed snapshot before replacing versioned artifacts."""
-    if path.is_file():
-        safe_target(path, base)
-        backup = base / "backups" / digest(path)[:24] / path.relative_to(base)
-        if not backup.exists():
-            atomic_write(backup, path.read_text(encoding="utf-8"), base)
+def version_for_fingerprint(fingerprint, *metadata):
+    for item in metadata:
+        if isinstance(item, dict) and fingerprint and item.get("sourceFingerprint") == fingerprint:
+            if isinstance(item.get("gameVersion"), str) and item["gameVersion"]:
+                return item["gameVersion"]
+    return None
+
+
+BACKUP_DIRECTORY = re.compile(r"\d{8}-\d{6}(?:-\d{6})?")
+
+
+def matching_backup(backups, relative, checksum):
+    """Return a candidate only after verifying the bytes that can be restored."""
+    key = relative.as_posix()
+    for snapshot in sorted(backups.iterdir(), reverse=True):
+        if not BACKUP_DIRECTORY.fullmatch(snapshot.name):
+            continue
+        manifest = safe_target(snapshot / "manifest.json", backups)
+        candidate = safe_target(snapshot / relative, backups)
+        if not manifest.is_file() and not candidate.exists():
+            continue  # An occupied name may be an empty directory or a file.
+        try:
+            files = read_json(manifest)["files"]
+            if not isinstance(files, dict) or (candidate.exists() and key not in files):
+                raise ValueError("Invalid file list.")
+            recorded = files.get(key)
+            if key in files and (not isinstance(recorded, str) or not re.fullmatch(r"[a-f0-9]{64}", recorded)):
+                raise ValueError("Invalid SHA-256.")
+            if recorded == checksum:
+                if not candidate.is_file() or digest(candidate) != checksum:
+                    raise ValueError("Saved bytes do not match the SHA-256.")
+                return candidate
+        except (KeyError, TypeError, ValueError, OSError) as error:
+            raise ValueError(f"Backup integrity check failed for {snapshot}: {error}") from error
+
+    # The legacy writer normalized newlines. Reuse only a byte-identical copy.
+    legacy = safe_target(backups / checksum[:24] / relative, backups)
+    if legacy.is_file() and digest(legacy) == checksum:
+        return legacy
+    return None
+
+
+def backup_existing(path, base, *, workflow="unknown", release_version=None, language=None):
+    """Verify a file-level snapshot before the caller replaces the active file."""
+    path = safe_target(path, base)
+    if not path.is_file():
+        if path.exists():
+            raise ValueError(f"Cannot back up a non-file artifact: {path}")
+        return None
+    relative = path.relative_to(base.absolute())
+    if relative.parts[0].casefold() in {"backups", "manifest.json"}:
+        raise ValueError(f"Cannot back up reserved path: {relative}")
+
+    backups = safe_target(base / "backups", base)
+    backups.mkdir(exist_ok=True)
+    with game_lock(backups):
+        checksum = digest(path)
+        existing = matching_backup(backups, relative, checksum)
+        if existing:
+            if digest(path) != checksum:
+                raise ValueError(f"Active file changed during backup: {path}")
+            return existing
+
+        created = datetime.now(timezone.utc)
+        stamp = created.strftime("%Y%m%d-%H%M%S")
+        occupied = [entry.name for entry in backups.glob(f"{stamp}*")
+                    if BACKUP_DIRECTORY.fullmatch(entry.name)]
+        snapshot = backups / stamp
+        if occupied:
+            last = max(occupied)
+            sequence = int(last.removeprefix(stamp + "-")) + 1 if last != stamp else 1
+            if sequence > 999999:
+                raise ValueError(f"No backup directory name available for {stamp}.")
+            snapshot = backups / f"{stamp}-{sequence:06d}"
+
+        manifest = {
+            "createdAt": created.isoformat(timespec="seconds").replace("+00:00", "Z"),
+            "game": base.name,
+            "releaseVersion": release_version,
+            "language": language,
+            "workflow": workflow,
+            "files": {relative.as_posix(): checksum},
+        }
+        with tempfile.TemporaryDirectory(prefix=".backup-", dir=backups) as temporary:
+            staged = Path(temporary) / "snapshot"
+            staged.mkdir()
+            copy = staged / relative
+            atomic_write(copy, path.read_bytes(), staged)
+            write_json(staged / "manifest.json", manifest, staged)
+            if digest(copy) != checksum or read_json(staged / "manifest.json") != manifest:
+                raise ValueError(f"Backup integrity check failed for {path}.")
+            if digest(path) != checksum:
+                raise ValueError(f"Active file changed during backup: {path}")
+            if snapshot.exists() or snapshot.is_symlink():
+                raise FileExistsError(f"Backup destination already exists: {snapshot}")
+            staged.rename(snapshot)
+        return snapshot / relative
 
 
 @contextmanager

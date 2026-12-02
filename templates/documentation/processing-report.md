@@ -55,6 +55,8 @@ Overall status: {{PROCESSING_STATUS}}
 |---|---|
 {{OUTPUT_ROWS}}
 
+When the workflow backs up an output, it saves a timestamped snapshot and `manifest.json` under `backups/`.
+
 ## Validation Summary
 
 {{VALIDATION_SUMMARY}}

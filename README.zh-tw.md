@@ -19,7 +19,9 @@
   - [獨立命令](#獨立命令)
   - [審閱輸入](#審閱輸入)
 - [專案參考](#專案參考)
+  - [公開補丁目錄](#公開補丁目錄)
   - [儲存庫結構](#儲存庫結構)
+  - [備份與還原](#備份與還原)
   - [驗證](#驗證)
   - [驗證範圍與限制](#驗證範圍與限制)
 
@@ -27,8 +29,8 @@
 
 ### 使用 AI 助手快速開始
 
-1. 在此工作區建立 `games/<GameName>/original/`。每個遊戲在 `games/` 下使用一個獨立資料夾。
-2. 手動解壓縮下載的壓縮檔，將整個解壓縮後的遊戲版本資料夾移到 `original/`，保留其中的 `game/` 和 `renpy/` 子資料夾。資料夾結構範例如下。
+1. 使用 `$game-import "D:\Downloads\ExampleGame-1.0-pc.zip"` 匯入本機 ZIP 或解壓縮資料夾。也可以手動將完整版本放到 `games/ExampleGame/original/`，保留 `game/`、引擎和啟動檔。
+2. 每個版本在 `original/` 下各使用一個資料夾。
 
    ```text
    games/
@@ -43,7 +45,7 @@
 3. 在 AI 助手中開啟此工作區並輸入「處理 ExampleGame」。如果只需要攻略，可以輸入「為 ExampleGame 產生攻略」。使用 `games/` 下的實際資料夾名。有多個版本時請註明版本，例如「為 ExampleGame 1.0 產生攻略」。
 4. 在瀏覽器中開啟產生的攻略。使用儲存庫隨附的 `config.json` 時，範例輸出為 `games/ExampleGame/walkthrough/index.zh-cn.html`。
 
-資料夾結構可參考[空白範例資料夾](games/.example)。將新舊版本並列放在同一個 `original/` 資料夾下。工作流程會按需建立輸出資料夾。
+將新舊版本並列放在同一個 `original/` 資料夾下。工作流程會按需建立輸出資料夾。
 
 ### 工作流程技能
 
@@ -51,6 +53,7 @@
 
 | 技能 | 呼叫範例 | 用途 |
 |---|---|---|
+| `game-import` | `$game-import PATH` | 匯入一個本機版本 |
 | `game-analysis` | `$game-analysis ExampleGame` | 盤點本機來源檔案，檢查在地化並審查證據 |
 | `game-translation` | `$game-translation ExampleGame` | 沿用合適的在地化，或製作經過審閱的補丁 |
 | `game-walkthrough` | `$game-walkthrough ExampleGame` | 產生指定語言的離線攻略 |
@@ -75,7 +78,7 @@
 大型 Ren'Py 遊戲的完整翻譯可能需要分多次完成。在 Codex 中，可以先用 `$game-translation ExampleGame` 開始翻譯，之後再請求繼續同一遊戲、同一版本的翻譯。
 
 1. 依場景或章節分批審閱。涵蓋不同分支、回放、選單、說話者名稱、提示及可編輯的畫面疊加文字。
-2. 使用共用範本 `templates/data/translation-review.json`，將已審閱的項目儲存到遊戲的 `translation/review.zh-cn.json`。保留 `sourceFingerprint`，記錄審閱停在哪裡，以及哪些項目仍待確認。
+2. 使用共用範本 `templates/data/translation/review.example.json`，將已審閱的項目儲存到遊戲的 `translation/review.zh-cn.json`。保留 `sourceFingerprint`，記錄審閱停在哪裡，以及哪些項目仍待確認。
 3. 每批結束後，執行 `python -m scripts.workspace translation ExampleGame --version 1.0`，再執行 `python -m scripts.workspace validate ExampleGame translation`。工作區會自動讀取相容的檢查點。使用 `--translation-review PATH` 匯入另外儲存的審閱批次。在 `translation/progress.zh-cn.json` 查看涵蓋情形。
 4. 從下一個尚未涵蓋的片段繼續。仍有涵蓋缺口或原文有待核實的項目時，將補丁標為部分完成。靜態驗證用來檢查產生的補丁。完整涵蓋還需要審閱所選版本的對話及其他可翻譯字串。
 
@@ -83,7 +86,7 @@
 
 ### 預覽與共享樣式
 
-使用共用範本 `templates/data/walkthrough-review.json`，將攻略用的編輯註記儲存到遊戲的 `walkthrough/review.<lang>.json`。攻略命令會自動讀取與所選原始碼和輸出語言相符的註記。使用 `--walkthrough-review PATH` 匯入另外儲存的註記。
+使用共用範本 `templates/data/walkthrough/review.example.json`，將攻略用的編輯註記儲存到遊戲的 `walkthrough/review.<lang>.json`。攻略命令會自動讀取與所選原始碼和輸出語言相符的註記。使用 `--walkthrough-review PATH` 匯入另外儲存的註記。
 
     python -m scripts.workspace preview
     python -m scripts.workspace regenerate ExampleGame
@@ -148,6 +151,7 @@
 
 ### 獨立命令
 
+    python -m scripts.workspace import "D:\Downloads\ExampleGame-1.0-pc.zip"
     python -m scripts.workspace translation ExampleGame --version 1.0 --translation-review PATH
     python -m scripts.workspace walkthrough ExampleGame --version 1.0 --walkthrough-review PATH
     python -m scripts.workspace validate ExampleGame analysis
@@ -195,20 +199,42 @@
 
 ## 專案參考
 
+### 公開補丁目錄
+
+在 Google Cloud 專案中啟用 Drive API，建立公開 API 金鑰，並限制它只能用於 Drive API 和網站來源。將 Drive 資料夾設為「知道連結的任何人」可檢視，在 `website/config.mjs` 填寫資料夾 ID、選用的資源金鑰及公開 API 金鑰。在 GitHub 的 **Settings → Pages** 選擇 **GitHub Actions** 後部署。手動將 ZIP 上傳到 Drive 的 `遊戲/版本/語言.zip`，也可按遊戲提供 `metadata.json`。網站重新整理時會讀取最新檔案。詳細設定、目錄格式、配額及發佈說明見[公開補丁目錄指南](guidelines/patch-catalogue.md)。
+
 ### 儲存庫結構
 
 | 路徑 | 內容 |
 |---|---|
-| `.agents/skills/` | 供 AI 助手使用的六項工作流程技能 |
+| `.agents/skills/` | 供 AI 助手使用的七項工作流程技能 |
 | `AGENTS.md` 和 `config.json` | 工作規則與輸出語言設定 |
 | `assets/` | 共享樣式表和腳本 |
 | `scripts/` | 命令列工具、來源檔案查找與擷取、解析、在地化、架構驗證和流程協調 |
-| `templates/` 和 `schemas/` | 可重複使用的 HTML、Markdown、Ren'Py、JSON 範本和帶版本的架構 |
+| `templates/` 和 `schemas/` | 渲染範本、資料範例和帶版本的架構 |
+| `website/` | 靜態公開補丁目錄及 Drive 設定 |
+| `.github/` | Pages 部署工作流程及公開檔案打包程式 |
 | `guidelines/` | 簡體中文在地化規範 |
 | `tests/fixtures/` | 用於測試的範例 Ren'Py 來源檔案和在地化 |
-| `games/` | 使用者自行管理的私密遊戲庫 |
+| `games/` | 存放遊戲版本、產物及私人備份 |
 
 Git 會忽略個別遊戲的檔案。加入忽略規則前已追蹤的檔案仍會繼續追蹤。請單獨備份遊戲資料夾、私密審閱輸入、產生的檔案和瀏覽器進度。
+
+#### 範本結構
+
+範例位於 `templates/data/context/`、`templates/data/translation/` 和 `templates/data/walkthrough/`。檔名使用產物的基本名稱，去除語言後綴後以 `.example.json` 結尾。例如 `translation/review.example.json` 對應 `schemas/translation-review.schema.json` 及遊戲的 `translation/review.zh-cn.json`。渲染範本仍位於 `templates/translation/`、`templates/walkthrough/` 和 `templates/documentation/`。攻略預覽把選項範例和 `templates/walkthrough/preview-translations.json` 的在地化文字合用。共用的 CSS 和 JavaScript 位於 `assets/`，設計指南位於 `templates/DESIGN.md`。
+
+使用 Node.js 22 或更新版本執行 `node --test tests/catalogue.test.mjs`。Python 測試也會檢查範例架構、匯入及部署檔案隔離。
+
+### 備份與還原
+
+受保護的產物會逐檔備份到遊戲的 `backups/` 資料夾。新快照以 UTC 時間命名，例如 `20261201-143000`。同一秒內的備份會依序加上 `-000001`、`-000002` 等後綴，可按名稱排序。備份保留檔案在遊戲資料夾中的原始相對路徑。
+
+每個快照的 `manifest.json` 記錄建立時間、遊戲名稱、可辨識的備份版本、語言及發起操作，並在 `files` 記錄原始路徑及對應的 SHA-256。相對路徑與內容相同的已驗證副本會沿用。如果無法建立或驗證所需的備份，受保護的檔案會留在原處。
+
+還原前請暫停該遊戲的工作流程，依路徑、版本及語言找到快照。在 PowerShell 對備份檔案執行 `Get-FileHash -Algorithm SHA256 PATH`，並與清單中的雜湊比較。保留仍需使用的現用檔案，再將備份複製回清單列出的遊戲內相對路徑。相關產物應使用相同版本和來源指紋，還原後請執行對應的驗證命令。
+
+既有的雜湊命名備份無需遷移。這類備份沒有清單，還原前應手動確認版本和內容。歷史備份由使用者管理。刪除歷史備份不影響現用產物，下次需要備份時會自動重建資料夾。Git 和 Pages 都會排除遊戲備份。
 
 ### 驗證
 

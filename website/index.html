@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>Ren’Py Patch Catalogue</title>
+    <link rel="stylesheet" href="./assets/css/styles.css">
+    <link rel="stylesheet" href="./catalogue.css">
+    <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+    <main class="container catalogue">
+        <header class="page-header">
+            <h1>Ren’Py Patch Catalogue</h1>
+            <button id="theme-toggle" type="button" aria-pressed="false">Light mode</button>
+        </header>
+        <div class="catalogue-filters">
+            <label>Search games <input id="search" type="search" placeholder="Game name" disabled></label>
+            <label>Language <select id="language" disabled><option value="">All languages</option></select></label>
+            <button id="refresh" type="button">Refresh</button>
+        </div>
+        <p id="status" role="status" aria-live="polite">Loading patches…</p>
+        <div id="games" aria-label="Available patches" aria-busy="true"></div>
+        <noscript>Enable JavaScript to load public patches from Google Drive.</noscript>
+    </main>
+</body>
+</html>

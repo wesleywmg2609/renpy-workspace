@@ -6,7 +6,7 @@ import re
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 
-from .common import (ROOT, atomic_write, localized, read_json, safe_target,
+from .common import (ROOT, atomic_write, localized, read_json, safe_target, template,
                      validate_json, write_json)
 from .documents import PLACEHOLDER, messages
 
@@ -244,6 +244,32 @@ def generate(data, destination, base, root=ROOT, canonical=None):
         write_json(canonical, data, base)
     atomic_write(destination, text, base)
     return destination
+
+
+def preview_data(language, root=ROOT):
+    data = template("choices", root)
+    if language == "en":
+        return data
+
+    translations = read_json(root / "templates/walkthrough/preview-translations.json")[language]
+    data["metadata"].update(outputLanguage=language, translationSource="walkthrough-only",
+                            translationSyncStatus="pending")
+
+    def localize(value):
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if key in {"title", "name", "description", "displayText", "text"} and isinstance(item, str):
+                    value[key] = translations.get(item, item)
+                elif key == "translationSource":
+                    value[key] = "walkthrough-only"
+                else:
+                    localize(item)
+        elif isinstance(value, list):
+            for item in value:
+                localize(item)
+
+    localize(data)
+    return data
 
 
 def regenerate(game, language, root=ROOT):
