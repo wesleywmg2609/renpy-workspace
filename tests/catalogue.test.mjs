@@ -57,15 +57,19 @@ test("Drive discovery follows pagination and resource keys, and refreshes withou
     assert.deepEqual(game.releases.map(release => release.version), ["0.10", "0.9"]);
     assert.equal(game.releases[0].patches.length, 1);
     assert.equal(game.releases[0].patches[0].language, "zh-tw");
+    assert.equal(game.releases[0].patches[0].label, "Traditional Chinese");
+    assert.equal(game.releases[1].patches[0].label, "Simplified Chinese");
     assert.equal(game.releases[0].patches[0].size, "1000");
     assert.equal(game.releases[0].patches[0].modifiedTime, "2026-01-01T13:00:00Z");
     assert.equal(game.releases[1].patches[0].download, null);
     assert.deepEqual(filterCatalogue(first.games, "no match", ""), []);
     assert.deepEqual(filterCatalogue(first.games, " HarB ", "zh-cn")[0].releases.map(release => release.version), ["0.9"]);
 
-    latest.push(file("new-upload", "fr.zip"));
+    latest.push(file("new-upload", "fr.zip"), file("hans-zip", "zh-hans.zip"));
     const second = await loadCatalogue(client);
     assert.equal(filterCatalogue(second.games, "", "fr")[0].releases[0].patches[0].id, "new-upload");
+    assert.deepEqual(filterCatalogue(second.games, "", "zh-hans")[0].releases
+        .map(release => release.patches.map(patch => patch.label)), [["Simplified Chinese"], ["Simplified Chinese"]]);
     latest.shift();
     const third = await loadCatalogue(client);
     assert.deepEqual(filterCatalogue(third.games, "", "zh-tw"), []);

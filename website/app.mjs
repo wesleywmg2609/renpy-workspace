@@ -70,7 +70,7 @@ function renderGame(game) {
         for (const patch of release.patches) {
             const row = element("li", null, "patch");
             const wording = element("div");
-            wording.append(element("div", patch.label + " (" + patch.language + ")"),
+            wording.append(element("div", patch.label),
                 element("div", describePatch(patch), "patch-details"));
             const download = patch.download ? link("Download ZIP", patch.download) : element("span", "Unavailable");
             if (patch.download) {
@@ -104,12 +104,12 @@ async function refreshCatalogue() {
         const labels = new Map();
         for (const game of catalogue.games) {
             for (const release of game.releases) {
-                for (const patch of release.patches) labels.set(patch.language, patch.label);
+                for (const patch of release.patches) labels.set(patch.languageFilter, patch.label);
             }
         }
         language.replaceChildren(new Option("All languages", ""));
         for (const [code, label] of [...labels].sort((a, b) => a[1].localeCompare(b[1]))) {
-            language.add(new Option(label + " (" + code + ")", code));
+            language.add(new Option(label, code));
         }
         language.value = labels.has(selected) ? selected : "";
         search.disabled = language.disabled = !catalogue.games.length;

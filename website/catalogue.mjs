@@ -36,14 +36,23 @@ function patchFromFile(file) {
     if (file.mimeType?.startsWith("application/vnd.google-apps.")) return null;
     const match = /^([a-z]{2,3}(?:-[a-z0-9]{2,8})*)\.zip$/i.exec(file.name);
     if (!match) return null;
+    const language = match[1].toLowerCase();
+    let languageFilter = language;
     let label;
     try {
-        label = languageNames.of(match[1]);
+        const locale = new Intl.Locale(language);
+        const script = locale.language === "zh" ? locale.maximize().script : null;
+        if (script === "Hans" || script === "Hant") {
+            languageFilter = "zh-" + script.toLowerCase();
+            label = script === "Hans" ? "Simplified Chinese" : "Traditional Chinese";
+        } else {
+            label = languageNames.of(language);
+        }
     } catch {
         return null;
     }
     if (!label) return null;
-    return { ...file, language: match[1].toLowerCase(), label, download: downloadLink(file) };
+    return { ...file, language, languageFilter, label, download: downloadLink(file) };
 }
 
 export async function loadCatalogue(client) {
@@ -94,7 +103,8 @@ export function filterCatalogue(games, query, language) {
         ...game,
         releases: game.releases.map(release => ({
             ...release,
-            patches: release.patches.filter(patch => !language || patch.language === language),
+            patches: release.patches.filter(patch => !language || patch.languageFilter === language ||
+                patch.language === language),
         })).filter(release => release.patches.length),
     })).filter(game => game.releases.length);
 }
