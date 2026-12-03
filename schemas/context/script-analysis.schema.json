@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "script-analysis",
+  "type": "object",
+  "required": ["formatVersion", "sourceFingerprint", "inventory", "scripts", "controlFlow", "dialogueIdRecovery", "localizations", "limitations", "lineCounts", "variables"],
+  "properties": {
+    "formatVersion": {"type": "integer", "minimum": 1},
+    "sourceFingerprint": {"type": "string", "pattern": "^[0-9a-f]{20}$", "maxLength": 20},
+    "inventory": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$", "maxLength": 64}
+    },
+    "scripts": {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/$defs/script"}},
+    "controlFlow": {"type": "array", "items": {"$ref": "#/$defs/edge"}},
+    "dialogueIdRecovery": {
+      "type": "object",
+      "required": ["matched", "unavailable"],
+      "properties": {
+        "matched": {"type": "integer", "minimum": 0},
+        "unavailable": {"type": "object", "additionalProperties": {"type": "string"}}
+      }
+    },
+    "localizations": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["paths", "strings", "dialogue", "conflicts"],
+        "properties": {
+          "paths": {"$ref": "#/$defs/strings"},
+          "strings": {"type": "object", "additionalProperties": {"type": "string"}},
+          "dialogue": {"type": "object", "additionalProperties": {"$ref": "#/$defs/localizedBlock"}},
+          "conflicts": {"$ref": "#/$defs/strings"}
+        }
+      }
+    },
+    "limitations": {"$ref": "#/$defs/strings"},
+    "lineCounts": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "integer", "minimum": 0}},
+    "variables": {"$ref": "#/$defs/variables"}
+  },
+  "$defs": {
+    "source": {
+      "type": "object",
+      "required": ["file", "line", "label"],
+      "properties": {
+        "file": {"type": "string", "minLength": 1},
+        "line": {"type": "integer", "minimum": 1},
+        "label": {"type": ["string", "null"]}
+      }
+    },
+    "strings": {"type": "array", "items": {"type": "string"}},
+    "variables": {"type": "object", "additionalProperties": {"type": ["boolean", "number", "string", "null"]}},
+    "dialogue": {
+      "type": "object",
+      "required": ["speaker", "text", "explicitId", "source"],
+      "properties": {
+        "speaker": {"type": ["string", "null"]},
+        "text": {"type": "string"},
+        "explicitId": {"type": ["string", "null"]},
+        "source": {"$ref": "#/$defs/source"},
+        "compiledId": {"type": "string", "minLength": 1},
+        "compiledAlternate": {"type": "string", "minLength": 1},
+        "interact": {"type": "boolean"},
+        "transition": {"type": "string"},
+        "multiple": {"type": "string", "pattern": "^(?:[2-9][0-9]*|1[0-9]+)$"}
+      }
+    },
+    "choice": {
+      "type": "object",
+      "required": ["id", "source", "prompt", "availability", "options"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "source": {"$ref": "#/$defs/source"},
+        "prompt": {"type": ["string", "null"]},
+        "availability": {"type": "object"},
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id", "original", "availability", "effects", "source", "unresolved"],
+            "properties": {
+              "id": {"type": "string", "minLength": 1},
+              "original": {"type": "string"},
+              "availability": {"type": "object"},
+              "effects": {"type": "array", "items": {"type": "object"}},
+              "source": {"$ref": "#/$defs/source"},
+              "unresolved": {"type": "array", "items": {"type": "object"}}
+            }
+          }
+        }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": ["type", "target", "source", "availability"],
+      "properties": {
+        "type": {"enum": ["jump", "call"]},
+        "target": {"type": "string", "minLength": 1},
+        "source": {"$ref": "#/$defs/source"},
+        "availability": {"type": "object"},
+        "choiceId": {"type": ["string", "null"]},
+        "optionId": {"type": ["string", "null"]},
+        "destination": {"anyOf": [{"$ref": "#/$defs/source"}, {"type": "null"}]}
+      }
+    },
+    "script": {
+      "type": "object",
+      "required": ["choices", "dialogue", "characters", "variables", "flow", "unresolved", "labels", "strings", "assignments"],
+      "properties": {
+        "choices": {"type": "array", "items": {"$ref": "#/$defs/choice"}},
+        "dialogue": {"type": "array", "items": {"$ref": "#/$defs/dialogue"}},
+        "characters": {"type": "object", "additionalProperties": {"type": "object"}},
+        "variables": {"$ref": "#/$defs/variables"},
+        "flow": {"type": "array", "items": {"$ref": "#/$defs/edge"}},
+        "unresolved": {"type": "array", "items": {"type": "object"}},
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "source"],
+            "properties": {"name": {"type": "string", "minLength": 1}, "source": {"$ref": "#/$defs/source"}}
+          }
+        },
+        "strings": {"$ref": "#/$defs/strings"},
+        "assignments": {"type": "array", "items": {"type": "object"}}
+      }
+    },
+    "localizedBlock": {
+      "type": "object",
+      "required": ["original", "translated", "source", "complex"],
+      "properties": {
+        "original": {"type": "array", "items": {"$ref": "#/$defs/localizedLine"}},
+        "translated": {"type": "array", "items": {"$ref": "#/$defs/localizedLine"}},
+        "source": {"type": "string", "minLength": 1},
+        "complex": {"type": "boolean"}
+      }
+    },
+    "localizedLine": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": ["string", "null"]}}
+  }
+}

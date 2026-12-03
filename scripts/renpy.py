@@ -10,7 +10,11 @@ STRING = r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
 OPTION = re.compile(rf"({STRING})(?:\s+if\s+(.+?))?\s*:")
 NUMBER = r"(?:\d+(?:\.\d*)?|\.\d+)"
 TRANSITION = rf"[A-Za-z_]\w*(?:\s*\(\s*{NUMBER}(?:\s*,\s*{NUMBER})*\s*\))?"
-SAY = re.compile(rf"(?:([A-Za-z_]\w*)\s+)?({STRING})(?:\s+id\s+(\w+))?(?:\s*with\s+({TRANSITION}))?(?:\s+(nointeract))?")
+SAY = re.compile(
+    rf"(?:([A-Za-z_]\w*)\s+)?({STRING})(?:\s+id\s+(\w+))?"
+    rf"(?:\s*\(\s*multiple\s*=\s*(?P<multiple>[2-9][0-9]*|1[0-9]+)\s*\))?"
+    rf"(?:\s*with\s+({TRANSITION}))?(?:\s+(nointeract))?"
+)
 ASSIGN = re.compile(r"\$\s*([A-Za-z_]\w*)\s*(\+=|-=|=)\s*(.+)")
 BRANCH = re.compile(r"(if|elif)\s+(.+):")
 FLOW = re.compile(r"(jump|call)\s+([A-Za-z_.]\w*(?:\.\w+)*)")
@@ -210,9 +214,11 @@ def parse_source(filename, text):
         say, flow = SAY.fullmatch(code), FLOW.fullmatch(code)
         if say and isinstance(value := dialogue_literal(say[2]), str):
             unit = {"speaker": say[1], "text": value, "explicitId": say[3], "source": source}
-            if say[4]:
-                unit["transition"] = say[4]
-            if say[5] or line in menu_say_lines:
+            if say["multiple"]:
+                unit["multiple"] = say["multiple"]
+            if say[5]:
+                unit["transition"] = say[5]
+            if say[6] or line in menu_say_lines:
                 unit["interact"] = False
             result["dialogue"].append(unit)
         elif flow:

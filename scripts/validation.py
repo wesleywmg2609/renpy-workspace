@@ -35,6 +35,7 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                 raise ValueError("Analysis source fingerprints differ.")
             if scope == "analysis":
                 validate_json("game-info", info, root)
+                validate_json("script-analysis", evidence, root)
                 context = game / "context"
                 found_glossary = False
                 for variant in LANGUAGES.values():
@@ -56,6 +57,7 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                 manifest = patch_info(game)
                 if manifest is None:
                     raise ValueError("No generated translation patch.")
+                validate_json("translation-patch-manifest", manifest, root)
                 progress = patch_progress(game)
                 validate_json(schema, progress, root)
                 if manifest["sourceFingerprint"] != info["sourceFingerprint"] or progress["sourceFingerprint"] != info["sourceFingerprint"]:

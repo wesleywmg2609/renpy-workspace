@@ -15,9 +15,12 @@ SCHEMA_VERSION = "1.0.0"
 ARTIFACT_PATHS = {
     "game-info": "context/game-info",
     "glossary": "context/glossary",
+    "analysis-cache": "context/analysis-cache",
+    "script-analysis": "context/script-analysis",
     "analysis-progress": "context/analysis-progress",
     "processing-progress": "context/processing-progress",
     "translation-progress": "translation/progress",
+    "translation-patch-manifest": "translation/patch-manifest",
     "translation-readme": "translation/readme",
     "translation-review": "translation/review",
     "walkthrough-progress": "walkthrough/progress",
@@ -116,9 +119,21 @@ def write_json(path, value, base):
 
 def validate_json(name, value, root=ROOT):
     from jsonschema import Draft202012Validator
+    from referencing import Registry, Resource
+    from referencing.exceptions import NoSuchResource
 
-    schema = read_json(root / "schemas" / f"{ARTIFACT_PATHS[name]}.schema.json")
-    validator = Draft202012Validator(schema)
+    directory = (root / "schemas").resolve()
+    path = directory / f"{ARTIFACT_PATHS[name]}.schema.json"
+
+    def registered_schema(uri):
+        for artifact in ARTIFACT_PATHS.values():
+            candidate = directory / f"{artifact}.schema.json"
+            if candidate.as_uri() == uri:
+                return Resource.from_contents(read_json(candidate))
+        raise NoSuchResource(ref=uri)
+
+    schema = {"$id": path.as_uri(), **read_json(path)}
+    validator = Draft202012Validator(schema, registry=Registry(retrieve=registered_schema))
     errors = sorted(validator.iter_errors(value), key=lambda error: error.json_path)
     if errors:
         raise ValueError("\n".join(f"{name}{error.json_path[1:]}: {error.message}" for error in errors))

@@ -54,23 +54,19 @@ class FixtureWorkspace(unittest.TestCase):
             select(self.game)
         self.assertEqual(select(self.game, "2.0")["path"], second)
 
-    def test_standalone_source_omits_only_recorded_patch_copies(self):
+    def test_inventory_includes_installed_script_files(self):
         before = inventory(self.entry)
         local = self.original / "game/tl/schinese/workspace_preview.rpy"
         local.parent.mkdir(parents=True, exist_ok=True)
         local.write_text("# Workspace patch", encoding="utf-8")
         compiled = local.with_suffix(".rpyc")
         compiled.write_bytes(b"compiled patch")
-        self.assertNotEqual(inventory(select(self.game)), before)
-        policy = self.game / "context/standalone-patch-source.json"
-        policy.parent.mkdir()
-        policy.write_text(json.dumps({"release": self.entry["selection"], "files": {
-            f"tl/schinese/{path.name}": digest(path) for path in (local, compiled)
-        }}), encoding="utf-8")
-        self.assertEqual(inventory(select(self.game)), before)
+        installed, fingerprint = inventory(select(self.game))
+        self.assertNotEqual(fingerprint, before[1])
+        for path in (local, compiled):
+            self.assertEqual(installed[f"tl/schinese/{path.name}"], digest(path))
         local.write_text("# Changed patch", encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "Installed patch file changed"):
-            inventory(select(self.game))
+        self.assertNotEqual(inventory(select(self.game))[1], fingerprint)
         local.unlink()
         compiled.unlink()
         self.assertEqual(inventory(select(self.game)), before)
@@ -216,6 +212,49 @@ class FixtureWorkspace(unittest.TestCase):
         review["strings"].update({"A few minutes later...": "几分钟后……", "At the harbor": "在港口"})
         result = self.process(scope="translation", translation_review=review)
         self.assertEqual(result["status"], "partial")
+        self.assertFalse(result["validation"]["errors"])
+
+    def test_translation_checkpoint_requires_separate_gallery_replay_text(self):
+        for path in (self.original / "game/tl/schinese").glob("*.rpy"):
+            path.unlink()
+        game = self.original / "game"
+        source = game / "script.rpy"
+        with source.open("a", encoding="utf-8") as handle:
+            handle.write('\nlabel replay_example:\n    show harbor arrival with dissolve\n'
+                         '    "Welcome." id harbor_story\n    show later scene\n')
+        (game / "gallery.rpy").write_text(
+            'define replays = [\n'
+            '    ["harbor arrival", "thumb", "harbor_replay", _("Harbor arrival"), [], [], []],\n'
+            '    ["later scene", "later", "later_replay", _("Later scene"), [], [], []],\n]\n',
+            encoding="utf-8",
+        )
+        (game / "gallery_replay.rpy").write_text(
+            'label harbor_replay:\n    "Welcome." id harbor_gallery\n    menu:\n'
+            '        "Wave back":\n            jump harbor_replay_end\n'
+            'label harbor_replay_end:\n    "Until next time." id harbor_gallery_end\n'
+            '    $ renpy.end_replay()\n'
+            'label later_replay:\n    "Later." id harbor_later\n    $ renpy.end_replay()\n',
+            encoding="utf-8",
+        )
+        _, fingerprint = inventory(self.entry)
+        checkpoint = {"file": "script.rpy", "line": len(source.read_text(encoding="utf-8").splitlines()) - 1}
+        review = {"sourceFingerprint": fingerprint, "lastReviewedSource": checkpoint,
+                  "dialogue": [{"id": "harbor_story", "original": [[None, "Welcome."]], "translated": ["欢迎。"]}]}
+        with self.assertRaisesRegex(ValueError, "Unreviewed gallery replay text") as error:
+            self.process(scope="translation", translation_review=review)
+        self.assertIn("Harbor arrival (gallery title)", str(error.exception))
+        self.assertIn("Wave back (choice)", str(error.exception))
+        self.assertIn("gallery_replay.rpy:2 (dialogue)", str(error.exception))
+        self.assertIn("gallery_replay.rpy:7 (dialogue)", str(error.exception))
+        self.assertNotIn("later_replay", str(error.exception))
+        self.assertFalse((self.game / "translation").exists())
+
+        review["strings"] = {"Harbor arrival": "抵达港口", "Wave back": "挥手回应"}
+        review["dialogue"].extend([
+            {"id": "harbor_gallery", "original": [[None, "Welcome."]], "translated": ["欢迎。"]},
+            {"id": "harbor_gallery_end", "original": [[None, "Until next time."]], "translated": ["下次见。"]},
+        ])
+        result = self.process(scope="translation", translation_review=review)
         self.assertFalse(result["validation"]["errors"])
 
     def test_custom_translation_name_and_legacy_manifest(self):
@@ -380,12 +419,17 @@ class FixtureWorkspace(unittest.TestCase):
             handle.write(f'\nlabel light:\n    "{original}" with dissolve\n    "{original}"with Dissolve (.75)\n')
             handle.write('    menu:\n        keeper "Stay?"\n        "Yes":\n            pass\n')
             handle.write(r'    keeper "Try  the \“metric\” system: 90\%." with dissolve' + '\n')
+            handle.write('    keeper "Together." (multiple=2) with dissolve\n')
+            handle.write('    "At once." (multiple=2)\n')
         lines = source.read_text(encoding="utf-8").splitlines()
         renpy = types.ModuleType("renpy")
         ast = types.ModuleType("renpy.ast")
+        parameter = types.ModuleType("renpy.parameter")
+        ast.PyExpr = type("PyExpr", (str,), {"__module__": ast.__name__})
+        parameter.ArgumentInfo = type("ArgumentInfo", (), {"__module__": parameter.__name__})
         menu_line = lines.index('        keeper "Stay?"') + 1
         first_line = lines.index(f'    "{original}" with dissolve') + 1
-        fields = ("filename", "linenumber", "identifier", "language", "who", "what", "interact", "with_")
+        fields = ("filename", "linenumber", "identifier", "language", "who", "what", "interact", "with_", "arguments")
         ast.TranslateSay = type("TranslateSay", (), {"__module__": ast.__name__, "__slots__": fields})
         renpy.ast = ast
         records = []
@@ -393,27 +437,34 @@ class FixtureWorkspace(unittest.TestCase):
             (first_line, None, original, True, "dissolve"),
             (first_line + 1, None, original, True, "Dissolve (.75)"),
             (menu_line, "keeper", "Stay?", False, None),
-            (len(lines), "keeper", "Try the “metric” system: 90%%.", True, "dissolve"),
+            (len(lines) - 2, "keeper", "Try the “metric” system: 90%%.", True, "dissolve"),
+            (len(lines) - 1, "keeper", "Together.", True, "dissolve"),
+            (len(lines), None, "At once.", True, None),
         ):
             node = ast.TranslateSay()
             node.with_ = transition
             node.filename, node.linenumber = "game/script.rpy", line
             node.identifier, node.language = f"light_{line}", None
             node.who, node.what, node.interact = speaker, what, interact
+            if line >= len(lines) - 1:
+                node.arguments = parameter.ArgumentInfo()
+                node.arguments.arguments = [("multiple", ast.PyExpr("2"))]
             records.append(node)
-        with patch.dict(sys.modules, {"renpy": renpy, "renpy.ast": ast}):
+        with patch.dict(sys.modules, {"renpy": renpy, "renpy.ast": ast, "renpy.parameter": parameter}):
             payload = zlib.compress(pickle.dumps(({}, records), protocol=4))
         header = HEADER + struct.pack("<IIIIII", 2, len(HEADER) + 24, len(payload), 0, 0, 0)
         source.with_suffix(".rpyc").write_bytes(header + payload + hashlib.md5(source.read_bytes()).digest())
 
         self.process(scope="analysis")
         evidence = read_json(analysis_path(self.game))
-        self.assertEqual([unit["compiledId"] for unit in evidence["scripts"]["script.rpy"]["dialogue"][-4:]],
+        self.assertEqual([unit["compiledId"] for unit in evidence["scripts"]["script.rpy"]["dialogue"][-6:]],
                          [node.identifier for node in records])
         rows = [
             {"id": records[1].identifier, "original": [[None, original]], "translated": ["光线渐渐暗了。"]},
             {"id": records[2].identifier, "original": [["keeper", "Stay?"]], "translated": ["留下吗？"]},
             {"id": records[3].identifier, "original": [["keeper", "Try the “metric” system: 90%%."]], "translated": ["试试公制，90%%。"]},
+            {"id": records[4].identifier, "original": [["keeper", "Together."]], "translated": ["一起。"]},
+            {"id": records[5].identifier, "original": [[None, "At once."]], "translated": ["马上。"]},
         ]
         review = {"sourceFingerprint": evidence["sourceFingerprint"], "dialogue": rows}
         patch_result = self.process(scope="translation", translation_review=review)
@@ -424,6 +475,8 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertIn('    "光线渐渐暗了。" with Dissolve (.75)', output)
         self.assertIn('    keeper "留下吗？" nointeract', output)
         self.assertIn('    keeper "试试公制，90%%。" with dissolve', output)
+        self.assertIn('    keeper "一起。" (multiple=2) with dissolve', output)
+        self.assertIn('    "马上。" (multiple=2)', output)
 
         with source.open("a", encoding="utf-8") as handle:
             handle.write("# Changed readable source\n")

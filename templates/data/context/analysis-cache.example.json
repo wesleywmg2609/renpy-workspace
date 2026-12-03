@@ -1,0 +1,20 @@
+{
+  "choices": [],
+  "dialogue": [
+    {
+      "speaker": null,
+      "text": "Welcome to the harbor.",
+      "explicitId": null,
+      "source": {"file": "script.rpy", "line": 2, "label": "start"}
+    }
+  ],
+  "characters": {},
+  "variables": {},
+  "flow": [],
+  "unresolved": [],
+  "labels": [
+    {"name": "start", "source": {"file": "script.rpy", "line": 1, "label": "start"}}
+  ],
+  "strings": [],
+  "assignments": []
+}

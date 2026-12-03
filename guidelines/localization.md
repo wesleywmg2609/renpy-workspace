@@ -48,6 +48,14 @@ Do not exaggerate character traits.
 - Follow the scene when a character changes register, puts on a voice, speaks to someone new, or shifts into internal monologue. Keep setup and payoff together when reviewing jokes, running phrases, and callbacks.
 - Check that the translation preserves what the original actually says. Flag ambiguous implications rather than adding specifics to make a line sound smoother.
 
+### Cross-model Translation Consistency
+
+- At the start of a translation session, confirm the release and source fingerprint, then read the saved `translation/review.zh-cn.json`, target-language glossary, and patch progress. Use the review's `lastReviewedSource` and check for uncovered routes and replays associated with the next scene. This handoff works across models and providers.
+- Use the reviewed translations as the primary reference for tone, terminology, and forms of address. Before a new scene, read its preceding dialogue and representative reviewed lines for the same speakers and relationships. Use `characterVoices` to track recurring choices and their source evidence, including changes in how characters address one another.
+- Write natural Chinese that preserves meaning, emotional intensity, humor, and intentional shifts in register. Reuse established wording for matching dialogue in story and replay when context agrees. Keep deliberate spelling, voice, and relationship differences where the source supports them.
+- When switching models, review the first complete new scene against the source and the reviewed examples before expanding the batch. Check names, recurring terms, character voice, and forms of address. Then run the workspace's translation validation for IDs, placeholders, choices, and replay coverage.
+- Before merging, compare the batch with existing reviewed dialogue IDs and string keys. Leave completed wording in place when switching models. For a verified correction, record the specific source evidence and reason, and revise only the affected entries.
+
 ### Translation Examples
 
 Original:

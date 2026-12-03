@@ -11,7 +11,7 @@ from .routes import trace_named_flow
 from .source import compare
 from .walkthrough import now
 
-ANALYSIS_CACHE_VERSION = 14
+ANALYSIS_CACHE_VERSION = 15
 
 
 def analysis_path(game):
@@ -142,6 +142,7 @@ def ensure_analysis(game, entry, files, fingerprint, source_language=None, root=
                 parsed[name] = read_analysis_cache(batch)
                 if parsed[name] is None:
                     parsed[name] = parse_source(name, text)
+                    validate_json("analysis-cache", parsed[name], root)
                     write_json(batch, parsed[name], game)
             snapshot = source_snapshot(game, name)
             if not snapshot.is_file() or snapshot.read_text(encoding="utf-8") != text:
@@ -155,6 +156,7 @@ def ensure_analysis(game, entry, files, fingerprint, source_language=None, root=
                     "localizations": translation_index(source_texts), "limitations": limitations,
                     "lineCounts": {name: len(text.splitlines()) for name, text in source_texts.items()},
                     "variables": {key: val for unit in parsed.values() for key, val in unit["variables"].items()}}
+        validate_json("script-analysis", analysis, root)
         previous_version = version_for_fingerprint(
             (previous or {}).get("sourceFingerprint"), old_info, old_progress)
         backup_existing(path, game, workflow=workflow, release_version=previous_version)

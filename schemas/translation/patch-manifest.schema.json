@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "translation-patch-manifest",
+  "type": "object",
+  "required": ["target", "path", "sourceFingerprint", "status", "strings", "dialogue"],
+  "properties": {
+    "target": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+    "path": {"type": "string", "pattern": "^translation/game/tl/[A-Za-z_][A-Za-z0-9_]*/[^/\\\\\\r\\n]+\\.rpy$"},
+    "sourceFingerprint": {"type": "string", "pattern": "^[0-9a-f]{20}$", "maxLength": 20},
+    "status": {"enum": ["partial", "completed"]},
+    "strings": {"$ref": "review.schema.json#/properties/strings"},
+    "dialogue": {"$ref": "review.schema.json#/properties/dialogue"},
+    "languageMenuLabel": {"type": "string", "minLength": 1}
+  }
+}

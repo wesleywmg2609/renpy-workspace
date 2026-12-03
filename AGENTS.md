@@ -6,6 +6,6 @@
 - Run only requested workflows and their required prerequisites. Start end-to-end processing or a release update only when explicitly requested. Leave newly added games alone until requested.
 - Report unsupported source, semantic uncertainty, and coverage gaps. Distinguish static, semantic, browser, and in-game verification. Leave unresolved stages open.
 - When asked for a commit message, run `git log --oneline -8` first. Always suggest a short, plain, imperative subject with no type or scope prefix. Include a body only when requested.
-- Keep schema-backed examples under `templates/data/{context,translation,walkthrough}/` with the generated artifact basename and an `.example.json` suffix.
+- For every JSON artifact added under a game's `context/`, `translation/`, or `walkthrough/` directory, add a schema under the matching `schemas/` directory and an example under `templates/data/`. Use the artifact basename without a language suffix. For a collection of files named by ID or hash, register one schema and example for the collection.
 - Keep catalogue code and public configuration in `website/`. Deploy only the public file list in `.github/prepare_pages.py`. Keep game contexts, unpublished artifacts, and credentials out of the Pages package.
 - Keep file-level backups under each game's private `backups/` directory. Verify backup bytes before replacing protected outputs and preserve historical snapshots.

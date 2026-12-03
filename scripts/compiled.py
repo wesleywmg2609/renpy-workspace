@@ -22,7 +22,12 @@ AST_OPS = DATA_OPS | set("""
 class InertObject(dict):
     """A local data holder for all serialized classes and reducer functions."""
 
-    __slots__ = ("state", "items_list")
+    __slots__ = ("state", "items_list", "constructor_args")
+
+    def __new__(cls, *args):
+        instance = super().__new__(cls)
+        instance.constructor_args = args
+        return instance
 
     def __init__(self, *args):
         pass
@@ -129,6 +134,26 @@ def node_state(item):
     return None
 
 
+def matches_say_arguments(arguments, multiple):
+    if multiple is None:
+        return arguments is None
+    if not isinstance(arguments, InertObject) or type(arguments).symbol != ("renpy.parameter", "ArgumentInfo"):
+        return False
+    state = node_state(arguments)
+    if not state or state.get("starred_indexes") or state.get("doublestarred_indexes"):
+        return False
+    entries = state.get("arguments")
+    if not isinstance(entries, (tuple, list)) or len(entries) != 1:
+        return False
+    entry = entries[0]
+    if not isinstance(entry, (tuple, list)) or len(entry) != 2:
+        return False
+    name, expr = entry
+    return (name == "multiple" and isinstance(expr, InertObject)
+            and type(expr).symbol == ("renpy.ast", "PyExpr")
+            and expr.constructor_args[:1] == (multiple,))
+
+
 def recover_dialogue_ids(scripts, compiled, source_digests):
     counts = Counter()
     candidates = []
@@ -155,7 +180,8 @@ def recover_dialogue_ids(scripts, compiled, source_digests):
             unit = units.get(say["linenumber"])
             if (unit and say.get("interact", True) is unit.get("interact", True)
                     and (say.get("with_") is not None) == bool(unit.get("transition"))
-                    and not any(say.get(key) for key in ("attributes", "temporary_attributes", "arguments"))
+                    and not any(say.get(key) for key in ("attributes", "temporary_attributes"))
+                    and matches_say_arguments(say.get("arguments"), unit.get("multiple"))
                     and (unit["speaker"], unit["text"]) == (say.get("who"), say.get("what"))
                     and unit["explicitId"] in (None, identifier)):
                 candidates.append((unit, identifier, alternate))
