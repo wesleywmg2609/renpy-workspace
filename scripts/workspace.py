@@ -4,10 +4,10 @@ import json
 import sys
 
 from .analysis import analysis_path, read_analysis_cache
-from .common import LANGUAGES, ROOT, game_directory, game_lock, localized, output_language, read_json
+from .common import LANGUAGES, ROOT, game_directory, game_lock, localized, output_language, read_json, template
 from .import_game import import_release
 from .source import attach_export, compare, discover, inventory, select
-from .walkthrough import generate, preview_data, regenerate
+from .validation import SCOPES
 from .workflow import process, validate_outputs
 
 
@@ -19,7 +19,7 @@ def arguments(argv=None):
     importer.add_argument("--name", help="Override the game directory name.")
     importer.add_argument("--version", help="Override the release version.")
     importer.add_argument("--move", action="store_true", help="Move an extracted release instead of copying it.")
-    for name in ("analysis", "translation", "walkthrough", "process", "update"):
+    for name in ("analysis", "translation", "process", "update"):
         cmd = commands.add_parser(name, help=f"Run {name} for a requested local game.")
         cmd.add_argument("game")
         cmd.add_argument("--version", help="Version metadata or path relative to original.")
@@ -29,8 +29,6 @@ def arguments(argv=None):
                          help="Reuse verified Traditional Chinese or generate a Simplified Chinese patch.")
         if name in {"translation", "process", "update"}:
             cmd.add_argument("--translation-review", type=read_input)
-        if name in {"walkthrough", "process", "update"}:
-            cmd.add_argument("--walkthrough-review", type=read_input)
     for name in ("status", "versions"):
         commands.add_parser(name, help=f"Show {name} for a local game.").add_argument("game")
     comparison = commands.add_parser("compare", help="Compare a candidate release with the recorded source inventory.")
@@ -38,14 +36,9 @@ def arguments(argv=None):
     comparison.add_argument("--version", required=True)
     comparison.add_argument("--source-export")
     commands.add_parser("list", help="List local game directories.")
-    commands.add_parser("preview", help="Generate the offline preview in the configured language.")
     validate = commands.add_parser("validate", help="Validate existing output without regenerating it.")
     validate.add_argument("game")
-    validate.add_argument("scope", nargs="?", choices=("all", "analysis", "translation", "walkthrough"), default="all")
-    regen = commands.add_parser("regenerate", help="Rebuild HTML from existing canonical walkthrough data.")
-    target = regen.add_mutually_exclusive_group(required=True)
-    target.add_argument("game", nargs="?")
-    target.add_argument("--all", action="store_true")
+    validate.add_argument("scope", nargs="?", choices=("all", *SCOPES), default="all")
     return parser.parse_args(argv)
 
 
@@ -77,19 +70,6 @@ def run(options, root=ROOT):
         return [{key: value for key, value in entry.items() if key != "path"}
                 for entry in discover(game_directory(options.game, root))]
     language = output_language(root)
-    if command == "preview":
-        directory = root / "templates" / "walkthrough"
-        preview = preview_data(language, root)
-        preview["metadata"]["templateVersion"] = (root / "templates" / "VERSION").read_text(encoding="utf-8").strip()
-        return {"path": str(generate(preview, directory / localized("preview.html", language), root, root))}
-    if command == "regenerate" and options.all:
-        outputs = []
-        for game in local_games(root):
-            for variant in LANGUAGES.values():
-                if (game / "walkthrough" / localized("choices.json", variant)).is_file():
-                    with game_lock(game):
-                        outputs.append(str(regenerate(game, variant, root)))
-        return outputs
     game = game_directory(options.game, root)
     if command == "compare":
         baseline_path = analysis_path(game)
@@ -99,16 +79,23 @@ def run(options, root=ROOT):
         return {"version": candidate["version"], "sourceFingerprint": fingerprint, **compare(baseline, files)}
     if command == "status":
         path = game / "context" / localized("processing-progress.json", language)
-        return read_json(path) if path.is_file() else {"status": "pending", "outputLanguage": language}
+        if not path.is_file():
+            return {"status": "pending", "outputLanguage": language}
+        progress = read_json(path)
+        supported_stages = template("processing-progress", root)["stages"]
+        progress["stages"] = {key: stage for key, stage in progress["stages"].items()
+                              if key in supported_stages}
+        for field in ("currentStage", "lastCheckpoint"):
+            if progress.get(field) not in supported_stages:
+                progress[field] = None
+        return progress
     with game_lock(game):
         return run_game_command(command, options, game, language, root)
 
 
 def run_game_command(command, options, game, language, root):
-    if command == "regenerate":
-        return {"path": str(regenerate(game, language, root))}
     if command == "validate":
-        scopes = ("analysis", "translation", "walkthrough") if options.scope == "all" else (options.scope,)
+        scopes = SCOPES if options.scope == "all" else (options.scope,)
         return validate_outputs(game, language, scopes, root)
     entry = select(game, options.version)
     exported = options.source_export
@@ -120,7 +107,7 @@ def run_game_command(command, options, game, language, root):
     entry = attach_export(game, entry, exported)
     return process(game, entry, language, command, source_language=options.source_language,
                    translation_review=getattr(options, "translation_review", None),
-                   walkthrough_review=getattr(options, "walkthrough_review", None), root=root,
+                   root=root,
                    traditional=options.traditional_chinese)
 
 

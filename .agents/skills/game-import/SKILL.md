@@ -5,7 +5,7 @@ description: Import one explicitly requested local Ren'Py ZIP or extracted game 
 
 # Game Import
 
-Use for a local ZIP or extracted release the user explicitly specifies. Run this skill independently of game analysis, translation, walkthrough, validation, processing, and updates.
+Use for a local ZIP or extracted release the user explicitly specifies. Run this skill independently of game analysis, translation, validation, processing, and updates.
 
 1. From the repository root run `python -m scripts.workspace import "PATH"`. Accept absolute and relative paths, including nested wrappers. Copy by default. Pass `--move` for an extracted directory only when the user requested a move.
 2. If the CLI cannot determine the name or version, ask the user to confirm the missing or conflicting value and rerun with `--name NAME` or `--version VERSION`. If the source contains multiple releases, ask for a path containing one release. Preserve existing releases when the CLI reports a duplicate.

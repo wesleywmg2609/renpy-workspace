@@ -1,16 +1,17 @@
 """Centralized scoped validation with localized evidence reports."""
 from .analysis import analysis_path, pending_path
-from .common import LANGUAGES, ROOT, localized, read_json, validate_json
+from .common import LANGUAGES, ROOT, localized, now, read_json, validate_json
 from .documents import messages, table_row, write_document
 from .localization import translation_index
 from .translation import (LEGACY_PATCH_HEADER, PATCH_HEADER, assert_translation, patch_info, patch_path, patch_progress,
                           registered_dialogue, render_patch, reviewed_dialogue, source_strings)
-from .walkthrough import canonical_path, now, verify_data, verify_html
 
-SCOPES = ("analysis", "translation", "walkthrough")
+SCOPES = ("analysis", "translation")
 
 
 def validate_scope(game, info, scope, language, root=ROOT, write_report=True, source_matches=True, *, evidence=None):
+    if scope not in SCOPES:
+        raise ValueError(f"Unknown validation scope: {scope}")
     labels = messages(language, root)
     checked = []
     errors = []
@@ -24,7 +25,6 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
         directory = "context"
         checked.append(table_row(display_scope, status, labels["staticOnly"]))
     else:
-        schema = {"analysis": "game-info", "translation": "translation-progress", "walkthrough": "choices"}[scope]
         try:
             if not source_matches:
                 raise ValueError("Source inventory changed since the output was generated.")
@@ -59,7 +59,7 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                     raise ValueError("No generated translation patch.")
                 validate_json("translation-patch-manifest", manifest, root)
                 progress = patch_progress(game)
-                validate_json(schema, progress, root)
+                validate_json("translation-progress", progress, root)
                 if manifest["sourceFingerprint"] != info["sourceFingerprint"] or progress["sourceFingerprint"] != info["sourceFingerprint"]:
                     raise ValueError("Translation patch is stale.")
                 target = manifest["target"]
@@ -91,23 +91,6 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                     raise ValueError("Patch differs from reviewed content or duplicates existing localization.")
                 if manifest["status"] != "completed":
                     warnings.append(labels["partialLocalization"])
-            else:
-                canonical = canonical_path(game, language)
-                data = read_json(canonical)
-                verify_data(data, language, root)
-                if (data["game"]["id"] != info["gameId"] or
-                        data["game"]["version"] != (info["gameVersion"] or info["originalRoot"]) or
-                        data["metadata"]["sourceFingerprint"] != info["sourceFingerprint"]):
-                    raise ValueError("Walkthrough source or game differs from the current analysis.")
-                html_path = canonical.with_name(localized("index.html", language))
-                verify_html(html_path.read_text(encoding="utf-8"), data, html_path, root)
-                if data["metadata"]["analysisStatus"] == "partial":
-                    warnings.append(labels["partial"])
-                for chapter in data["chapters"]:
-                    for choice in chapter["choices"]:
-                        ref = choice["source"]
-                        if ref["file"] not in evidence["lineCounts"] or ref["line"] > evidence["lineCounts"][ref["file"]]:
-                            raise ValueError("Walkthrough contains a stale source reference.")
         except (OSError, ValueError, TypeError, KeyError) as error:
             errors.append(str(error))
         status = "FAIL" if errors else "WARNING" if warnings else "PASS"

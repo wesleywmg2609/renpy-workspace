@@ -1,8 +1,7 @@
 {
   "language": {
     "preferred": "zh-CN",
-    "fallback": "en",
-    "preserveOriginalText": true
+    "fallback": "en"
   },
   "translationFilename": "{game}_{language}.rpy"
 }

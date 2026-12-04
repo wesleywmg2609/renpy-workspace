@@ -62,6 +62,7 @@
         "compiledAlternate": {"type": "string", "minLength": 1},
         "interact": {"type": "boolean"},
         "transition": {"type": "string"},
+        "what_style": {"type": "string", "pattern": "^[A-Za-z_]\\w*$"},
         "multiple": {"type": "string", "pattern": "^(?:[2-9][0-9]*|1[0-9]+)$"}
       }
     },

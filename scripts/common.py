@@ -23,10 +23,11 @@ ARTIFACT_PATHS = {
     "translation-patch-manifest": "translation/patch-manifest",
     "translation-readme": "translation/readme",
     "translation-review": "translation/review",
-    "walkthrough-progress": "walkthrough/progress",
-    "walkthrough-review": "walkthrough/review",
-    "choices": "walkthrough/choices",
 }
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
 
 
 def read_json(path):
@@ -48,8 +49,6 @@ def output_language(root=ROOT):
         settings = values["language"]
         if not isinstance(settings, dict):
             raise ValueError("language must be an object.")
-        if settings.get("preserveOriginalText", True) is not True:
-            raise ValueError("language.preserveOriginalText must be true. Walkthroughs require original choice text.")
         fallback = settings.get("fallback", "en")
         if not isinstance(fallback, str) or fallback.lower() not in supported:
             raise ValueError(f"Unsupported language.fallback. Supported languages: {', '.join(LANGUAGES.values())}, eng.")

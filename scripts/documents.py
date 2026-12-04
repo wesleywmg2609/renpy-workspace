@@ -1,4 +1,4 @@
-"""Localized document and HTML string resources."""
+"""Localized document templates and labels."""
 import re
 
 from .common import ROOT, read_json, atomic_write, safe_target
@@ -7,7 +7,7 @@ PLACEHOLDER = re.compile(r"\{\{([A-Z][A-Z_0-9]*)\}\}")
 
 
 def messages(language, root=ROOT):
-    return read_json(root / "templates" / "walkthrough" / "messages.json")[language]
+    return read_json(root / "templates" / "documentation" / "messages.json")[language]
 
 
 def document_text(name, language, values, root=ROOT):

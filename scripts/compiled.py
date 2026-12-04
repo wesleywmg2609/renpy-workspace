@@ -134,8 +134,13 @@ def node_state(item):
     return None
 
 
-def matches_say_arguments(arguments, multiple):
-    if multiple is None:
+def matches_say_arguments(arguments, unit):
+    if "multiple" in unit:
+        name, expressions = "multiple", (unit["multiple"],)
+    elif "what_style" in unit:
+        style = unit["what_style"]
+        name, expressions = "what_style", (repr(style), f'"{style}"')
+    else:
         return arguments is None
     if not isinstance(arguments, InertObject) or type(arguments).symbol != ("renpy.parameter", "ArgumentInfo"):
         return False
@@ -148,10 +153,10 @@ def matches_say_arguments(arguments, multiple):
     entry = entries[0]
     if not isinstance(entry, (tuple, list)) or len(entry) != 2:
         return False
-    name, expr = entry
-    return (name == "multiple" and isinstance(expr, InertObject)
+    argument, expr = entry
+    return (argument == name and isinstance(expr, InertObject)
             and type(expr).symbol == ("renpy.ast", "PyExpr")
-            and expr.constructor_args[:1] == (multiple,))
+            and bool(expr.constructor_args) and expr.constructor_args[0] in expressions)
 
 
 def recover_dialogue_ids(scripts, compiled, source_digests):
@@ -181,7 +186,7 @@ def recover_dialogue_ids(scripts, compiled, source_digests):
             if (unit and say.get("interact", True) is unit.get("interact", True)
                     and (say.get("with_") is not None) == bool(unit.get("transition"))
                     and not any(say.get(key) for key in ("attributes", "temporary_attributes"))
-                    and matches_say_arguments(say.get("arguments"), unit.get("multiple"))
+                    and matches_say_arguments(say.get("arguments"), unit)
                     and (unit["speaker"], unit["text"]) == (say.get("who"), say.get("what"))
                     and unit["explicitId"] in (None, identifier)):
                 candidates.append((unit, identifier, alternate))

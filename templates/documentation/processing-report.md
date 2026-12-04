@@ -22,7 +22,6 @@ Overall status: {{PROCESSING_STATUS}}
 | Translation required | {{TRANSLATION_REQUIRED}} |
 | Translation action | {{TRANSLATION_ACTION}} |
 | Decision reason | {{DECISION_REASON}} |
-| Walkthrough translation source | {{TRANSLATION_SOURCE}} |
 | Localization verification | {{LOCALIZATION_VERIFICATION}} |
 
 ## Coverage
@@ -31,7 +30,6 @@ Overall status: {{PROCESSING_STATUS}}
 |---|---|---|
 | Analysis | {{ANALYSIS_COVERAGE}} | {{ANALYSIS_STATUS}} |
 | Translation | {{TRANSLATION_COVERAGE}} | {{TRANSLATION_STATUS}} |
-| Walkthrough | {{WALKTHROUGH_COVERAGE}} | {{WALKTHROUGH_STATUS}} |
 
 ## Reused Work
 

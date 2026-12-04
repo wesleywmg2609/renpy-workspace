@@ -73,20 +73,6 @@
         "verified"
       ]
     },
-    "walkthroughStatus": {
-      "enum": [
-        "pending",
-        "running",
-        "completed",
-        "reused",
-        "skipped",
-        "partial",
-        "failed",
-        "blocked",
-        "example",
-        "verified"
-      ]
-    },
     "validationStatus": {
       "enum": [
         "pending",
@@ -270,7 +256,6 @@
     "targetLanguage",
     "analysisStatus",
     "translationStatus",
-    "walkthroughStatus",
     "validationStatus",
     "processingStatus",
     "sourceFingerprint",

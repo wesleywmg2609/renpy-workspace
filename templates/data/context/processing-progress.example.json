@@ -24,10 +24,6 @@
       "skipReason": null,
       "validationStatus": "pending"
     },
-    "walkthrough": {
-      "status": "pending",
-      "validationStatus": "pending"
-    },
     "finalValidation": {
       "status": "pending"
     }

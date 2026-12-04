@@ -11,6 +11,6 @@ Use for source inventories, static script evidence, or existing localization che
 2. Read the outcome and `context/game-info.json` for source identity, fingerprint, localization decision, and limitations. Query only relevant records in `context/script-analysis.json`. Read nearby lines from the corresponding file under `context/extracted-scripts/` when needed.
 3. Confirm the analysis validation result and report source coverage. The CLI maintains `context/analysis-progress.json`, per-script caches, and the extracted source snapshot. Repeat the command with the same selection to recover an interrupted run.
 
-The deliverable is analysis evidence and its static validation. Leave patch generation, semantic translation review, and walkthrough authoring to their own workflows.
+The deliverable is analysis evidence and its static validation. Leave patch generation and semantic translation review to their own workflows.
 
 If a required backup fails verification, resolve the backup error before retrying. Match the archived analysis files to their source fingerprint when restoring. See [backup verification and restoration](../../../README.md#backups-and-restoration).

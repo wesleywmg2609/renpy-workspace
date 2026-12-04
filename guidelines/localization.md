@@ -28,6 +28,8 @@ Use appropriate Chinese punctuation:
 
 Preserve punctuation required by executable syntax and formatting tags.
 
+For all games, wrap each action cue in a single asterisk on each side, as in `*笑*`. Wrap internal thoughts in full-width parentheses for Simplified and Traditional Chinese, as in `（我该走了。）`. The patch builder normalizes half-width thought cues. When the character definition adds its own parentheses, leave the thought text unwrapped and localize the character's prefix and suffix.
+
 ### Character Voices
 
 Maintain individual character speaking styles.
@@ -97,7 +99,7 @@ Context determines appropriate wording.
 - Check every player-name input for a preset or fallback, including first names, surnames, full names, and nicknames. Localize the default consistently in the prompt and in the value the game uses for blank input. Verify the actual fallback separately when the source assigns it directly. Preserve player-entered names and the script's internal speaker identifiers.
 - Document intentional changes in forms of address caused by character development.
 - Reuse existing selected localization terminology when supplementing an existing translation.
-- Preserve exact in-game choice wording in walkthroughs where available.
+- Preserve the meaning and intent of in-game choices.
 
 ### Menus and Interface
 

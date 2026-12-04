@@ -2,14 +2,14 @@
 
 [English](README.md) · 简体中文 · [繁體中文](README.zh-tw.md)
 
-在本地分析 Ren'Py 视觉小说、检查游戏已有的本地化、制作经过审核的简体中文补丁，并生成可离线使用的交互式攻略。
+在本地分析 Ren'Py 视觉小说、检查游戏已有的本地化、制作经过审核的简体中文补丁。
 
 ## 目录
 
 - [快速入门](#快速入门)
   - [使用 AI 助手快速开始](#使用-ai-助手快速开始)
   - [工作流程技能](#工作流程技能)
-- [翻译与攻略](#翻译与攻略)
+- [翻译](#翻译)
   - [本地化与补丁](#本地化与补丁)
   - [分批继续大型游戏的翻译](#分批继续大型游戏的翻译)
   - [预览与共享样式](#预览与共享样式)
@@ -42,8 +42,7 @@
                └── ExampleGame.exe
    ```
 
-3. 在 AI 助手中打开此工作区并发送「处理 ExampleGame」。如果只需要攻略，可以发送「为 ExampleGame 生成攻略」。使用 `games/` 下的实际目录名。有多个版本时请注明版本，例如「为 ExampleGame 1.0 生成攻略」。
-4. 在浏览器中打开生成的攻略。使用仓库自带的 `config.json` 时，示例输出为 `games/ExampleGame/walkthrough/index.zh-cn.html`。
+3. 在 AI 助手中打开工作区并发送「处理 ExampleGame」。使用 `games/` 下的实际目录名，有多个版本时请注明版本。
 
 将新旧版本并列放在同一个 `original/` 目录下。工作流程会按需创建输出目录。
 
@@ -56,14 +55,13 @@
 | `game-import` | `$game-import PATH` | 导入一个本地版本 |
 | `game-analysis` | `$game-analysis ExampleGame` | 盘点本地源文件，检查本地化并审查证据 |
 | `game-translation` | `$game-translation ExampleGame` | 复用合适的本地化，或制作经过审核的补丁 |
-| `game-walkthrough` | `$game-walkthrough ExampleGame` | 生成指定语言的离线攻略 |
-| `game-validate` | `$game-validate ExampleGame walkthrough` | 验证指定类别的现有输出 |
-| `game-process` | `$game-process ExampleGame` | 执行分析、决定如何处理翻译、生成攻略并验证 |
+| `game-validate` | `$game-validate ExampleGame translation` | 验证指定类别的现有输出 |
+| `game-process` | `$game-process ExampleGame` | 执行分析、决定如何处理翻译、生成补丁并验证 |
 | `game-update` | `$game-update ExampleGame` | 比较所选版本并更新受影响的输出 |
 
-分析只收集静态证据并检查已有本地化。翻译和攻略可独立运行，优先使用兼容证据，仅在缺失或过期时补齐分析。明确要求端到端处理时才运行完整流程。翻译前置条件无法满足时，完整流程会暂停。验证可独立检查已有产物。
+分析只收集静态证据并检查已有本地化。翻译可独立运行，优先使用兼容证据，仅在缺失或过期时补齐分析。明确要求端到端处理时才运行完整流程。翻译前置条件无法满足时，完整流程会暂停。验证可独立检查已有产物。
 
-## 翻译与攻略
+## 翻译
 
 ### 本地化与补丁
 
@@ -82,19 +80,7 @@
 3. 每批结束后，运行 `python -m scripts.workspace translation ExampleGame --version 1.0`，再运行 `python -m scripts.workspace validate ExampleGame translation`。工作区会自动读取兼容的检查点。使用 `--translation-review PATH` 导入单独保存的审校批次。在 `translation/progress.zh-cn.json` 查看覆盖情况。
 4. 从下一个尚未覆盖的片段继续。仍有覆盖缺口或原文有待核实的条目时，将补丁标为部分完成。静态验证用于检查生成的补丁。完整覆盖还需要审核所选版本的对话及其他可翻译字符串。
 
-简体中文补丁使用 `translation/patch-manifest.zh-cn.json` 和 `translation/progress.zh-cn.json`。攻略的输出语言独立设置。术语存入与译文语言对应的 `context/glossary.<lang>.json`。同一游戏版本的各语言共用 `context/game-info.json`、`context/script-analysis.json` 和 `context/analysis-progress.json`。
-
-### 预览与共享样式
-
-使用共享模板 `templates/data/walkthrough/review.example.json`，将攻略用的审校备注保存到游戏的 `walkthrough/review.<lang>.json`。攻略命令会自动读取与所选源码及输出语言匹配的备注。使用 `--walkthrough-review PATH` 导入单独保存的备注。
-
-    python -m scripts.workspace preview
-    python -m scripts.workspace regenerate ExampleGame
-    python -m scripts.workspace regenerate --all
-
-可以在浏览器中直接打开 `templates/walkthrough/` 下的 `preview.en.html`、`preview.zh-cn.html` 或 `preview.zh-tw.html`。游戏攻略的打开方式相同。请将 HTML 文件保留在工作区的原目录，以便正确加载相对路径下的资源。重新生成 HTML 时会读取攻略源 JSON。HTML 嵌入经过安全序列化的数据副本，以支持离线使用。导出进度可以备份记录，并在文件地址、浏览器及兼容的游戏版本之间迁移。
-
-共享样式位于 `assets/css/styles.css`，交互逻辑位于 `assets/js/app.js`。刷新浏览器即可加载兼容的 CSS 和 JavaScript 更新。修改模板时，请更新 `templates/walkthrough/index.html` 和 `templates/VERSION`，并重新生成示例预览和指定游戏的 HTML。界面文案位于 `templates/walkthrough/messages.json`，通用翻译规范位于 `guidelines/localization.md`。
+简体中文补丁使用 `translation/patch-manifest.zh-cn.json` 和 `translation/progress.zh-cn.json`。术语存入与译文语言对应的 `context/glossary.<lang>.json`。同一游戏版本的各语言共用 `context/game-info.json`、`context/script-analysis.json` 和 `context/analysis-progress.json`。
 
 ## 命令行参考
 
@@ -122,26 +108,23 @@
 
 ### 输出语言和文件路径
 
-在 `config.json` 中将 `language.preferred` 设为 `en` 或 `eng`（英语）、`zh-CN`（简体中文）或 `zh-TW`（繁体中文）。首选语言未设置或不受支持时，工作区使用 `language.fallback`。备用语言默认为 `en`，且必须是受支持的语言。攻略数据始终保留原始选项文本，因此若设置 `preserveOriginalText`，其值必须为 `true`。旧版 `outputLanguage` 设置仍可使用。
+在 `config.json` 中将 `language.preferred` 设为 `en` 或 `eng`（英语）、`zh-CN`（简体中文）或 `zh-TW`（繁体中文）。首选语言未设置或不受支持时，工作区使用 `language.fallback`。备用语言默认为 `en`，且必须是受支持的语言。旧版 `outputLanguage` 设置仍可使用。
 
 ```json
 {
   "language": {
     "preferred": "zh-TW",
-    "fallback": "en",
-    "preserveOriginalText": true
+    "fallback": "en"
   }
 }
 ```
 
 `translationFilename` 用于设置新补丁的文件名。可以使用固定的 `.rpy` 文件名，也可以在模板中用 `{game}` 表示游戏名称，用 `{language}` 表示 Ren'Py 语言 ID。默认值为 `{game}_{language}.rpy`。重新生成已有补丁时，工作区使用补丁清单中保存的路径。
 
-此设置控制攻略文字、界面和报告的语言。游戏原文语言和简体中文补丁的目标语言分别确定。文件名中的语言后缀使用小写。
+此设置控制报告和术语表的语言。游戏原文语言和简体中文补丁的目标语言分别确定。文件名中的语言后缀使用小写。
 
 | 输出 | 英语 | 简体中文 | 繁体中文 |
 |---|---|---|---|
-| 攻略 | `walkthrough/index.en.html` | `walkthrough/index.zh-cn.html` | `walkthrough/index.zh-tw.html` |
-| 攻略源数据 | `walkthrough/choices.en.json` | `walkthrough/choices.zh-cn.json` | `walkthrough/choices.zh-tw.json` |
 | 处理报告 | `context/processing-report.en.md` | `context/processing-report.zh-cn.md` | `context/processing-report.zh-tw.md` |
 | 处理进度 | `context/processing-progress.en.json` | `context/processing-progress.zh-cn.json` | `context/processing-progress.zh-tw.json` |
 
@@ -151,17 +134,15 @@
 
     python -m scripts.workspace import "D:\Downloads\ExampleGame-1.0-pc.zip"
     python -m scripts.workspace translation ExampleGame --version 1.0 --translation-review PATH
-    python -m scripts.workspace walkthrough ExampleGame --version 1.0 --walkthrough-review PATH
     python -m scripts.workspace validate ExampleGame analysis
     python -m scripts.workspace validate ExampleGame translation
-    python -m scripts.workspace validate ExampleGame walkthrough
     python -m scripts.workspace validate ExampleGame
     python -m scripts.workspace compare ExampleGame --version 1.1
     python -m scripts.workspace update ExampleGame --version 1.1
 
 仅更新某项产物时，先比较版本，再把新版号传给对应的独立命令。显式运行 `update` 会执行完整流程并生成变更日志。
 
-验证检查指定类别的输出与源文件指纹，并写入验证报告。`PASS` 表示所列静态检查通过，`WARNING` 和 `UNVERIFIED` 标记尚待核实的范围，`SKIPPED` 记录主动跳过的项目。验证时无需重新生成攻略源数据。用 `status` 查看当前语言的处理进度。要继续中断的任务，请使用相同的游戏、版本和审核输入重新运行 `process`。已核实的源文件清单和兼容的补丁数据可以复用。执行更新时，工具会重新检查本地化、比较源文件哈希，并在游戏的 `backups/` 下备份被替换的版本相关输出。
+验证检查指定类别的输出与源文件指纹，并写入验证报告。`PASS` 表示所列静态检查通过，`WARNING` 和 `UNVERIFIED` 标记尚待核实的范围，`SKIPPED` 记录主动跳过的项目。用 `status` 查看当前语言的处理进度。要继续中断的任务，请使用相同的游戏、版本和审核输入重新运行 `process`。已核实的源文件清单和兼容的补丁数据可以复用。执行更新时，工具会重新检查本地化、比较源文件哈希，并在游戏的 `backups/` 下备份被替换的版本相关输出。
 
 ### 审核输入
 
@@ -172,9 +153,6 @@
 | 参数 | 所需字段与内容 |
 |---|---|
 | `--translation-review` | `sourceFingerprint`、以完整原文为键的 `strings`，以及包含 `id`、原始说话者与文本对、按同样顺序排列的译文的对话记录。可使用原文显式声明的 ID 或 `script-analysis.json` 中从匹配的编译脚本核实的 `compiledId`。其他 ID 需要提供可读翻译模板中的 `templateSource` 和对应对话的来源引用。 |
-| `--walkthrough-review` | `sourceFingerprint`、`outputLanguage` 和 `choices`。`choices` 以稳定的选择 ID 或选项 ID 为键，分别记录选择提示或选项文字。可选的 `routes`、`chapters`、`achievements`、`annotations` 用于提供有证据支持的攻略内容。 |
-
-来源引用包含相对于游戏脚本目录的 `file`、从 1 开始计数的 `line` 和可选的 `label`。章节包含 `id`、`title` 和 `choiceIds`。选项注释包含 `choiceId`、`optionId` 和 `evidence`，还可提供攻略数据架构中的 `recommendations`、`consequences` 或 `flags`。记录每项建议所依据的脚本证据，略过证据不足的判断。
 
 使用 `routes` 定义角色筛选。对于会增加角色好感，或开启、维持、关闭多人关系分支的选项，在 `recommendations` 中关联所有受影响的角色。共用同一个选项 ID，并引用相关脚本行。问答、面试和小游戏得分记录在 `consequences` 中。
 
@@ -218,11 +196,11 @@
 | `tests/fixtures/` | 用于测试的示例 Ren'Py 源文件和本地化 |
 | `games/` | 保存游戏版本、生成产物和私有备份 |
 
-Git 会忽略具体游戏的文件。加入忽略规则前已跟踪的文件仍会继续跟踪。请单独备份游戏目录、私有审核输入、生成文件和浏览器进度。
+Git 会忽略具体游戏的文件。加入忽略规则前已跟踪的文件仍会继续跟踪。请单独备份游戏目录、私有审核输入和生成文件。
 
 #### 模板结构
 
-示例位于 `templates/data/context/`、`templates/data/translation/` 和 `templates/data/walkthrough/`。文件名使用生成产物的基本名称，去掉语言后缀并以 `.example.json` 结尾。例如 `translation/review.example.json` 对应 `schemas/translation/review.schema.json` 和游戏的 `translation/review.zh-cn.json`。渲染模板仍位于 `templates/translation/`、`templates/walkthrough/` 和 `templates/documentation/`。攻略预览将选择示例与 `templates/walkthrough/preview-translations.json` 的本地化文本结合。共享 CSS 和 JavaScript 位于 `assets/`，设计指南位于 `templates/DESIGN.md`。
+数据示例位于 `templates/data/context/` 和 `templates/data/translation/`，按去除语言后缀的产物名称命名。文档和补丁模板位于 `templates/documentation/` 和 `templates/translation/`。
 
 使用 Node.js 22 或更新版本运行 `node --test tests/catalogue.test.mjs`。Python 测试也检查示例架构、导入及部署文件隔离。
 
@@ -238,7 +216,7 @@ Git 会忽略具体游戏的文件。加入忽略规则前已跟踪的文件仍�
 
 ### 验证
 
-初始配置通过了示例工作区测试和六项技能的文件头验证。英语与简体中文预览曾在 Chrome 中从磁盘直接打开，并通过了选项与路线筛选、主题切换、剧透显示和搜索、窄屏布局以及进度导入导出的检查。示例流程覆盖证据引用、跳过或生成补丁、按类别验证、从处理进度恢复，以及不同语言的独立输出。初始配置时，游戏库只包含 Git 占位文件。
+运行 `python -m unittest discover -s tests` 执行工作区测试。
 
 ### 验证范围与限制
 

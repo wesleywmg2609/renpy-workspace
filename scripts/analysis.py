@@ -1,7 +1,7 @@
-"""Collect and reuse static source evidence for localization and walkthroughs."""
+"""Collect and reuse static source evidence for game analysis and localization."""
 
 from .common import (LANGUAGES, ROOT, TRANSLATION_LANGUAGE, atomic_write, backup_existing,
-                     localized, read_json, safe_target, stable_id, template, validate_json,
+                     localized, now, read_json, safe_target, stable_id, template, validate_json,
                      version_for_fingerprint, write_json)
 from .compiled import recover_dialogue_ids
 from .extraction import readable_sources
@@ -9,9 +9,8 @@ from .localization import detect, source_script, translation_index
 from .renpy import parse_source
 from .routes import trace_named_flow
 from .source import compare
-from .walkthrough import now
 
-ANALYSIS_CACHE_VERSION = 15
+ANALYSIS_CACHE_VERSION = 16
 
 
 def analysis_path(game):
@@ -184,7 +183,7 @@ def ensure_analysis(game, entry, files, fingerprint, source_language=None, root=
                                pending=sum(unit["status"] == "partial" for unit in units))
     validate_json("game-info", info, root)
     if old_info and old_info.get("originalRoot") == entry["selection"] and prior:
-        for key in ("translationStatus", "walkthroughStatus", "validationStatus", "processingStatus"):
+        for key in ("translationStatus", "validationStatus", "processingStatus"):
             info[key] = old_info.get(key, info[key])
     else:
         backup_existing(info_path, game, workflow=workflow,

@@ -130,50 +130,11 @@ button:hover {
     letter-spacing: 0.04em;
 }
 
-.panel,
-.choice-card {
+.panel {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     padding: var(--space-4);
-}
-
-.choice-card {
-    margin-bottom: var(--space-3);
-}
-
-.choice-card[data-completed="true"] {
-    border-color: var(--border-strong);
-}
-
-.choice-original {
-    font-size: var(--font-md);
-    font-weight: 500;
-}
-
-.choice-translation {
-    color: var(--text-secondary);
-}
-
-.choice-recommended {
-    color: var(--success);
-}
-
-.choice-warning {
-    color: var(--warning);
-}
-
-.progress-track {
-    height: 4px;
-    background: var(--surface-raised);
-    border-radius: var(--radius-sm);
-    overflow: hidden;
-}
-
-.progress-fill {
-    height: 100%;
-    background: var(--accent);
-    transition: width var(--transition);
 }
 
 @media (max-width: 768px) {
@@ -208,110 +169,6 @@ button:hover {
     margin-top: var(--space-4);
 }
 
-.progress-panel {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-2) var(--space-5);
-    align-items: baseline;
-}
-
-.progress-panel .progress-track {
-    grid-column: 1 / -1;
-    grid-row: 3;
-}
-
-#completion-count {
-    grid-row: 2;
-    font: 600 var(--font-lg) var(--font-mono);
-}
-
-#selected-route {
-    grid-row: 2;
-}
-
-.filter-panel {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-2) var(--space-3);
-    margin-top: var(--space-4);
-}
-
-.filter-panel > label:not(:last-child) {
-    grid-row: 1;
-    font-size: var(--font-sm);
-    color: var(--text-secondary);
-}
-
-.filter-panel > label:last-child {
-    grid-column: 1 / -1;
-    padding-top: var(--space-1);
-}
-
-.chapter h2 {
-    font-size: var(--font-lg);
-    margin: var(--space-5) 0 var(--space-3);
-    overflow-wrap: anywhere;
-}
-
-.card-header,
-.page-footer {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-3);
-}
-
-.page-footer {
-    justify-content: flex-start;
-    border-top: 1px solid var(--border);
-    padding-top: var(--space-4);
-    margin-top: var(--space-5);
-}
-
-.card-header .complete {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    font-size: var(--font-sm);
-}
-
-.card-header .complete input {
-    flex: none;
-    margin: 0;
-}
-
-.option {
-    margin-top: var(--space-3);
-    padding: var(--space-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    overflow-wrap: anywhere;
-}
-
-.option-label {
-    display: flex;
-    gap: var(--space-2);
-    align-items: flex-start;
-    cursor: pointer;
-}
-
-.option-label input {
-    flex: 0 0 auto;
-    margin-top: var(--space-2);
-}
-
-.option-wording {
-    display: grid;
-    gap: var(--space-1);
-}
-
-.disclosure {
-    margin-top: var(--space-2);
-    font-size: var(--font-sm);
-    color: var(--text-secondary);
-}
-
 @media (min-width: 641px) {
     #theme-toggle {
         position: absolute;
@@ -323,28 +180,4 @@ button:hover {
     .page-header {
         padding-right: 9rem;
     }
-}
-
-@media (max-width: 640px) {
-    .filter-panel {
-        grid-template-columns: 1fr;
-    }
-
-    .filter-panel > label:not(:last-child) {
-        grid-row: auto;
-    }
-}
-
-.progress-panel > .metadata:first-child,
-#completion-count {
-    grid-column: 1;
-}
-
-.progress-panel > .metadata:not(:first-child),
-#selected-route {
-    grid-column: 2;
-}
-
-.progress-panel > .metadata {
-    grid-row: 1;
 }

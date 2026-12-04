@@ -12,7 +12,8 @@ NUMBER = r"(?:\d+(?:\.\d*)?|\.\d+)"
 TRANSITION = rf"[A-Za-z_]\w*(?:\s*\(\s*{NUMBER}(?:\s*,\s*{NUMBER})*\s*\))?"
 SAY = re.compile(
     rf"(?:([A-Za-z_]\w*)\s+)?({STRING})(?:\s+id\s+(\w+))?"
-    rf"(?:\s*\(\s*multiple\s*=\s*(?P<multiple>[2-9][0-9]*|1[0-9]+)\s*\))?"
+    rf"(?:\s*\(\s*(?:multiple\s*=\s*(?P<multiple>[2-9][0-9]*|1[0-9]+)"
+    rf"|what_style\s*=\s*(?P<what_style>'[A-Za-z_]\w*'|\"[A-Za-z_]\w*\"))\s*\))?"
     rf"(?:\s*with\s+({TRANSITION}))?(?:\s+(nointeract))?"
 )
 ASSIGN = re.compile(r"\$\s*([A-Za-z_]\w*)\s*(\+=|-=|=)\s*(.+)")
@@ -216,9 +217,11 @@ def parse_source(filename, text):
             unit = {"speaker": say[1], "text": value, "explicitId": say[3], "source": source}
             if say["multiple"]:
                 unit["multiple"] = say["multiple"]
-            if say[5]:
-                unit["transition"] = say[5]
-            if say[6] or line in menu_say_lines:
+            if say["what_style"]:
+                unit["what_style"] = say["what_style"][1:-1]
+            if say[6]:
+                unit["transition"] = say[6]
+            if say[7] or line in menu_say_lines:
                 unit["interact"] = False
             result["dialogue"].append(unit)
         elif flow:

@@ -180,38 +180,6 @@
             "status"
           ]
         },
-        "walkthrough": {
-          "type": "object",
-          "properties": {
-            "status": {
-              "enum": [
-                "pending",
-                "running",
-                "completed",
-                "reused",
-                "skipped",
-                "partial",
-                "failed",
-                "blocked",
-                "example",
-                "verified"
-              ]
-            },
-            "validationStatus": {
-              "enum": [
-                "pending",
-                "PASS",
-                "FAIL",
-                "WARNING",
-                "SKIPPED",
-                "UNVERIFIED"
-              ]
-            }
-          },
-          "required": [
-            "status"
-          ]
-        },
         "finalValidation": {
           "type": "object",
           "properties": {
@@ -250,7 +218,6 @@
         "analysis",
         "localizationDetection",
         "translation",
-        "walkthrough",
         "finalValidation"
       ]
     },

@@ -24,10 +24,6 @@ Game: {{GAME_TITLE}}
 
 {{TRANSLATION_UPDATES}}
 
-### Walkthrough Updates
-
-{{WALKTHROUGH_UPDATES}}
-
 ### Validation
 
 {{VALIDATION_RESULTS}}

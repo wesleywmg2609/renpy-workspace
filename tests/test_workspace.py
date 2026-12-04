@@ -20,8 +20,7 @@ from scripts.extraction import archive_scripts
 from scripts.localization import detect, translation_index
 from scripts.renpy import condition, parse_source
 from scripts.source import discover, inventory, select
-from scripts.translation import assert_translation
-from scripts.walkthrough import canonical_path, preview_data, render, verify_html
+from scripts.translation import assert_translation, normalize_thought
 from scripts.workflow import process, validate_outputs
 from scripts.workspace import arguments, run
 
@@ -80,7 +79,7 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertEqual(output_language(self.workspace), "zh-CN")
         path.write_text('{"outputLanguage":"../../zh"}', encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "Unsupported outputLanguage"):
-            run(arguments(["walkthrough", self.game.name]), self.workspace)
+            run(arguments(["analysis", self.game.name]), self.workspace)
         self.assertFalse((self.game / "context").exists())
 
     def test_preferred_output_language_and_fallback(self):
@@ -96,47 +95,35 @@ class FixtureWorkspace(unittest.TestCase):
                 }}), encoding="utf-8")
                 self.assertEqual(output_language(self.workspace), expected)
 
-    def test_process_skip_resume_and_language_coexistence(self):
+    def test_process_skip_resume_and_legacy_checkpoint(self):
         before = inventory(self.entry)
         first = self.process()
         self.assertIn(first["status"], {"completed", "partial"}, first)
+        self.assertEqual(set(first["validation"]), {"analysis", "translation"})
         self.assertEqual(first["validation"]["translation"]["status"], "SKIPPED")
         report = Path(first["report"]).read_text(encoding="utf-8")
         self.assertIn("| Translation | Skipped | SKIPPED | Reuse existing localization |", report)
-        self.assertIn("walkthrough/index.en.html", report)
-        self.assertNotIn("translation/game/tl/", report)
+        self.assertNotIn("Walkthrough", report)
         self.assertFalse((self.game / "translation").exists())
-        en = canonical_path(self.game, "en")
-        en_before = en.read_bytes()
-        self.process()
-        self.assertEqual(en_before, en.read_bytes())
-        second = self.process("zh-CN")
-        self.assertIn(second["status"], {"completed", "partial"}, second)
-        zh_data = read_json(canonical_path(self.game, "zh-CN"))
-        def first_choice(data):
-            return data["chapters"][0]["choices"][0]
-        self.assertEqual(first_choice(read_json(en))["id"], first_choice(zh_data)["id"])
-        self.assertEqual(first_choice(zh_data)["options"][0]["displayText"], "回应信号")
-        self.assertEqual(first_choice(zh_data)["options"][0]["translationSource"], "existing-game-localization")
-        self.assertEqual(en_before, en.read_bytes())
-        self.assertEqual(before, inventory(self.entry))
-        self.assertTrue((self.game / "context/processing-progress.zh-cn.json").is_file())
-        self.assertEqual(second["validation"]["analysis"]["status"], "PASS")
-        self.assertEqual(validate_outputs(self.game, "zh-CN", ("walkthrough",), self.workspace)[0]["status"], "PASS")
 
-        config = self.workspace / "config.json"
-        config.write_text('{"language":{"preferred":"zh-TW","fallback":"en","preserveOriginalText":true}}',
-                          encoding="utf-8")
-        zh_before = canonical_path(self.game, "zh-CN").read_bytes()
-        run(arguments(["process", self.game.name]), self.workspace)
-        tw = canonical_path(self.game, "zh-TW")
-        tw_data = read_json(tw)
-        self.assertEqual(tw_data["metadata"]["outputLanguage"], "zh-TW")
-        self.assertIsNone(first_choice(tw_data)["options"][0]["displayText"])
-        self.assertEqual(zh_before, canonical_path(self.game, "zh-CN").read_bytes())
-        self.assertEqual(en_before, en.read_bytes())
-        self.assertEqual(validate_outputs(self.game, "zh-TW", ("walkthrough",), self.workspace)[0]["status"], "WARNING")
-        self.assertIn(str(tw.with_name("index.zh-tw.html")), run(arguments(["regenerate", "--all"]), self.workspace))
+        path = Path(first["progress"])
+        legacy = read_json(path)
+        legacy["stages"]["walkthrough"] = {"status": "completed", "output": "walkthrough/index.en.html"}
+        path.write_text(json.dumps(legacy), encoding="utf-8")
+        legacy_bytes = path.read_bytes()
+        status = run(arguments(["status", self.game.name]), self.workspace)
+        self.assertNotIn("walkthrough", status["stages"])
+        self.assertEqual(path.read_bytes(), legacy_bytes)
+        with patch("scripts.analysis.readable_sources", side_effect=AssertionError("re-extracted sources")):
+            self.process()
+        self.assertNotIn("walkthrough", read_json(path)["stages"])
+        backup = next((self.game / "backups").glob("*/context/processing-progress.en.json"))
+        self.assertEqual(backup.read_bytes(), legacy_bytes)
+
+        self.process("zh-CN")
+        self.assertTrue((self.game / "context/processing-progress.zh-cn.json").is_file())
+        self.assertEqual(before, inventory(self.entry))
+        self.assertFalse((self.game / "walkthrough").exists())
 
     def test_translation_gate_and_reviewed_patch(self):
         for path in (self.original / "game/tl/schinese").glob("*.rpy"):
@@ -145,7 +132,6 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertEqual(first["status"], "blocked", first)
         self.assertFalse((self.game / "translation").exists())
         self.assertFalse((self.game / "walkthrough").exists())
-        self.assertIn(self.process(scope="walkthrough")["status"], {"completed", "partial"})
         self.assertFalse((self.game / "translation").exists())
         _, fingerprint = inventory(self.entry)
         review = {"sourceFingerprint": fingerprint, "strings": {
@@ -170,8 +156,7 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertIn(result["status"], {"completed", "partial"})
         report = Path(result["report"]).read_text(encoding="utf-8")
         self.assertIn("| Translation | Reused | PASS | translation/game/tl/schinese/harbor_港口_schinese.rpy |", report)
-        self.assertIn("| Walkthrough | Walkthrough choices (", report)
-        self.assertIn("walkthrough/index.en.html", report)
+        self.assertNotIn("Walkthrough", report)
 
         legacy = script.replace("# Generated by Ren'Py Workspace.", "# Generated by Visual Novel Workspace.", 1)
         script_path.write_text(legacy, encoding="utf-8")
@@ -368,8 +353,6 @@ class FixtureWorkspace(unittest.TestCase):
 
     def test_update_invalidates_affected_sources(self):
         self.process()
-        path = canonical_path(self.game, "en")
-        before = path.read_bytes()
         second = self.game / "original/Second"
         shutil.copytree(FIXTURE, second)
         (second / "game/options.rpy").write_text('define config.version = "2.0"\n', encoding="utf-8")
@@ -378,12 +361,7 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertIn(result["status"], {"completed", "partial"}, result)
         self.assertIn("options.rpy", result["changes"]["changed"])
         self.assertIn("script.rpy", result["changes"]["unchanged"])
-        self.assertEqual(read_json(path)["game"]["version"], "2.0")
-        backup = next((self.game / "backups").glob("*/walkthrough/choices.en.json"))
-        self.assertEqual(backup.read_bytes(), before)
-        manifest = read_json(backup.parents[1] / "manifest.json")
-        self.assertEqual((manifest["releaseVersion"], manifest["language"], manifest["workflow"]), ("1.0", "en", "update"))
-        self.assertEqual(manifest["files"]["walkthrough/choices.en.json"], digest(backup))
+        self.assertEqual(read_json(self.game / "context/game-info.json")["gameVersion"], "2.0")
         analyzed = next((self.game / "backups").glob("*/context/script-analysis.json"))
         manifest = read_json(analyzed.parents[1] / "manifest.json")
         self.assertEqual((manifest["releaseVersion"], manifest["language"], manifest["workflow"]), ("1.0", None, "update"))
@@ -421,6 +399,7 @@ class FixtureWorkspace(unittest.TestCase):
             handle.write(r'    keeper "Try  the \“metric\” system: 90\%." with dissolve' + '\n')
             handle.write('    keeper "Together." (multiple=2) with dissolve\n')
             handle.write('    "At once." (multiple=2)\n')
+            handle.write("    keeper \"*Nods* Qué bien.\" (what_style='foreign') with dissolve\n")
         lines = source.read_text(encoding="utf-8").splitlines()
         renpy = types.ModuleType("renpy")
         ast = types.ModuleType("renpy.ast")
@@ -437,18 +416,20 @@ class FixtureWorkspace(unittest.TestCase):
             (first_line, None, original, True, "dissolve"),
             (first_line + 1, None, original, True, "Dissolve (.75)"),
             (menu_line, "keeper", "Stay?", False, None),
-            (len(lines) - 2, "keeper", "Try the “metric” system: 90%%.", True, "dissolve"),
-            (len(lines) - 1, "keeper", "Together.", True, "dissolve"),
-            (len(lines), None, "At once.", True, None),
+            (len(lines) - 3, "keeper", "Try the “metric” system: 90%%.", True, "dissolve"),
+            (len(lines) - 2, "keeper", "Together.", True, "dissolve"),
+            (len(lines) - 1, None, "At once.", True, None),
+            (len(lines), "keeper", "*Nods* Qué bien.", True, "dissolve"),
         ):
             node = ast.TranslateSay()
             node.with_ = transition
             node.filename, node.linenumber = "game/script.rpy", line
             node.identifier, node.language = f"light_{line}", None
             node.who, node.what, node.interact = speaker, what, interact
-            if line >= len(lines) - 1:
+            if line >= len(lines) - 2:
                 node.arguments = parameter.ArgumentInfo()
-                node.arguments.arguments = [("multiple", ast.PyExpr("2"))]
+                argument = ("what_style", "'foreign'") if line == len(lines) else ("multiple", "2")
+                node.arguments.arguments = [(argument[0], ast.PyExpr(argument[1]))]
             records.append(node)
         with patch.dict(sys.modules, {"renpy": renpy, "renpy.ast": ast, "renpy.parameter": parameter}):
             payload = zlib.compress(pickle.dumps(({}, records), protocol=4))
@@ -457,7 +438,7 @@ class FixtureWorkspace(unittest.TestCase):
 
         self.process(scope="analysis")
         evidence = read_json(analysis_path(self.game))
-        self.assertEqual([unit["compiledId"] for unit in evidence["scripts"]["script.rpy"]["dialogue"][-6:]],
+        self.assertEqual([unit["compiledId"] for unit in evidence["scripts"]["script.rpy"]["dialogue"][-7:]],
                          [node.identifier for node in records])
         rows = [
             {"id": records[1].identifier, "original": [[None, original]], "translated": ["光线渐渐暗了。"]},
@@ -465,6 +446,8 @@ class FixtureWorkspace(unittest.TestCase):
             {"id": records[3].identifier, "original": [["keeper", "Try the “metric” system: 90%%."]], "translated": ["试试公制，90%%。"]},
             {"id": records[4].identifier, "original": [["keeper", "Together."]], "translated": ["一起。"]},
             {"id": records[5].identifier, "original": [[None, "At once."]], "translated": ["马上。"]},
+            {"id": records[6].identifier, "original": [["keeper", "*Nods* Qué bien."]],
+             "translated": ["（点头）Qué bien."]},
         ]
         review = {"sourceFingerprint": evidence["sourceFingerprint"], "dialogue": rows}
         patch_result = self.process(scope="translation", translation_review=review)
@@ -477,6 +460,7 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertIn('    keeper "试试公制，90%%。" with dissolve', output)
         self.assertIn('    keeper "一起。" (multiple=2) with dissolve', output)
         self.assertIn('    "马上。" (multiple=2)', output)
+        self.assertIn('    keeper "（点头）Qué bien." (what_style="foreign") with dissolve', output)
 
         with source.open("a", encoding="utf-8") as handle:
             handle.write("# Changed readable source\n")
@@ -516,7 +500,7 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertEqual(evidence_path.read_bytes(), before)
 
 
-    def test_analysis_leaves_translation_and_walkthrough_artifacts_alone(self):
+    def test_analysis_leaves_translation_artifacts_alone(self):
         source = self.original / "game/tl/schinese/story.rpy"
         source.unlink()
         self.assertEqual(self.process(scope="analysis")["status"], "completed")
@@ -542,18 +526,16 @@ class FixtureWorkspace(unittest.TestCase):
         with patch("scripts.analysis.readable_sources", side_effect=AssertionError("re-extracted sources")), patch(
                 "scripts.analysis.detect", side_effect=AssertionError("redetected localization")):
             self.assertEqual(self.process(scope="translation")["status"], "skipped")
-            self.assertEqual(self.process("zh-CN", "walkthrough")["validation"]["status"], "PASS")
         self.assertEqual(before, {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in paths})
         self.assertFalse((self.game / "translation").exists())
-        self.assertTrue(canonical_path(self.game, "zh-CN").is_file())
 
     def test_downstream_reuses_analysis_with_reported_source_gaps(self):
         (self.original / "game/opaque.rpyc").write_bytes(b"unsupported fixture")
         self.assertEqual(self.process(scope="analysis")["status"], "partial")
         with patch("scripts.analysis.readable_sources", side_effect=AssertionError("re-extracted sources")):
-            result = self.process(scope="walkthrough")
-        self.assertEqual(result["status"], "partial")
-        self.assertEqual(result["validation"]["status"], "WARNING")
+            result = self.process(scope="translation")
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(read_json(self.game / "context/game-info.json")["analysisStatus"], "partial")
 
     def test_downstream_repairs_missing_stale_and_interrupted_analysis(self):
         context = self.game / "context"
@@ -561,19 +543,19 @@ class FixtureWorkspace(unittest.TestCase):
         progress = context / "analysis-progress.json"
         progress.unlink()
         with patch("scripts.analysis.readable_sources", side_effect=AssertionError("re-extracted sources")):
-            self.process(scope="walkthrough")
+            self.process(scope="translation")
         incomplete = read_json(progress)
         incomplete["units"].clear()
         progress.write_text(json.dumps(incomplete), encoding="utf-8")
         with patch("scripts.analysis.readable_sources", side_effect=AssertionError("re-extracted sources")):
-            self.process(scope="walkthrough")
+            self.process(scope="translation")
         self.assertEqual(len(read_json(progress)["units"]), len(inventory(self.entry)[0]))
 
         analysis = analysis_path(self.game)
         stale = read_json(analysis)
         stale["formatVersion"] -= 1
         analysis.write_text(json.dumps(stale), encoding="utf-8")
-        self.process(scope="walkthrough")
+        self.process(scope="translation")
         self.assertGreater(read_json(analysis)["formatVersion"], stale["formatVersion"])
 
         source = self.original / "game/script.rpy"
@@ -583,45 +565,14 @@ class FixtureWorkspace(unittest.TestCase):
         marker = context / ".analysis-pending"
         with patch("scripts.analysis.recover_dialogue_ids", side_effect=RuntimeError("interrupted")):
             with self.assertRaisesRegex(RuntimeError, "interrupted"):
-                self.process(scope="walkthrough")
+                self.process(scope="translation")
         self.assertTrue(marker.exists())
         snapshot.unlink()
-        self.process(scope="walkthrough")
+        self.process(scope="translation")
         self.assertFalse(marker.exists())
         _, fingerprint = inventory(self.entry)
         self.assertEqual(read_json(analysis)["sourceFingerprint"], fingerprint)
         self.assertTrue(snapshot.read_text(encoding="utf-8").endswith("# Changed source\n"))
-        self.assertEqual(read_json(canonical_path(self.game, "en"))["metadata"]["sourceFingerprint"], fingerprint)
-
-    def test_compatible_patch_updates_chinese_review_wording(self):
-        (self.original / "game/tl/schinese/story.rpy").unlink()
-        self.process(scope="analysis")
-        analysis = read_json(analysis_path(self.game))
-        options = [item for choices in analysis["scripts"]["script.rpy"]["choices"] for item in choices["options"]]
-        review = {"sourceFingerprint": analysis["sourceFingerprint"], "outputLanguage": "zh-CN",
-                  "choices": {item["id"]: "攻略用语" for item in options},
-                  "chapters": [{"id": "signal", "title": "信号塔",
-                                "choiceIds": [analysis["scripts"]["script.rpy"]["choices"][0]["id"]]}]}
-        self.process("zh-CN", "walkthrough", walkthrough_review=review)
-        review_path = self.game / "walkthrough/review.zh-cn.json"
-        saved = read_json(review_path)
-        self.assertEqual(saved["schemaVersion"], "1.0.0")
-        self.assertEqual(saved["choices"], review["choices"])
-        legacy = review_path.with_name("notes.zh-cn.json")
-        review_path.rename(legacy)
-        self.process("zh-CN", "walkthrough")
-        self.assertEqual(read_json(review_path), saved)
-        self.assertEqual(read_json(legacy), saved)
-        before = read_json(canonical_path(self.game, "zh-CN"))
-        self.assertEqual(before["chapters"][0]["choices"][0]["options"][0]["displayText"], "攻略用语")
-        self.process("zh-CN", "translation", translation_review={
-            "sourceFingerprint": analysis["sourceFingerprint"], "strings": {"Answer the signal": "回应信号"},
-        })
-        self.process("zh-CN", "walkthrough")
-        after = read_json(canonical_path(self.game, "zh-CN"))
-        self.assertEqual(after["chapters"][0]["title"], "信号塔")
-        self.assertEqual(after["chapters"][0]["choices"][0]["options"][0]["displayText"], "回应信号")
-        self.assertEqual(after["chapters"][0]["choices"][0]["options"][1]["displayText"], "攻略用语")
 
     def test_compiled_script_with_trusted_export(self):
         original = self.original / "game/script.rpy"
@@ -648,7 +599,17 @@ class FixtureWorkspace(unittest.TestCase):
 
 
 class SharedTests(unittest.TestCase):
-    def test_templates_schemas_and_embedded_data(self):
+
+    def test_normalize_chinese_thought_cues(self):
+        self.assertEqual(normalize_thought("*Sighs* (Time to go.)", "*叹气* (该走了。)"),
+                         "*叹气* （该走了。）")
+        self.assertEqual(normalize_thought("(Think, [name].)", "{i}(好好想想，[name]。){/i}"),
+                         "{i}（好好想想，[name]。）{/i}")
+        self.assertEqual(normalize_thought("(That's a thought.)", "（这是一个想法。）"), "（这是一个想法。）")
+        self.assertEqual(normalize_thought("Use the item (optional).", "使用道具 (可选)。"), "使用道具 (可选)。")
+        self.assertEqual(normalize_thought("(I should go.)", "我该走了。"), "我该走了。")
+
+    def test_templates_and_schemas(self):
         directory = ROOT / "templates/data"
         self.assertEqual({path.relative_to(directory).as_posix() for path in directory.rglob("*.json")},
                          {f"{name}.example.json" for name in ARTIFACT_PATHS.values()})
@@ -659,16 +620,6 @@ class SharedTests(unittest.TestCase):
         self.assertTrue((FIXTURE / "game/tl/schinese/story.rpy").is_file())
         for schema in ARTIFACT_PATHS:
             validate_json(schema, template(schema))
-        for language in ("en", "zh-CN", "zh-TW"):
-            data = preview_data(language)
-            filename = ROOT / f"templates/walkthrough/preview.{language.lower()}.html"
-            verify_html(filename.read_text(encoding="utf-8"), data, filename)
-            data["game"]["title"] = "<script>test</script>"
-            data["chapters"][0]["choices"][0]["prompt"]["original"] = "</script><script>test</script>"
-            html = render(data, filename)
-            self.assertNotIn("<script>test</script>", html)
-            verify_html(html, data, filename)
-            self.assertIn("../../assets/css/styles.css", html)
 
     def test_documented_example_links_resolve(self):
         documents = list(ROOT.glob("README*.md"))
@@ -677,7 +628,6 @@ class SharedTests(unittest.TestCase):
         for document in documents:
             references.update(re.findall(r"templates/data/[a-z0-9_./-]+\.json", document.read_text(encoding="utf-8")))
         self.assertIn("templates/data/translation/review.example.json", references)
-        self.assertIn("templates/data/walkthrough/review.example.json", references)
         for reference in references:
             self.assertTrue((ROOT / reference).is_file(), reference)
 
@@ -802,9 +752,9 @@ label start:
 
     def test_gitignore(self):
         files = ["games/Example/original/game/script.rpy", "games/Example/context/game-info.json",
-                 "games/Example/translation/game/tl/schinese/a.rpy", "games/Example/walkthrough/index.en.html",
+                 "games/Example/translation/game/tl/schinese/a.rpy",
                  "games/Example/backups/20261201-143000/manifest.json"]
         for path in files:
             self.assertEqual(subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT).returncode, 0, path)
-        for path in ("games/.gitkeep", "templates/walkthrough/index.html", "tests/fixtures/moon-harbor/game/script.rpy"):
+        for path in ("games/.gitkeep", "templates/documentation/processing-report.md", "tests/fixtures/moon-harbor/game/script.rpy"):
             self.assertEqual(subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT).returncode, 1, path)
