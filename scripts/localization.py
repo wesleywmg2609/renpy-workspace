@@ -12,6 +12,9 @@ PAIR = re.compile(
     re.M,
 )
 HAN = re.compile(r"[\u3400-\u9fff]")
+PUNCTUATION_DIALOGUE = re.compile(r"(?:\[[A-Za-z_]\w*(?:![A-Za-z]+)?\]|[.?!\s])+")
+SOURCE_ELLIPSIS = re.compile(r"\.(?:[ \t]*\.){2}[ \t]*")
+CHINESE_PUNCTUATION = str.maketrans("?!", "？！")
 SIMPLIFIED = set("这们说过进见让对话选项关系开关发觉边还为与没个从里时点后书车门东买卖长听艺欢学乐")
 TRADITIONAL = set("這們說過進見讓對話選項關係開關發覺邊還為與沒個從裡時點後書車門東買賣長聽藝歡學樂")
 VARIANTS = {
@@ -82,13 +85,33 @@ def actual_chinese(value):
     return isinstance(value, str) and bool(HAN.search(value))
 
 
+def localized_dialogue_block(block):
+    originals, translations = block["original"], block["translated"]
+    if not originals or len(originals) != len(translations):
+        return False
+    for original, translated in zip(originals, translations, strict=True):
+        source, target = original[1], translated[1]
+        if actual_chinese(target):
+            continue
+        if not PUNCTUATION_DIALOGUE.fullmatch(source):
+            return False
+        # Convert visible punctuation while leaving Ren'Py interpolation intact.
+        visible = re.split(r"(\[[^\[\]]+\])", source)
+        expected = "".join(
+            part if index % 2 else SOURCE_ELLIPSIS.sub("……", part).translate(CHINESE_PUNCTUATION)
+            for index, part in enumerate(visible)
+        )
+        if expected == source or target != expected:
+            return False
+    return True
+
+
 def covered_dialogue(data, dialogue):
     counts = defaultdict(int)
     explicit_ids = {unit["explicitId"] for unit in dialogue if unit["explicitId"]}
     for identity, block in data.get("dialogue", {}).items():
         before = block["original"]
-        after = block["translated"]
-        if len(before) == len(after) and all(actual_chinese(line[1]) for line in after):
+        if localized_dialogue_block(block):
             for speaker, text, explicit in before:
                 counts[speaker, text, explicit or (identity if identity in explicit_ids else None)] += 1
     result = 0

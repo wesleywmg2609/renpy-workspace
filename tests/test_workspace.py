@@ -17,7 +17,7 @@ from scripts.analysis import analysis_path
 from scripts.common import ARTIFACT_PATHS, ROOT, backup_existing, digest, game_lock, output_language, read_json, safe_target, template, validate_json
 from scripts.compiled import HEADER
 from scripts.extraction import archive_scripts
-from scripts.localization import detect, translation_index
+from scripts.localization import detect, localized_dialogue_block, translation_index
 from scripts.renpy import condition, parse_source
 from scripts.source import discover, inventory, select
 from scripts.translation import assert_translation, normalize_thought
@@ -69,6 +69,25 @@ class FixtureWorkspace(unittest.TestCase):
         local.unlink()
         compiled.unlink()
         self.assertEqual(inventory(select(self.game)), before)
+
+    def test_inventory_excludes_marked_test_patches_for_selected_release(self):
+        before = inventory(self.entry)
+        game = self.original / "game"
+        local = game / "tl/schinese/test_patch.rpy"
+        local.write_text("# Test patch", encoding="utf-8")
+        local.with_suffix(".rpyc").write_bytes(b"compiled test patch")
+        config = self.game / "test-patches.json"
+        config.write_text(
+            json.dumps({self.entry["selection"]: ["tl/schinese/test_patch.rpy"]}), encoding="utf-8")
+
+        selected = select(self.game)
+        self.assertEqual(inventory(selected), before)
+        self.assertTrue(local.is_file())
+        self.assertTrue(local.with_suffix(".rpyc").is_file())
+        self.assertIn("tl/schinese/story.rpy", inventory(selected)[0])
+
+        config.write_text(json.dumps({"Other Release": ["tl/schinese/test_patch.rpy"]}), encoding="utf-8")
+        self.assertIn("tl/schinese/test_patch.rpy", inventory(select(self.game))[0])
 
     def test_english_default_and_invalid_config(self):
         path = self.workspace / "config.json"
@@ -669,6 +688,19 @@ class SharedTests(unittest.TestCase):
         self.assertEqual(index["chinese"]["conflicts"], [])
         self.assertEqual(index["chinese"]["dialogue"], {})
         self.assertEqual(index["chinese"]["strings"], {"Continue": "继续"})
+
+    def test_localization_recognizes_punctuation_only_dialogue(self):
+        examples = (
+            (". . . !!!", "……！！！", True),
+            ("[mc!u]?", "[mc!u]？", True),
+            ("[mc!u]?", "[name]？", False),
+            ("[mc]?", "[mc]?", False),
+            ("Are you sure?", "Are you sure？", False),
+        )
+        for source, target, expected in examples:
+            with self.subTest(source=source, target=target):
+                block = {"original": [["mc", source, None]], "translated": [["mc", target, None]]}
+                self.assertEqual(localized_dialogue_block(block), expected)
 
     def test_localization_content_and_variants(self):
         base = parse_source("script.rpy", (FIXTURE / "game/script.rpy").read_text(encoding="utf-8-sig"))

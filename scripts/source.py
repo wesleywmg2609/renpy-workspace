@@ -1,7 +1,7 @@
 """Read-only Ren'Py discovery and script inventory."""
 import os
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from .common import digest, read_json, safe_target, stable_id
 
@@ -93,7 +93,27 @@ def select(game, selection=None):
     entry = matches[0]
     if entry["version"] is None and not selection:
         raise ValueError(f"Version metadata unavailable. Confirm with --version {entry['selection']}")
-    return entry
+    return {**entry, "testPatchScripts": test_patch_scripts(game, entry["selection"])}
+
+
+def test_patch_scripts(game, selection):
+    """Identify the exact scripts the user copied into this release for testing."""
+    path = safe_target(game / "test-patches.json", game)
+    if not path.is_file():
+        return set()
+    releases = read_json(path)
+    if not isinstance(releases, dict) or not isinstance(scripts := releases.get(selection, []), list):
+        raise ValueError("Test patches must be listed by release.")
+    excluded = set()
+    for name in scripts:
+        if not isinstance(name, str):
+            raise ValueError("Test patch paths must be relative .rpy files under game/tl.")
+        path = PurePosixPath(name)
+        if (len(path.parts) < 3 or path.parts[0] != "tl" or path.suffix.lower() != ".rpy"
+                or ".." in path.parts or path.as_posix() != name or any(char in name for char in "\\:\0")):
+            raise ValueError("Test patch paths must be relative .rpy files under game/tl.")
+        excluded.update((name.casefold(), path.with_suffix(".rpyc").as_posix().casefold()))
+    return excluded
 
 
 def attach_export(game, entry, source_export):
@@ -109,7 +129,9 @@ def attach_export(game, entry, source_export):
 
 def inventory(entry):
     directory = entry["path"] / "game"
-    entries = {path.relative_to(directory).as_posix(): digest(path) for path in script_paths(directory)}
+    excluded = entry.get("testPatchScripts", ())
+    entries = {name: digest(path) for path in script_paths(directory)
+               if (name := path.relative_to(directory).as_posix()).casefold() not in excluded}
     if entry.get("export"):
         export = entry["export"]
         entries.update({SOURCE_EXPORT_PREFIX + path.relative_to(export).as_posix(): digest(path)

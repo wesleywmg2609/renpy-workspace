@@ -348,13 +348,13 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *, work
     if built["conflicts"] or built["strings"] != strings or set(built["dialogue"]) != set(preserved):
         raise ValueError("Generated patch could not be parsed back safely.")
     dialogue = [item for script_data in analysis["scripts"].values() for item in script_data["dialogue"]]
-    from .localization import actual_chinese, covered_dialogue
+    from .localization import actual_chinese, covered_dialogue, localized_dialogue_block
     checked_strings = set(strings) | {old for old, new in index["strings"].items() if actual_chinese(new)}
     translated_lines = { (item["source"]["file"], item["source"]["line"])
                          for _, statements in reviewed_dialogue(analysis, preserved.values()) for item, _ in statements}
     if checkpoint:
         existing_ids = {identity for identity, block in index["dialogue"].items()
-                        if block["translated"] and all(actual_chinese(line[1]) for line in block["translated"])}
+                        if localized_dialogue_block(block)}
         existing_lines = {(item["source"]["file"], item["source"]["line"]) for item in dialogue
                           if any(item.get(key) in existing_ids for key in ("explicitId", "compiledId", "compiledAlternate"))}
         check_reviewed_replays(game, analysis, checkpoint, checked_strings, translated_lines | existing_lines)
