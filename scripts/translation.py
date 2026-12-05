@@ -403,6 +403,7 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
             "            _ws_group.add(_ws_cjk_font, _ws_mark, _ws_mark)",
             "        _ws_group.add(_ws_base_font, None, None)",
             "        _ws_cjk_groups[_ws_base_font] = _ws_group",
+            "    config.font_name_map.update(_ws_cjk_groups)",
         ))
     if thought_chars:
         char_list = ", ".join(quote(name) for name in thought_chars)
@@ -427,12 +428,6 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
                 '                _ws_char.what_suffix = "）"',
             ))
         lines.extend(("", "    def _ws_disable_cjk_fonts():"))
-        if include_font_remap:
-            lines.extend((
-                "        for _base, _group in _ws_cjk_groups.items():",
-                "            if config.font_name_map.get(_base) is _group:",
-                "                del config.font_name_map[_base]",
-            ))
         if thought_chars:
             lines.extend((
                 "        for _ws_name, (_ws_pre, _ws_suf) in _ws_thought_originals.items():",
@@ -441,6 +436,8 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
                 "                _ws_char.what_prefix = _ws_pre",
                 "                _ws_char.what_suffix = _ws_suf",
             ))
+        else:
+            lines.append("        pass")
         lines.extend((
             "",
             f"    if _preferences.language == {quote(target)}:",

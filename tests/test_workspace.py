@@ -762,6 +762,7 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertIn('"DejaVuSans.ttf"', script_text)
         self.assertIn("translate schinese python:", script_text)
         self.assertIn("translate None python:", script_text)
+        self.assertNotIn("del config.font_name_map", script_text)
         self.assertIn('_ws_char.what_prefix = "（"', script_text)
         self.assertIn('old "Are you sure you want to quit?"', script_text)
         self.assertIn('new "确定要退出游戏吗？"', script_text)
