@@ -9,3 +9,4 @@
 - For every JSON artifact added under a game's `context/` or `translation/` directory, add a schema under the matching `schemas/` directory and an example under `templates/data/`. Use the artifact basename without a language suffix. For a collection of files named by ID or hash, register one schema and example for the collection.
 - Keep catalogue code and public configuration in `website/`. Deploy only the public file list in `.github/prepare_pages.py`. Keep game contexts, unpublished artifacts, and credentials out of the Pages package.
 - Keep file-level backups under each game's private `backups/` directory. Verify backup bytes before replacing protected outputs and preserve historical snapshots.
+- When changing workspace CLI commands, workflows, or verification rules, update any affected skill under `.agents/skills/` and its references to match.

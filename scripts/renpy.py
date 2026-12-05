@@ -11,7 +11,7 @@ OPTION = re.compile(rf"({STRING})(?:\s+if\s+(.+?))?\s*:")
 NUMBER = r"(?:\d+(?:\.\d*)?|\.\d+)"
 TRANSITION = rf"[A-Za-z_]\w*(?:\s*\(\s*{NUMBER}(?:\s*,\s*{NUMBER})*\s*\))?"
 SAY = re.compile(
-    rf"(?:([A-Za-z_]\w*)\s+)?({STRING})(?:\s+id\s+(\w+))?"
+    rf"(?:([A-Za-z_]\w*|{STRING})\s+)?({STRING})(?:\s+id\s+(\w+))?"
     rf"(?:\s*\(\s*(?:multiple\s*=\s*(?P<multiple>[2-9][0-9]*|1[0-9]+)"
     rf"|what_style\s*=\s*(?P<what_style>'[A-Za-z_]\w*'|\"[A-Za-z_]\w*\"))\s*\))?"
     rf"(?:\s*with\s+({TRANSITION}))?(?:\s+(nointeract))?"
@@ -32,8 +32,8 @@ def literal(text):
 def dialogue_literal(text):
     # The Ren'Py lexer collapses literal spaces before expanding escapes.
     text = re.sub(r" {2,}", " ", text)
-    # Ren'Py strips quote escapes and doubles escaped percent signs for interpolation.
-    unescaped = re.sub(r"\\(%|[“”‘’])|\\.", lambda m: "%%" if m[1] == "%" else m[1] or m[0], text)
+    # Ren'Py strips quote/space escapes and doubles escaped percent signs for interpolation.
+    unescaped = re.sub(r"\\(%|[“”‘’ ])|\\.", lambda m: "%%" if m[1] == "%" else m[1] or m[0], text)
     return literal(unescaped)
 
 
@@ -84,7 +84,9 @@ def parse_source(filename, text):
     rows = script_lines(text)
     translatable = re.compile(rf"(?<!\w)__?\(\s*({STRING})\s*\)")
     input_prompt = re.compile(rf"(?<![\w.])renpy\.input\(\s*({STRING})\s*(?=[,)])")
-    strings = {value for _, _, line in rows for pattern in (translatable, input_prompt)
+    screen_label = re.compile(rf"^(?:textbutton|label)\s+\(?\s*({STRING})\s*\)?(?=[:\s]|$)")
+    tagged_text = re.compile(r'("(?:\\.|[^"\\])*\{color=[^}]+\}(?:\\.|[^"\\])*")')
+    strings = {value for _, _, line in rows for pattern in (translatable, input_prompt, screen_label, tagged_text)
                for match in pattern.finditer(line) if isinstance(value := literal(match[1]), str)}
     caption_lines = set()
     menu_say_lines = set()
@@ -217,6 +219,8 @@ def parse_source(filename, text):
             continue
         say, flow = SAY.fullmatch(code), FLOW.fullmatch(code)
         if say and isinstance(value := dialogue_literal(say[2]), str):
+            if say[1] and say[1][0] in {'"', "'"} and isinstance(speaker_text := literal(say[1]), str):
+                strings.add(speaker_text)
             unit = {"speaker": say[1], "text": value, "explicitId": say[3], "source": source}
             if say["multiple"]:
                 unit["multiple"] = say["multiple"]

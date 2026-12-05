@@ -4,6 +4,8 @@
 
 在本地分析 Ren'Py 视觉小说、检查游戏已有的本地化、制作经过审核的简体中文补丁。
 
+[在 GitHub Pages 查看公开补丁目录](https://wesleywmg2609.github.io/renpy-workspace/)
+
 ## 目录
 
 - [快速入门](#快速入门)
@@ -19,7 +21,6 @@
   - [独立命令](#独立命令)
   - [审核输入](#审核输入)
 - [项目参考](#项目参考)
-  - [公开补丁目录](#公开补丁目录)
   - [仓库结构](#仓库结构)
   - [备份与恢复](#备份与恢复)
   - [验证](#验证)
@@ -174,12 +175,6 @@
 ```
 
 ## 项目参考
-
-### 公开补丁目录
-
-[在 GitHub Pages 查看公开补丁目录](https://wesleywmg2609.github.io/renpy-workspace/)
-
-在 Google Cloud 项目中启用 Drive API，创建公共 API 密钥，并限制其仅用于 Drive API 及网站来源。将 Drive 文件夹设为「知道链接的任何人」可查看，在 `website/config.mjs` 填写文件夹 ID、可选的资源密钥与公共 API 密钥。在 GitHub 的 **Settings → Pages** 中选择 **GitHub Actions** 后部署。手动将 ZIP 上传到 Drive 的 `游戏/版本/语言.zip`，并可按游戏提供 `metadata.json`。网站刷新时会读取最新文件。详细的配置、目录结构、配额和发布说明见[公开补丁目录指南](guidelines/patch-catalogue.md)。
 
 ### 仓库结构
 

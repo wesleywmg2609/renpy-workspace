@@ -93,6 +93,7 @@ Context determines appropriate wording.
 - Preserve established name translations.
 - Avoid translating the same name differently across chapters.
 - Preserve original names when localization would be inappropriate.
+- Keep game titles in their original language by default (in window titles, menus, disclaimers, and references) unless an explicit localized title is requested.
 - Record important terminology decisions.
 - Maintain consistent forms of address.
 - Review the names and labels displayed above dialogue for every translated scene, including narrators, announcements, system messages, and alternate speaker labels. Use the same localized names in dialogue and related interface text.
@@ -103,6 +104,7 @@ Context determines appropriate wording.
 
 ### Menus and Interface
 
+- Complete all menu and interface screens first (main menu, navigation, preferences, save/load, history, help, about, changelog, gallery, stats, HUD, and character display names) in the initial batch before translating story dialogue, so the full UI can be verified upfront.
 - Review all editable player-facing text on each screen in scope, including headings, buttons, descriptions, prompts, notices, and credits. Check the active screen declaration to distinguish rendered text from lettering embedded in artwork.
 - Localize credits headings and prose. Preserve credited names, usernames, links, and dynamic version or license values.
 

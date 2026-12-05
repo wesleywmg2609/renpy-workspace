@@ -519,6 +519,24 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertEqual(evidence_path.read_bytes(), before)
 
 
+    def test_analysis_prunes_stale_source_snapshots(self):
+        source = self.original / "game/tl/schinese/story.rpy"
+        snapshots = self.game / "context/extracted-scripts"
+        translated = snapshots / "tl/schinese/story.rpy"
+        self.process(scope="analysis")
+        self.assertTrue(translated.is_file())
+
+        source.unlink()
+        self.assertEqual(self.process(scope="analysis")["status"], "completed")
+        self.assertFalse(translated.exists())
+
+        translated.write_text("# Old snapshot", encoding="utf-8")
+        self.assertEqual(self.process(scope="analysis")["status"], "reused")
+        self.assertFalse(translated.exists())
+        evidence = read_json(analysis_path(self.game))
+        self.assertEqual({path.relative_to(snapshots).as_posix() for path in snapshots.rglob("*.rpy")},
+                         set(evidence["lineCounts"]))
+
     def test_analysis_leaves_translation_artifacts_alone(self):
         source = self.original / "game/tl/schinese/story.rpy"
         source.unlink()
@@ -609,6 +627,169 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertTrue(any(edge["target"] == "dawn" and edge["destination"] for edge in evidence["controlFlow"]))
         self.assertEqual(compiled.read_bytes(), b"synthetic compiled script placeholder")
         self.assertNotEqual(validate_outputs(self.game, "en", ("analysis",), self.workspace)[0]["status"], "FAIL")
+
+    def _build_rpyc2_fixture(self):
+        renpy = types.ModuleType("renpy")
+        ast = types.ModuleType("renpy.ast")
+        ast.PyExpr = type("PyExpr", (str,), {"__module__": ast.__name__})
+        ast.PyCode = type("PyCode", (), {
+            "__module__": ast.__name__,
+            "__getstate__": lambda self: (1, self._source, ("game/compiled_only.rpy", 1), "exec"),
+        })
+        ast.Init = type("Init", (), {"__module__": ast.__name__})
+        ast.Python = type("Python", (), {"__module__": ast.__name__})
+        ast.Label = type("Label", (), {"__module__": ast.__name__})
+        ast.Say = type("Say", (), {"__module__": ast.__name__})
+        ast.Menu = type("Menu", (), {"__module__": ast.__name__})
+        ast.If = type("If", (), {"__module__": ast.__name__})
+        ast.Jump = type("Jump", (), {"__module__": ast.__name__})
+        ast.Return = type("Return", (), {"__module__": ast.__name__})
+        renpy.ast = ast
+
+        py_code = ast.PyCode()
+        py_code._source = "flag = True\n"
+        py_node = ast.Python()
+        py_node.code = py_code
+        init_node = ast.Init()
+        init_node.priority = -1
+        init_node.block = [py_node]
+
+        say_node = ast.Say()
+        say_node.who = "keeper"
+        say_node.what = "Welcome to the tower."
+        say_node.interact = True
+
+        jump_node = ast.Jump()
+        jump_node.target = "dawn"
+        jump_node.expression = False
+
+        menu_node = ast.Menu()
+        menu_node.items = [
+            ("Choose a path", None, None),
+            ("Enter", ast.PyExpr("flag"), [jump_node]),
+        ]
+        menu_node.item_arguments = [None, None]
+
+        if_node = ast.If()
+        if_node.entries = [
+            (ast.PyExpr("flag"), [say_node]),
+            (ast.PyExpr("True"), [menu_node]),
+        ]
+
+        label_node = ast.Label()
+        label_node.name = "compiled_scene"
+        label_node.block = [if_node, menu_node]
+
+        eof_return = ast.Return()
+        eof_return.expression = None
+
+        with patch.dict(sys.modules, {"renpy": renpy, "renpy.ast": ast}):
+            payload = zlib.compress(pickle.dumps(({"version": 5003000}, [init_node, label_node, eof_return]), protocol=4))
+        header = HEADER + struct.pack("<IIIIII", 1, len(HEADER) + 24, len(payload), 0, 0, 0)
+        return header + payload
+
+    def test_decompile_compiled_only_rpyc_automatically(self):
+        compiled = self.original / "game/compiled_only.rpyc"
+        blob = self._build_rpyc2_fixture()
+        compiled.write_bytes(blob)
+        result = self.process(scope="analysis")
+        self.assertEqual(result["status"], "completed", result)
+        evidence = read_json(analysis_path(self.game))
+        self.assertEqual(evidence["limitations"], [])
+        self.assertIn("compiled_only.rpy", evidence["scripts"])
+        dialogue = [row["text"] for row in evidence["scripts"]["compiled_only.rpy"]["dialogue"]]
+        self.assertIn("Welcome to the tower.", dialogue)
+        choices = [opt["original"] for c in evidence["scripts"]["compiled_only.rpy"]["choices"] for opt in c["options"]]
+        self.assertIn("Enter", choices)
+        self.assertEqual(compiled.read_bytes(), blob)
+
+    def test_decompile_cli_command(self):
+        compiled = self.original / "game/compiled_only.rpyc"
+        compiled.write_bytes(self._build_rpyc2_fixture())
+        broken = self.original / "game/broken.rpyc"
+        broken.write_bytes(b"not a valid rpyc")
+        result = run(arguments(["decompile", self.game.name]), self.workspace)
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["decompiled"], ["compiled_only.rpy"])
+        self.assertIn("broken.rpy", result["failed"])
+        exported = self.game / result["output"] / "compiled_only.rpy"
+        self.assertTrue(exported.is_file())
+        content = exported.read_text(encoding="utf-8")
+        self.assertIn("init -1 python:", content)
+        self.assertIn('keeper "Welcome to the tower."', content)
+        self.assertIn('"Enter" if flag:', content)
+
+    def test_decompile_rejects_unsafe_pickle_opcode(self):
+        from scripts.decompile import decompile_rpyc
+        # Protocol 0 'c' (GLOBAL) + 'R' (REDUCE) is allowed only for inert objects,
+        # while 'i' (INST) is outside AST_OPS and must be rejected.
+        bad_payload = zlib.compress(b"(i__main__\nEvil\n.")
+        bad_rpyc = HEADER + struct.pack("<IIIIII", 1, len(HEADER) + 24, len(bad_payload), 0, 0, 0) + bad_payload
+        with self.assertRaisesRegex(ValueError, "Unsupported compiled script opcode"):
+            decompile_rpyc(bad_rpyc)
+
+    def test_translation_bundles_cjk_font_companion_when_missing(self):
+        shutil.rmtree(self.original / "game/tl")
+        (self.original / "game/gui.rpy").write_text(
+            'define gui.interface_text_font = "Russian.otf"\n'
+            'define gui.menu_label = _("Open Menu")\n'
+            'define Thoughts = Character(_("Thoughts"))\n',
+            encoding="utf-8",
+        )
+        font_asset = self.workspace / "assets/fonts/NotoSansSC-VF.ttf"
+        font_asset.parent.mkdir(parents=True, exist_ok=True)
+        font_asset.write_bytes(b"synthetic-ttf-bytes")
+        _, fingerprint = inventory(self.entry)
+        review = {
+            "schemaVersion": "1.0.0",
+            "sourceFingerprint": fingerprint,
+            "strings": {"Open Menu": "打开菜单"},
+            "dialogue": [],
+        }
+        result = self.process(language="zh-CN", scope="translation", translation_review=review)
+        self.assertEqual(result["status"], "partial", result)
+        tl_dir = self.game / "translation/game/tl/schinese"
+        bundled_font = tl_dir / "NotoSansSC-VF.ttf"
+        manifest = read_json(self.game / "translation/patch-manifest.zh-cn.json")
+        patch_stem = Path(manifest["path"]).stem
+        font_script = tl_dir / f"{patch_stem}_fonts.rpy"
+        self.assertTrue(bundled_font.is_file())
+        self.assertEqual(bundled_font.read_bytes(), b"synthetic-ttf-bytes")
+        self.assertTrue(font_script.is_file())
+        script_text = font_script.read_text(encoding="utf-8")
+        self.assertIn("tl/schinese/NotoSansSC-VF.ttf", script_text)
+        self.assertIn('"Russian.otf"', script_text)
+        self.assertIn('"DejaVuSans.ttf"', script_text)
+        self.assertIn("translate schinese python:", script_text)
+        self.assertIn("translate None python:", script_text)
+        self.assertIn('_ws_char.what_prefix = "（"', script_text)
+        self.assertIn('old "Are you sure you want to quit?"', script_text)
+        self.assertIn('new "确定要退出游戏吗？"', script_text)
+        self.assertIn("screen _ws_language_switcher():", script_text)
+        self.assertIn('action Language("schinese")', script_text)
+        readme = (self.game / "translation/README.zh-cn.md").read_text(encoding="utf-8")
+        self.assertIn(font_script.name, readme)
+        self.assertIn("NotoSansSC-VF.ttf", readme)
+
+    def test_parse_source_extracts_bare_screen_textbuttons_and_labels(self):
+        parsed = parse_source("screens.rpy", (
+            'screen navigation():\n'
+            '    textbutton "Scene gallery" action Show("SceneGallery")\n'
+            '    textbutton "New game":\n'
+            '        action Start()\n'
+            '    label ("Dialogue box opacity")\n'
+        ))
+        self.assertTrue({"Scene gallery", "New game", "Dialogue box opacity"} <= set(parsed["strings"]))
+
+    def test_parse_source_supports_quoted_speaker_and_escaped_space(self):
+        parsed = parse_source("intro.rpy", (
+            'label Intro:\n'
+            '    "{color=#b1eb34}Mrs Mercer{/color}" "0\\%\\ interest."\n'
+        ))
+        self.assertEqual(len(parsed["dialogue"]), 1)
+        self.assertEqual(parsed["dialogue"][0]["speaker"], '"{color=#b1eb34}Mrs Mercer{/color}"')
+        self.assertEqual(parsed["dialogue"][0]["text"], "0%% interest.")
+        self.assertIn("{color=#b1eb34}Mrs Mercer{/color}", parsed["strings"])
 
     def test_per_game_cli_lock_releases(self):
         with game_lock(self.game):

@@ -5,6 +5,7 @@ import sys
 
 from .analysis import analysis_path, read_analysis_cache
 from .common import LANGUAGES, ROOT, game_directory, game_lock, localized, output_language, read_json, template
+from .decompile import export_decompiled
 from .import_game import import_release
 from .source import attach_export, compare, discover, inventory, select
 from .validation import SCOPES
@@ -36,6 +37,12 @@ def arguments(argv=None):
     comparison.add_argument("--version", required=True)
     comparison.add_argument("--source-export")
     commands.add_parser("list", help="List local game directories.")
+    decompiler = commands.add_parser("decompile", help="Decompile compiled RPYC2 scripts into context/source-exports.")
+    decompiler.add_argument("game")
+    decompiler.add_argument("--version", help="Version metadata or path relative to original.")
+    decompiler.add_argument("--all", action="store_true", dest="include_all",
+                            help="Decompile all .rpyc files instead of only compiled-only scripts.")
+    decompiler.add_argument("--output", help="Game-relative output directory under context/source-exports.")
     validate = commands.add_parser("validate", help="Validate existing output without regenerating it.")
     validate.add_argument("game")
     validate.add_argument("scope", nargs="?", choices=("all", *SCOPES), default="all")
@@ -98,6 +105,9 @@ def run_game_command(command, options, game, language, root):
         scopes = SCOPES if options.scope == "all" else (options.scope,)
         return validate_outputs(game, language, scopes, root)
     entry = select(game, options.version)
+    if command == "decompile":
+        files, _ = inventory(entry)
+        return export_decompiled(game, entry, files, include_all=options.include_all, output=options.output)
     exported = options.source_export
     info_path = game / "context/game-info.json"
     if exported is None:

@@ -170,6 +170,14 @@ def registered_dialogue(identity, statements, existing):
     return identity in existing or any(item.get("compiledAlternate") in existing for item, _ in statements)
 
 
+def translated_speaker(speaker, strings):
+    if speaker and speaker[0] in {'"', "'"}:
+        speaker_text = literal(speaker)
+        if isinstance(speaker_text, str) and speaker_text in strings:
+            return quote(strings[speaker_text])
+    return speaker
+
+
 def render_patch(target, strings, analysis, review, language_menu_label=None):
     review_lines = [PATCH_HEADER]
     if language_menu_label:
@@ -184,6 +192,8 @@ def render_patch(target, strings, analysis, review, language_menu_label=None):
         review_lines.extend(("", f"translate {target} {identity}:"))
         for item, text in statements:
             speaker = item["speaker"] + " " if item["speaker"] else ""
+            out_speaker = translated_speaker(item["speaker"], strings)
+            out_prefix = out_speaker + " " if out_speaker else ""
             arguments = ""
             if item.get("multiple"):
                 arguments = f' (multiple={item["multiple"]})'
@@ -192,7 +202,7 @@ def render_patch(target, strings, analysis, review, language_menu_label=None):
             transition = f' with {item["transition"]}' if item.get("transition") else ""
             interaction = "" if item.get("interact", True) else " nointeract"
             review_lines.extend((f'    # {speaker}{quote(item["text"])}{arguments}{transition}{interaction}',
-                                 f'    {speaker}{quote(text)}{arguments}{transition}{interaction}'))
+                                 f'    {out_prefix}{quote(text)}{arguments}{transition}{interaction}'))
     return "\n".join(review_lines) + "\n"
 
 
@@ -259,7 +269,248 @@ def patch_progress(game, language=TRANSLATION_LANGUAGE):
     raise FileNotFoundError(f"No translation progress file for {language}: {progress}")
 
 
-def translation_readme(game, info, language, path, values, root=ROOT):
+FONT_REF = re.compile(r"""["'{=]([A-Za-z0-9_./ -]+\.(?:ttf|otf))(?=[}"'])""", re.I)
+CHINESE_FONT_HINT = re.compile(r"(?:notosanssc|sourcehansanssc|chinafont|simhei|simsun|msyh|pingfang|wqy|sarasa|schinese|zh[_-]?cn)", re.I)
+LANGUAGE_ACTION = re.compile(r"\bLanguage\s*\(")
+CHARACTER_DEF = re.compile(r"^\s*define\s+([A-Za-z_]\w*)\s*=\s*Character\s*\((.*)\)\s*$")
+WHAT_PREFIX_PAREN = re.compile(r"""what_prefix\s*=\s*["']\(["']""")
+BUNDLED_CJK_FONT = "assets/fonts/NotoSansSC-VF.ttf"
+RENPY_COMMON_SCHINESE_STRINGS = {
+    "Are you sure?": "确定吗？",
+    "Are you sure you want to delete this save?": "确定要删除这个存档吗？",
+    "Are you sure you want to overwrite your save?": "确定要覆盖这个存档吗？",
+    "Loading will lose unsaved progress.\nAre you sure you want to do this?": "读取存档将会丢失未保存的进度。\n确定要继续吗？",
+    "Are you sure you want to quit?": "确定要退出游戏吗？",
+    "Are you sure you want to return to the main menu?\nThis will lose unsaved progress.": "确定要返回主菜单吗？\n未保存的进度将会丢失。",
+    "Are you sure you want to continue where you left off?": "确定要从上次离开的地方继续吗？",
+    "Are you sure you want to end the replay?": "确定要结束回放吗？",
+    "Are you sure you want to begin skipping?": "确定要开始快进吗？",
+    "Are you sure you want to skip to the next choice?": "确定要快进到下一个选项吗？",
+    "Are you sure you want to skip unseen dialogue to the next choice?": "确定要跳过未读对话直到下一个选项吗？",
+    "Quick save complete.": "快速保存完成。",
+    "The game has been saved.": "游戏已保存。",
+    "Saved screenshot as %s.": "截图已保存为 %s。",
+    "Failed to save screenshot as %s.": "无法将截图保存为 %s。",
+    "Skip Mode": "快进模式",
+}
+
+
+def thought_characters(game, analysis):
+    candidates = set()
+    for name in analysis.get("scripts", {}):
+        snapshot = source_snapshot(game, name)
+        if not snapshot.is_file():
+            continue
+        for line in snapshot.read_text(encoding="utf-8", errors="ignore").splitlines():
+            match = CHARACTER_DEF.match(line)
+            if not match:
+                continue
+            var, args = match.groups()
+            if "thought" in var.lower() or WHAT_PREFIX_PAREN.search(args):
+                candidates.add(var)
+    if not candidates:
+        return []
+    # Skip characters whose dialogue lines are already wrapped in inline parentheses.
+    inline_wrapped = set()
+    for script in analysis.get("scripts", {}).values():
+        for item in script.get("dialogue", []):
+            speaker = item.get("speaker")
+            if speaker in candidates and THOUGHT.fullmatch(item.get("text", "")):
+                inline_wrapped.add(speaker)
+    return sorted(candidates - inline_wrapped)
+
+
+def has_language_selector(game, analysis):
+    for name in analysis.get("scripts", {}):
+        snapshot = source_snapshot(game, name)
+        if snapshot.is_file() and LANGUAGE_ACTION.search(snapshot.read_text(encoding="utf-8", errors="ignore")):
+            return True
+    return False
+
+
+def bundled_chinese_font(root):
+    candidate = root / BUNDLED_CJK_FONT
+    return candidate if candidate.is_file() else None
+
+
+def referenced_fonts(game, analysis):
+    fonts = {"DejaVuSans.ttf"}
+    for name in analysis.get("scripts", {}):
+        snapshot = source_snapshot(game, name)
+        if not snapshot.is_file():
+            continue
+        text = snapshot.read_text(encoding="utf-8", errors="ignore")
+        for match in FONT_REF.finditer(text):
+            font = match.group(1).strip()
+            if font and "*" not in font and ".." not in font:
+                fonts.add(font)
+    return sorted(fonts)
+
+
+def render_font_companion(target, font_path, base_fonts, *, include_font_remap=True, include_language_switcher=False,
+                          thought_chars=(), common_strings=None):
+    font_list = ",\n        ".join(quote(font) for font in base_fonts)
+    label = LANGUAGE_MENU_LABELS.get(target, target)
+    has_toggle = include_font_remap or bool(thought_chars)
+    lines = [
+        PATCH_HEADER,
+        f"# Automatic CJK font and language menu companion for {target}.",
+        "init 999 python:",
+        f"    _ws_cjk_font = {quote(font_path)}",
+        '    if isinstance(globals().get("language_title_fonts"), dict):',
+        f"        language_title_fonts[{quote(target)}] = _ws_cjk_font",
+    ]
+    if include_font_remap:
+        lines.extend((
+            "",
+            "    _ws_cjk_groups = {}",
+            "    for _ws_base_font in (",
+            f"        {font_list},",
+            "    ):",
+            "        _ws_group = FontGroup()",
+            "        _ws_group.add(_ws_cjk_font, 0x3000, 0x303f)",
+            "        _ws_group.add(_ws_cjk_font, 0x4e00, 0x9fff)",
+            "        _ws_group.add(_ws_cjk_font, 0xff00, 0xffef)",
+            '        for _ws_mark in "·—“”…":',
+            "            _ws_group.add(_ws_cjk_font, _ws_mark, _ws_mark)",
+            "        _ws_group.add(_ws_base_font, None, None)",
+            "        _ws_cjk_groups[_ws_base_font] = _ws_group",
+        ))
+    if thought_chars:
+        char_list = ", ".join(quote(name) for name in thought_chars)
+        lines.extend((
+            "",
+            "    _ws_thought_originals = {}",
+            f"    for _ws_name in ({char_list},):",
+            "        _ws_char = globals().get(_ws_name)",
+            '        if _ws_char is not None and hasattr(_ws_char, "what_prefix") and hasattr(_ws_char, "what_suffix"):',
+            "            _ws_thought_originals[_ws_name] = (_ws_char.what_prefix, _ws_char.what_suffix)",
+        ))
+    if has_toggle:
+        lines.extend(("", "    def _ws_enable_cjk_fonts():"))
+        if include_font_remap:
+            lines.append("        config.font_name_map.update(_ws_cjk_groups)")
+        if thought_chars:
+            lines.extend((
+                "        for _ws_name in _ws_thought_originals:",
+                "            _ws_char = globals().get(_ws_name)",
+                "            if _ws_char is not None:",
+                '                _ws_char.what_prefix = "（"',
+                '                _ws_char.what_suffix = "）"',
+            ))
+        lines.extend(("", "    def _ws_disable_cjk_fonts():"))
+        if include_font_remap:
+            lines.extend((
+                "        for _base, _group in _ws_cjk_groups.items():",
+                "            if config.font_name_map.get(_base) is _group:",
+                "                del config.font_name_map[_base]",
+            ))
+        if thought_chars:
+            lines.extend((
+                "        for _ws_name, (_ws_pre, _ws_suf) in _ws_thought_originals.items():",
+                "            _ws_char = globals().get(_ws_name)",
+                "            if _ws_char is not None:",
+                "                _ws_char.what_prefix = _ws_pre",
+                "                _ws_char.what_suffix = _ws_suf",
+            ))
+        lines.extend((
+            "",
+            f"    if _preferences.language == {quote(target)}:",
+            "        _ws_enable_cjk_fonts()",
+        ))
+    if include_language_switcher:
+        lines.extend((
+            '    if "_ws_language_switcher" not in config.always_shown_screens:',
+            '        config.always_shown_screens.append("_ws_language_switcher")',
+        ))
+    if has_toggle:
+        lines.extend((
+            "",
+            f"translate {target} python:",
+            "    _ws_enable_cjk_fonts()",
+            "",
+            "translate None python:",
+            "    _ws_disable_cjk_fonts()",
+        ))
+    if include_language_switcher:
+        lines.extend((
+            "",
+            "screen _ws_language_switcher():",
+            "    zorder 200",
+            '    if renpy.get_screen("preferences"):',
+            "        frame:",
+            "            xalign 0.98",
+            "            yalign 0.02",
+            "            padding (14, 8)",
+            '            background "#000000cc"',
+            "            hbox:",
+            "                spacing 14",
+            '                text "Language / 语言:" size 24 color "#ffffff" font _ws_cjk_font yalign 0.5',
+            '                textbutton "English":',
+            "                    action Language(None)",
+            "                    text_size 24",
+            "                    text_font _ws_cjk_font",
+            '                    text_color ("#3dd8d3" if _preferences.language is None else "#cccccc")',
+            '                    text_hover_color "#fcb326"',
+            f"                textbutton {quote(label)}:",
+            f"                    action Language({quote(target)})",
+            "                    text_size 24",
+            "                    text_font _ws_cjk_font",
+            f'                    text_color ("#3dd8d3" if _preferences.language == {quote(target)} else "#cccccc")',
+            '                    text_hover_color "#fcb326"',
+        ))
+    if common_strings:
+        lines.extend(("", f"translate {target} strings:"))
+        for old, new in sorted(common_strings.items()):
+            lines.extend((f"    old {quote(old)}", f"    new {quote(new)}", ""))
+    lines.append("")
+    return "\n".join(lines)
+
+
+def ensure_chinese_font_companion(game, target, path, analysis, root, *, registered_strings=()):
+    variant = VARIANTS.get(target.casefold().replace("-", "_"))
+    if variant not in {"zh-CN", "zh-TW"}:
+        return []
+    companion_script = safe_target(path.with_name(f"{path.stem}_fonts.rpy"), game)
+    # Preserve any hand-authored companion font script (e.g., Eternum's).
+    if companion_script.is_file():
+        existing_head = companion_script.read_text(encoding="utf-8", errors="ignore").splitlines()[:1]
+        if not existing_head or existing_head[0] not in {PATCH_HEADER, LEGACY_PATCH_HEADER}:
+            return [companion_script.name]
+    base_fonts = referenced_fonts(game, analysis)
+    existing_cjk = next((font for font in base_fonts if CHINESE_FONT_HINT.search(font)), None)
+    font_source = bundled_chinese_font(root)
+    needs_bundled_font = existing_cjk is None and font_source is not None
+    needs_switcher = not has_language_selector(game, analysis)
+    thought_chars = thought_characters(game, analysis)
+    common_strings = ({old: new for old, new in RENPY_COMMON_SCHINESE_STRINGS.items()
+                       if old not in registered_strings} if variant == "zh-CN" else {})
+    if not needs_bundled_font and not needs_switcher and not thought_chars and not common_strings:
+        return []
+    companions = [companion_script.name]
+    if needs_bundled_font:
+        font_dest = safe_target(path.with_name(font_source.name), game)
+        font_bytes = font_source.read_bytes()
+        if not font_dest.is_file() or font_dest.read_bytes() != font_bytes:
+            font_dest.parent.mkdir(parents=True, exist_ok=True)
+            font_dest.write_bytes(font_bytes)
+        font_path = f"tl/{target}/{font_source.name}"
+        companions.append(font_source.name)
+    else:
+        font_path = existing_cjk or "DejaVuSans.ttf"
+    script_text = render_font_companion(
+        target, font_path, base_fonts,
+        include_font_remap=needs_bundled_font,
+        include_language_switcher=needs_switcher,
+        thought_chars=thought_chars,
+        common_strings=common_strings,
+    )
+    if not companion_script.is_file() or companion_script.read_text(encoding="utf-8") != script_text:
+        atomic_write(companion_script, script_text, game)
+    return companions
+
+
+def translation_readme(game, info, language, path, values, root=ROOT, extra_companions=()):
     directory = game / "translation"
     input_path = safe_target(directory / localized("readme.json", language), game)
     if not input_path.exists():
@@ -272,7 +523,7 @@ def translation_readme(game, info, language, path, values, root=ROOT):
             overrides = submitted
     fields = ("TRANSLATION_VERSION", "KNOWN_ISSUES", "VALIDATION_STATUS", "LICENSE_INFORMATION")
     prose = {key: overrides[key] for key in fields if key in overrides}
-    companions = overrides.get("COMPANION_FILES", [])
+    companions = list(dict.fromkeys([*extra_companions, *overrides.get("COMPANION_FILES", [])]))
     for name in companions:
         if not safe_target(path.with_name(name), game).is_file():
             raise ValueError(f"Missing translation README companion file: {name}")
@@ -393,8 +644,12 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *, work
               "STRING_COVERAGE": f"{checked_string_count} / {len(allowed_strings)}",
               "VALIDATION_STATUS": labels["staticOnly"],
               "KNOWN_ISSUES": labels["partialLocalization" if status == "partial" else "unverified"]}
+    extra_companions = ensure_chinese_font_companion(
+        game, target, path, analysis, root,
+        registered_strings=set(strings) | set(index["strings"]),
+    )
     readme_path = safe_target(directory / localized("README.md", language), game)
-    readme = translation_readme(game, info, language, path, values, root)
+    readme = translation_readme(game, info, language, path, values, root, extra_companions=extra_companions)
     readme_changed = not readme_path.is_file() or readme_path.read_bytes() != readme.encode("utf-8")
     if readme_changed:
         backup_existing(readme_path, game, workflow=workflow, release_version=release, language=language)

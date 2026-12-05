@@ -150,8 +150,23 @@ def readable_sources(entry, inventory):
                 texts[member], digests[member] = body
             elif member not in inventory and texts[member] != body[0]:
                 limitations.append(f"{name}: conflicting archived script {member}")
+    decompiled_only = set()
     for name in sorted(compiled):
-        if str(PurePosixPath(name).with_suffix(".rpy")) not in texts:
-            limitations.append(f"{name}: compiled-only script requires a trusted source export")
+        source = PurePosixPath(name).with_suffix(".rpy").as_posix()
+        if source not in texts:
+            body = compiled_data.get(source)
+            if body is not None and source not in conflicting_compiled:
+                from .decompile import decompile_rpyc
+                try:
+                    text = decompile_rpyc(body)
+                except (ValueError, EOFError, TypeError, AttributeError, IndexError, OverflowError,
+                        RecursionError, pickle.UnpicklingError, zlib.error):
+                    limitations.append(f"{name}: compiled-only script requires a trusted source export")
+                else:
+                    texts[source] = text
+                    digests[source] = md5(text.encode("utf-8")).digest()
+                    decompiled_only.add(source)
+            else:
+                limitations.append(f"{name}: compiled-only script requires a trusted source export")
     return texts, limitations, {name: body for name, body in compiled_data.items()
-                                if name in digests and name not in conflicting_compiled}, digests
+                                if name in digests and name not in conflicting_compiled and name not in decompiled_only}, digests

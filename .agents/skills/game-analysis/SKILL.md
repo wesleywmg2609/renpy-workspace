@@ -7,7 +7,7 @@ description: Collect and verify static evidence for one local Ren'Py release, in
 
 Use for source inventories, static script evidence, or existing localization checks. The input is a requested game directory under `games/` and one resolved local release.
 
-1. Run `python -m scripts.workspace analysis GAME`. Use `versions GAME` when needed and pass `--version VERSION`, a confirmed `--source-language LANG`, or a trusted `--source-export PATH` when relevant. The export path is relative to the game under `context/source-exports/`.
+1. Run `python -m scripts.workspace analysis GAME`. Use `versions GAME` when needed and pass `--version VERSION`, a confirmed `--source-language LANG`, or a trusted `--source-export PATH` when relevant. Standard RPYC2 compiled-only scripts are safely decompiled statically without executing game code; use `python -m scripts.workspace decompile GAME [--version VERSION] [--all]` to export decompiled `.rpy` files under `context/source-exports/` when needed. The export path is relative to the game under `context/source-exports/`.
 2. Read the outcome and `context/game-info.json` for source identity, fingerprint, localization decision, and limitations. Query only relevant records in `context/script-analysis.json`. Read nearby lines from the corresponding file under `context/extracted-scripts/` when needed.
 3. Confirm the analysis validation result and report source coverage. The CLI maintains `context/analysis-progress.json`, per-script caches, and the extracted source snapshot. Repeat the command with the same selection to recover an interrupted run.
 

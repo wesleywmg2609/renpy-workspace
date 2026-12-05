@@ -4,7 +4,7 @@ from .common import LANGUAGES, ROOT, localized, now, read_json, validate_json
 from .documents import messages, table_row, write_document
 from .localization import translation_index
 from .translation import (LEGACY_PATCH_HEADER, PATCH_HEADER, assert_translation, patch_info, patch_path, patch_progress,
-                          registered_dialogue, render_patch, reviewed_dialogue, source_strings)
+                          registered_dialogue, render_patch, reviewed_dialogue, source_strings, translated_speaker)
 
 SCOPES = ("analysis", "translation")
 
@@ -81,7 +81,8 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                 for old, new in index["strings"].items():
                     assert_translation(old, new)
                 actual_dialogue = {identity: block["translated"] for identity, block in index["dialogue"].items()}
-                expected = {identity: [[item["speaker"], text, None] for item, text in statements]
+                expected = {identity: [[translated_speaker(item["speaker"], manifest["strings"]), text, None]
+                                       for item, text in statements]
                             for identity, statements in verified}
                 if (index["conflicts"] or existing["conflicts"] or index["strings"] != manifest["strings"]
                         or actual_dialogue != expected or any(

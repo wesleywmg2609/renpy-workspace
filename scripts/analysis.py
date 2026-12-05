@@ -1,5 +1,7 @@
 """Collect and reuse static source evidence for game analysis and localization."""
 
+from pathlib import Path
+
 from .common import (LANGUAGES, ROOT, TRANSLATION_LANGUAGE, atomic_write, backup_existing,
                      localized, now, read_json, safe_target, stable_id, template, validate_json,
                      version_for_fingerprint, write_json)
@@ -8,9 +10,9 @@ from .extraction import readable_sources
 from .localization import detect, source_script, translation_index
 from .renpy import parse_source
 from .routes import trace_named_flow
-from .source import compare
+from .source import compare, walk
 
-ANALYSIS_CACHE_VERSION = 17
+ANALYSIS_CACHE_VERSION = 22
 
 
 def analysis_path(game):
@@ -20,6 +22,17 @@ def analysis_path(game):
 def source_snapshot(game, name):
     directory = safe_target(game / "context/extracted-scripts", game)
     return safe_target(directory / name, directory)
+
+
+def prune_source_snapshots(game, line_counts):
+    directory = safe_target(game / "context/extracted-scripts", game)
+    current = {Path(name) for name in line_counts}
+    for parent, _, files in walk(directory):
+        for name in files:
+            path = parent / name
+            if (path.suffix.lower() == ".rpy" and path.relative_to(directory) not in current
+                    and not path.is_symlink()):
+                safe_target(path, directory).unlink()
 
 
 def pending_path(game):
@@ -123,6 +136,7 @@ def ensure_analysis(game, entry, files, fingerprint, source_language=None, root=
     if compatible_analysis(game, previous, files, fingerprint):
         if compatible_metadata(old_info, old_progress, entry, previous, source_language, traditional, root):
             ensure_glossary(game, old_info, glossary_language, root)
+            prune_source_snapshots(game, previous["lineCounts"])
             return old_info, previous, changed, True
         analysis = previous
         reused = True
@@ -193,6 +207,7 @@ def ensure_analysis(game, entry, files, fingerprint, source_language=None, root=
         write_json(path, analysis, game)
     write_json(info_path, info, game)
     write_json(progress_path, progress, game)
+    prune_source_snapshots(game, analysis["lineCounts"])
     if not reused:
         pending_path(game).unlink()
     return info, analysis, changed, reused

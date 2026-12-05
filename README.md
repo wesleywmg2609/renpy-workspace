@@ -4,6 +4,8 @@ English · [简体中文](README.zh-cn.md) · [繁體中文](README.zh-tw.md)
 
 A local-first workspace for analyzing Ren'Py visual novels, checking their existing localization, and building reviewed Simplified Chinese patches.
 
+[Browse the public patch catalogue on GitHub Pages](https://wesleywmg2609.github.io/renpy-workspace/)
+
 ## Contents
 
 - [Getting started](#getting-started)
@@ -18,7 +20,6 @@ A local-first workspace for analyzing Ren'Py visual novels, checking their exist
   - [Independent commands](#independent-commands)
   - [Review inputs](#review-inputs)
 - [Project reference](#project-reference)
-  - [Public patch catalogue](#public-patch-catalogue)
   - [Repository structure](#repository-structure)
   - [Backups and restoration](#backups-and-restoration)
   - [Verification](#verification)
@@ -176,12 +177,6 @@ This example shows a dialogue translation record.
 
 ## Project reference
 
-### Public patch catalogue
-
-[Browse the public patch catalogue on GitHub Pages](https://wesleywmg2609.github.io/renpy-workspace/)
-
-The [catalogue setup guide](guidelines/patch-catalogue.md) covers Google Cloud, key restrictions, Drive sharing, metadata, Pages deployment, and manual publishing. Enable Drive API v3 in your Google Cloud project and restrict a public browser key to Drive and the Pages origin. Share the patch folder as **Anyone with the link → Viewer**, then set its ID, optional resource key, and the public key in `website/config.mjs`. Select **GitHub Actions** under **Settings → Pages**. The workflow publishes `website/` entry points and the shared stylesheet. Upload and remove patches in Drive under `GAME/VERSION/LANGUAGE.zip`. The site refreshes from Drive at runtime.
-
 ### Repository structure
 
 | Path | Contents |
@@ -229,7 +224,7 @@ Run `python -m unittest discover -s tests` for the workspace suite.
 
 ### Verification scope and limits
 
-The parser supports readable Ren'Py source and readable script members in standard RPA-3.0 archives. When a matching RPYC2 companion contains transformed script data, analysis recovers dialogue IDs for simple statements whose file, line, speaker, and text match the readable source. Compiled-only RPYC, encrypted or unknown formats, dynamic Python logic, complex menus and screens, and some nonliteral Ren'Py statements require a trusted source export or manual investigation. For a compiled-only game, place a trusted readable export for the selected version under the game's context/source-exports directory. Mirror paths relative to the Ren'Py game directory, then pass --source-export context/source-exports/VERSION. The workspace checks and fingerprints those files with the originals. Keep source extracts and reviews private. The archive reader does not execute scripts, and the CLI does not invoke a Ren'Py runtime.
+The parser supports readable Ren'Py source, readable script members in standard RPA-3.0 archives, and safe static decompilation of standard RPYC2 compiled scripts without executing game code (automatically during analysis, or explicitly via `python -m scripts.workspace decompile GAME`). When a matching RPYC2 companion contains transformed script data, analysis recovers dialogue IDs for simple statements whose file, line, speaker, and text match the readable source. Unsupported or encrypted RPYC formats, dynamic Python logic, complex menus and screens, and some nonliteral Ren'Py statements still require a trusted source export or manual investigation. For an unsupported compiled-only game, place a trusted readable export for the selected version under the game's context/source-exports directory. Mirror paths relative to the Ren'Py game directory, then pass --source-export context/source-exports/VERSION. The workspace checks and fingerprints those files with the originals. Keep source extracts and reviews private. The archive reader and decompiler do not execute scripts, and the CLI does not invoke a Ren'Py runtime.
 
 Static choices, literal conditions, direct effects, and named flow are evidence. Chapter grouping, relationships, difficult route logic, and context-sensitive translation need semantic review. The patch generator supports recognized source strings, simple dialogue with verified explicit IDs, and contiguous simple dialogue whose ID and wording match a readable authoritative translation template. Complex or unverified dialogue blocks need authoritative translation templates and manual review. No actual game was processed or played during setup.
 
