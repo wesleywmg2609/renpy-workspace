@@ -107,6 +107,9 @@ def parse_source(filename, text):
         match = re.fullmatch(r"label\s+([\w.]+)(?:\([^)]*\))?:", code)
         if match:
             label, label_indent = match[1], indent
+            # An empty label can mark the next statement at the same depth.
+            if i < len(rows) and rows[i][1] == indent:
+                label_indent -= 1
             if label.startswith(".") and global_label:
                 label = global_label + label
             elif not label.startswith("."):

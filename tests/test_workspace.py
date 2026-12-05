@@ -666,6 +666,26 @@ class SharedTests(unittest.TestCase):
         self.assertEqual(second["options"][0]["availability"]["type"], "not")
         self.assertEqual(condition("renpy.random.randint(0, 4)")["type"], "unresolved")
 
+    def test_empty_nested_label_keeps_dialogue_and_menu_at_same_indent(self):
+        script = (
+            'label start:\n'
+            '    jump arrival\n'
+            '    label arrival:\n'
+            '    mc "We made it."\n'
+            '    menu:\n'
+            '        "Continue":\n'
+            '            jump done\n'
+            'label done:\n'
+            '    mc "Finished."\n'
+        )
+
+        parsed = parse_source("script.rpy", script)
+        self.assertEqual([(unit["source"]["label"], unit["text"]) for unit in parsed["dialogue"]],
+                         [("arrival", "We made it."), ("done", "Finished.")])
+        choice, = parsed["choices"]
+        self.assertEqual(choice["source"]["label"], "arrival")
+        self.assertEqual(choice["options"][0]["original"], "Continue")
+
     def test_localization_reads_commented_string_pairs(self):
         script = (
             'translate chinese strings:\n'
