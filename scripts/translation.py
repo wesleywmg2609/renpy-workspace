@@ -496,6 +496,13 @@ def ensure_chinese_font_companion(game, target, path, analysis, root, *, registe
             font_dest.write_bytes(font_bytes)
         font_path = f"tl/{target}/{font_source.name}"
         companions.append(font_source.name)
+        license_source = font_source.with_name("OFL.txt")
+        if license_source.is_file():
+            license_dest = safe_target(path.with_name(license_source.name), game)
+            license_bytes = license_source.read_bytes()
+            if not license_dest.is_file() or license_dest.read_bytes() != license_bytes:
+                license_dest.write_bytes(license_bytes)
+            companions.append(license_source.name)
     else:
         font_path = existing_cjk or "DejaVuSans.ttf"
     script_text = render_font_companion(
@@ -648,6 +655,12 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *, work
         game, target, path, analysis, root,
         registered_strings=set(strings) | set(index["strings"]),
     )
+    if "NotoSansSC-VF.ttf" in extra_companions:
+        values["LICENSE_INFORMATION"] = (
+            "本补丁附带 Noto Sans SC 字体（`NotoSansSC-VF.ttf`），依据 SIL Open Font License 1.1（`OFL.txt`）开源许可分发。"
+            if language == "zh-CN" else
+            "This patch bundles Noto Sans SC (`NotoSansSC-VF.ttf`) under the SIL Open Font License 1.1 (`OFL.txt`)."
+        )
     readme_path = safe_target(directory / localized("README.md", language), game)
     readme = translation_readme(game, info, language, path, values, root, extra_companions=extra_companions)
     readme_changed = not readme_path.is_file() or readme_path.read_bytes() != readme.encode("utf-8")
