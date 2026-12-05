@@ -30,7 +30,23 @@
         }
       }
     },
-    "characterVoices": { "type": "object" },
+    "characterVoices": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "displayName": { "type": "string" },
+          "scope": { "type": "string" },
+          "facts": { "type": "array" },
+          "voiceObservations": { "type": "array" },
+          "addressForms": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          },
+          "exampleLines": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
     "lastReviewedSource": {
       "type": "object",
       "required": ["file", "line"],

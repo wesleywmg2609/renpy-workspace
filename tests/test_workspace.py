@@ -792,6 +792,54 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertEqual(parsed["dialogue"][0]["text"], "0%% interest.")
         self.assertIn("{color=#b1eb34}Mrs Mercer{/color}", parsed["strings"])
 
+    def test_handoff_and_glossary_punctuation_lint(self):
+        shutil.rmtree(self.original / "game/tl")
+        (self.original / "game/scene2.rpy").write_text(
+            'label harbor_check:\n'
+            '    keeper "Welcome to Moon Harbor." id harbor_welcome\n'
+            '    keeper "Stay alert at Moon Harbor..." id harbor_alert\n',
+            encoding="utf-8",
+        )
+        self.process(language="zh-CN", scope="analysis")
+        _, fingerprint = inventory(self.entry)
+        glossary = read_json(self.game / "context/glossary.zh-cn.json")
+        glossary["entries"].append({
+            "id": "term-harbor",
+            "category": "location",
+            "original": "Moon Harbor",
+            "preferredTranslation": "月港",
+            "alternatives": [],
+            "preserveOriginal": False,
+            "translationSource": "reviewed",
+            "notes": "",
+            "status": "approved",
+            "sources": [{"file": "scene2.rpy", "line": 2, "label": "harbor_check"}],
+        })
+        (self.game / "context/glossary.zh-cn.json").write_text(json.dumps(glossary, ensure_ascii=False, indent=2), encoding="utf-8")
+        review = {
+            "schemaVersion": "1.0.0",
+            "sourceFingerprint": fingerprint,
+            "characterVoices": {"keeper": {"displayName": "守望者", "voiceNotes": "沉稳"}},
+            "strings": {},
+            "dialogue": [{
+                "id": "harbor_welcome",
+                "original": [["keeper", "Welcome to Moon Harbor."]],
+                "translated": ["欢迎来到月亮港..."],
+            }],
+        }
+        self.process(language="zh-CN", scope="translation", translation_review=review)
+        validation = validate_outputs(self.game, "zh-CN", ("translation",), self.workspace)[0]
+        self.assertEqual(validation["status"], "WARNING")
+        self.assertTrue(any("ASCII '...'" in w for w in validation["warnings"]), validation["warnings"])
+        self.assertTrue(any("Moon Harbor" in w for w in validation["warnings"]), validation["warnings"])
+
+        pack = run(arguments(["handoff", self.game.name, "--file", "scene2.rpy", "--start", "1", "--end", "10"]), self.workspace)
+        self.assertEqual(pack["file"], "scene2.rpy")
+        self.assertEqual([item["id"] for item in pack["uncoveredDialogue"]], ["harbor_alert"])
+        self.assertEqual(pack["glossary"][0]["preferredTranslation"], "月港")
+        self.assertIn("keeper", pack["characterVoices"])
+        self.assertEqual(len(pack["speakerExamples"]["keeper"]), 1)
+
     def test_per_game_cli_lock_releases(self):
         with game_lock(self.game):
             with self.assertRaisesRegex(ValueError, "Another operation"):

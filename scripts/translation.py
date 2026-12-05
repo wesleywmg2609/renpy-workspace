@@ -712,3 +712,129 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *, work
     if readme_changed:
         atomic_write(readme_path, readme, game)
     return ("reused" if reused and status == "completed" else status), strings
+
+
+def build_handoff(game, *, file_path=None, start=None, end=None, examples=5):
+    """Build a read-only, model-independent context pack for translating a scene or file."""
+    from .analysis import analysis_path
+
+    evidence_file = analysis_path(game)
+    if not evidence_file.is_file():
+        raise ValueError("Run analysis before requesting a translation handoff.")
+    evidence = read_json(evidence_file)
+    info = read_json(game / "context/game-info.json")
+    manifest = patch_info(game) or {"strings": {}, "dialogue": []}
+    review_path = game / "translation" / localized("review.json", TRANSLATION_LANGUAGE)
+    review = read_json(review_path) if review_path.is_file() else {}
+    glossary_path = game / "context" / localized("glossary.json", TRANSLATION_LANGUAGE)
+    glossary_entries = read_json(glossary_path).get("entries", []) if glossary_path.is_file() else []
+
+    scripts = evidence.get("scripts", {})
+    selected_file = file_path
+    if selected_file is None:
+        checkpoint = review.get("lastReviewedSource") or {}
+        selected_file = checkpoint.get("file") or next(iter(sorted(scripts)), None)
+        if start is None and checkpoint.get("file") == selected_file and isinstance(checkpoint.get("line"), int):
+            start = checkpoint["line"] + 1
+    if selected_file not in scripts:
+        raise ValueError(f"Unknown analyzed script: {selected_file}")
+
+    script_data = scripts[selected_file]
+    low = start if start is not None else 1
+    high = end if end is not None else evidence.get("lineCounts", {}).get(selected_file, 10**9)
+
+    covered_lines = set()
+    for row in manifest.get("dialogue", []):
+        ref = row.get("source")
+        if isinstance(ref, dict) and ref.get("file") == selected_file and isinstance(ref.get("line"), int):
+            covered_lines.add(ref["line"])
+    covered_ids = {row.get("id") for row in manifest.get("dialogue", []) if row.get("id")}
+    covered_strings = set(manifest.get("strings", {}))
+
+    # Build fallback template lookup for games without compiled dialogue IDs.
+    template_lookup = {}
+    for data in evidence.get("localizations", {}).values():
+        if data.get("conflicts"):
+            continue
+        for tid, block in data.get("dialogue", {}).items():
+            if not block.get("complex") and len(block.get("original", [])) == 1:
+                sp, tx, _ = block["original"][0]
+                template_lookup.setdefault((sp, tx), []).append((tid, block["source"]))
+
+    uncovered_dialogue = []
+    speakers = set()
+    used_tids = set(covered_ids)
+    for item in script_data.get("dialogue", []):
+        line = item["source"]["line"]
+        if not (low <= line <= high):
+            continue
+        if item["speaker"]:
+            speakers.add(item["speaker"])
+        if line in covered_lines or item.get("explicitId") in covered_ids or item.get("compiledId") in covered_ids:
+            continue
+        tid = item.get("explicitId") or item.get("compiledId")
+        template_source = None
+        if not tid:
+            for cand_id, cand_src in template_lookup.get((item["speaker"], item["text"]), ()):
+                if cand_id not in used_tids:
+                    tid, template_source = cand_id, cand_src
+                    used_tids.add(tid)
+                    break
+        entry = {"line": line, "speaker": item["speaker"], "text": item["text"], "id": tid}
+        if template_source:
+            entry["templateSource"] = template_source
+        uncovered_dialogue.append(entry)
+
+    uncovered_choices = [
+        {"line": choice["source"]["line"], "options": [opt["original"] for opt in choice["options"]]}
+        for choice in script_data.get("choices", [])
+        if low <= choice["source"]["line"] <= high
+        and any(opt["original"] not in covered_strings for opt in choice["options"])
+    ]
+    uncovered_strings = [
+        text for text in script_data.get("strings", [])
+        if text.strip() and text not in covered_strings
+    ]
+
+    scene_blob = "\n".join(
+        [row["text"] for row in uncovered_dialogue]
+        + [opt for choice in uncovered_choices for opt in choice["options"]]
+    ).casefold()
+    matched_glossary = [
+        {
+            "original": entry["original"],
+            "preferredTranslation": entry.get("preferredTranslation"),
+            "preserveOriginal": entry.get("preserveOriginal", False),
+            "alternatives": entry.get("alternatives", []),
+            "notes": entry.get("notes", ""),
+        }
+        for entry in glossary_entries
+        if entry.get("category") == "title"
+        or (entry.get("original") and entry["original"].casefold() in scene_blob)
+    ]
+
+    voices = review.get("characterVoices", {})
+    matched_voices = {sp: voices[sp] for sp in sorted(speakers) if sp in voices}
+
+    speaker_examples = {sp: [] for sp in sorted(speakers)}
+    if examples > 0:
+        for row in reversed(manifest.get("dialogue", [])):
+            for (sp, orig), trans in zip(row.get("original", []), row.get("translated", [])):
+                if sp in speaker_examples and len(speaker_examples[sp]) < examples:
+                    speaker_examples[sp].append({"original": orig, "translated": trans})
+            if all(len(items) >= examples for items in speaker_examples.values()):
+                break
+
+    return {
+        "game": info.get("title"),
+        "sourceFingerprint": info.get("sourceFingerprint"),
+        "file": selected_file,
+        "range": {"start": low, "end": high},
+        "lastReviewedSource": review.get("lastReviewedSource"),
+        "glossary": matched_glossary,
+        "characterVoices": matched_voices,
+        "speakerExamples": {sp: list(reversed(items)) for sp, items in speaker_examples.items() if items},
+        "uncoveredDialogue": uncovered_dialogue,
+        "uncoveredChoices": uncovered_choices,
+        "uncoveredStringsCount": len(uncovered_strings),
+    }

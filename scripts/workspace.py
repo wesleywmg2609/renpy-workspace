@@ -8,6 +8,7 @@ from .common import LANGUAGES, ROOT, game_directory, game_lock, localized, outpu
 from .decompile import export_decompiled
 from .import_game import import_release
 from .source import attach_export, compare, discover, inventory, select
+from .translation import build_handoff
 from .validation import SCOPES
 from .workflow import process, validate_outputs
 
@@ -43,6 +44,12 @@ def arguments(argv=None):
     decompiler.add_argument("--all", action="store_true", dest="include_all",
                             help="Decompile all .rpyc files instead of only compiled-only scripts.")
     decompiler.add_argument("--output", help="Game-relative output directory under context/source-exports.")
+    handoff = commands.add_parser("handoff", help="Export a model-independent translation context pack for a scene.")
+    handoff.add_argument("game")
+    handoff.add_argument("--file", dest="file_path", help="Script path relative to game/ (defaults to lastReviewedSource).")
+    handoff.add_argument("--start", type=int, help="Start line number (inclusive).")
+    handoff.add_argument("--end", type=int, help="End line number (inclusive).")
+    handoff.add_argument("--examples", type=int, default=5, help="Recent reviewed examples per speaker.")
     validate = commands.add_parser("validate", help="Validate existing output without regenerating it.")
     validate.add_argument("game")
     validate.add_argument("scope", nargs="?", choices=("all", *SCOPES), default="all")
@@ -84,6 +91,9 @@ def run(options, root=ROOT):
         candidate = attach_export(game, select(game, options.version), options.source_export)
         files, fingerprint = inventory(candidate)
         return {"version": candidate["version"], "sourceFingerprint": fingerprint, **compare(baseline, files)}
+    if command == "handoff":
+        return build_handoff(game, file_path=options.file_path, start=options.start,
+                             end=options.end, examples=options.examples)
     if command == "status":
         path = game / "context" / localized("processing-progress.json", language)
         if not path.is_file():

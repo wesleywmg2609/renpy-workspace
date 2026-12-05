@@ -1,12 +1,62 @@
 """Centralized scoped validation with localized evidence reports."""
+import re
 from .analysis import analysis_path, pending_path
-from .common import LANGUAGES, ROOT, localized, now, read_json, validate_json
+from .common import LANGUAGES, ROOT, TRANSLATION_LANGUAGE, localized, now, read_json, validate_json
 from .documents import messages, table_row, write_document
-from .localization import translation_index
-from .translation import (LEGACY_PATCH_HEADER, PATCH_HEADER, assert_translation, patch_info, patch_path, patch_progress,
-                          registered_dialogue, render_patch, reviewed_dialogue, source_strings, translated_speaker)
+from .localization import HAN, translation_index
+from .translation import (LEGACY_PATCH_HEADER, PATCH_HEADER, TOKENS, assert_translation, patch_info, patch_path,
+                          patch_progress, registered_dialogue, render_patch, reviewed_dialogue, source_strings,
+                          translated_speaker)
 
 SCOPES = ("analysis", "translation")
+
+
+def lint_translations(game, manifest, *, limit=10):
+    """Non-blocking glossary and Chinese punctuation hygiene warnings."""
+    findings = []
+    glossary_path = game / "context" / localized("glossary.json", TRANSLATION_LANGUAGE)
+    glossary = []
+    if glossary_path.is_file():
+        try:
+            for entry in read_json(glossary_path).get("entries", []):
+                original = entry.get("original")
+                if not isinstance(original, str) or len(original) < 3:
+                    continue
+                pattern = re.compile(rf"(?<!\w){re.escape(original)}(?!\w)", re.I) if original.isascii() else None
+                expected = [original] if entry.get("preserveOriginal") else [
+                    value for value in (entry.get("preferredTranslation"), *entry.get("alternatives", ()))
+                    if isinstance(value, str) and value
+                ]
+                if expected:
+                    glossary.append((original, pattern, expected))
+        except (OSError, ValueError, TypeError):
+            glossary = []
+
+    def check_pair(label, source_text, target_text):
+        if len(findings) >= limit:
+            return
+        clean_source = TOKENS.sub("", source_text)
+        clean_target = TOKENS.sub("", target_text)
+        if HAN.search(target_text) and "..." in clean_target:
+            findings.append(f"{label}: ASCII '...' found in Chinese translation; prefer '……'.")
+        for original, pattern, expected in glossary:
+            if len(findings) >= limit:
+                return
+            matched = bool(pattern.search(clean_source)) if pattern else (original in clean_source)
+            if matched and not any(term in target_text for term in expected):
+                findings.append(f"{label}: glossary term '{original}' not matched (expected {' / '.join(expected[:2])}).")
+
+    for row in manifest.get("dialogue", []):
+        identity = row.get("id", "dialogue")
+        for (_, src), dst in zip(row.get("original", []), row.get("translated", [])):
+            check_pair(identity, src, dst)
+            if len(findings) >= limit:
+                return findings
+    for old, new in manifest.get("strings", {}).items():
+        check_pair("string", old, new)
+        if len(findings) >= limit:
+            return findings
+    return findings
 
 
 def validate_scope(game, info, scope, language, root=ROOT, write_report=True, source_matches=True, *, evidence=None):
@@ -92,6 +142,7 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                     raise ValueError("Patch differs from reviewed content or duplicates existing localization.")
                 if manifest["status"] != "completed":
                     warnings.append(labels["partialLocalization"])
+                warnings.extend(lint_translations(game, manifest))
         except (OSError, ValueError, TypeError, KeyError) as error:
             errors.append(str(error))
         status = "FAIL" if errors else "WARNING" if warnings else "PASS"

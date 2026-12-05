@@ -3,5 +3,30 @@
   "sourceFingerprint": null,
   "strings": {},
   "dialogue": [],
-  "characterVoices": {}
+  "characterVoices": {
+    "speaker_id": {
+      "displayName": "角色显示名",
+      "scope": "仅根据已审校的场景范围，可随路线和后续剧情调整。",
+      "facts": [
+        {
+          "note": "源文本明确陈述的角色事实。",
+          "sources": [
+            { "file": "script.rpy", "line": 1, "label": "start" }
+          ]
+        }
+      ],
+      "voiceObservations": [
+        {
+          "note": "基于具体场景的语气、口癖与语域判断。",
+          "sources": [
+            { "file": "script.rpy", "line": 1, "label": "start" }
+          ]
+        }
+      ],
+      "addressForms": {
+        "listener_id": "对特定对象的称呼与人称（你/您）"
+      },
+      "exampleLines": []
+    }
+  }
 }
