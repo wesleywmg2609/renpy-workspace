@@ -270,28 +270,51 @@ def patch_progress(game, language=TRANSLATION_LANGUAGE):
 
 
 FONT_REF = re.compile(r"""["'{=]([A-Za-z0-9_./ -]+\.(?:ttf|otf))(?=[}"'])""", re.I)
-CHINESE_FONT_HINT = re.compile(r"(?:notosanssc|sourcehansanssc|chinafont|simhei|simsun|msyh|pingfang|wqy|sarasa|schinese|zh[_-]?cn)", re.I)
+CHINESE_FONT_HINT = re.compile(r"(?:notosans[st]c|sourcehansans[st]c|chinafont|simhei|simsun|msyh|pingfang|wqy|sarasa|[st]chinese|zh[_-]?(?:cn|tw))", re.I)
 LANGUAGE_ACTION = re.compile(r"\bLanguage\s*\(")
 CHARACTER_DEF = re.compile(r"^\s*define\s+([A-Za-z_]\w*)\s*=\s*Character\s*\((.*)\)\s*$")
 WHAT_PREFIX_PAREN = re.compile(r"""what_prefix\s*=\s*["']\(["']""")
-BUNDLED_CJK_FONT = "assets/fonts/NotoSansSC-VF.ttf"
-RENPY_COMMON_SCHINESE_STRINGS = {
-    "Are you sure?": "确定吗？",
-    "Are you sure you want to delete this save?": "确定要删除这个存档吗？",
-    "Are you sure you want to overwrite your save?": "确定要覆盖这个存档吗？",
-    "Loading will lose unsaved progress.\nAre you sure you want to do this?": "读取存档将会丢失未保存的进度。\n确定要继续吗？",
-    "Are you sure you want to quit?": "确定要退出游戏吗？",
-    "Are you sure you want to return to the main menu?\nThis will lose unsaved progress.": "确定要返回主菜单吗？\n未保存的进度将会丢失。",
-    "Are you sure you want to continue where you left off?": "确定要从上次离开的地方继续吗？",
-    "Are you sure you want to end the replay?": "确定要结束回放吗？",
-    "Are you sure you want to begin skipping?": "确定要开始快进吗？",
-    "Are you sure you want to skip to the next choice?": "确定要快进到下一个选项吗？",
-    "Are you sure you want to skip unseen dialogue to the next choice?": "确定要跳过未读对话直到下一个选项吗？",
-    "Quick save complete.": "快速保存完成。",
-    "The game has been saved.": "游戏已保存。",
-    "Saved screenshot as %s.": "截图已保存为 %s。",
-    "Failed to save screenshot as %s.": "无法将截图保存为 %s。",
-    "Skip Mode": "快进模式",
+BUNDLED_CJK_FONTS = {
+    "zh-CN": "assets/fonts/NotoSansSC-VF.ttf",
+    "zh-TW": "assets/fonts/NotoSansTC-VF.ttf",
+}
+RENPY_COMMON_CHINESE_STRINGS = {
+    "zh-CN": {
+        "Are you sure?": "确定吗？",
+        "Are you sure you want to delete this save?": "确定要删除这个存档吗？",
+        "Are you sure you want to overwrite your save?": "确定要覆盖这个存档吗？",
+        "Loading will lose unsaved progress.\nAre you sure you want to do this?": "读取存档将会丢失未保存的进度。\n确定要继续吗？",
+        "Are you sure you want to quit?": "确定要退出游戏吗？",
+        "Are you sure you want to return to the main menu?\nThis will lose unsaved progress.": "确定要返回主菜单吗？\n未保存的进度将会丢失。",
+        "Are you sure you want to continue where you left off?": "确定要从上次离开的地方继续吗？",
+        "Are you sure you want to end the replay?": "确定要结束回放吗？",
+        "Are you sure you want to begin skipping?": "确定要开始快进吗？",
+        "Are you sure you want to skip to the next choice?": "确定要快进到下一个选项吗？",
+        "Are you sure you want to skip unseen dialogue to the next choice?": "确定要跳过未读对话直到下一个选项吗？",
+        "Quick save complete.": "快速保存完成。",
+        "The game has been saved.": "游戏已保存。",
+        "Saved screenshot as %s.": "截图已保存为 %s。",
+        "Failed to save screenshot as %s.": "无法将截图保存为 %s。",
+        "Skip Mode": "快进模式",
+    },
+    "zh-TW": {
+        "Are you sure?": "確定嗎？",
+        "Are you sure you want to delete this save?": "確定要刪除這個存檔嗎？",
+        "Are you sure you want to overwrite your save?": "確定要覆蓋這個存檔嗎？",
+        "Loading will lose unsaved progress.\nAre you sure you want to do this?": "讀取存檔將會遺失未儲存的進度。\n確定要繼續嗎？",
+        "Are you sure you want to quit?": "確定要結束遊戲嗎？",
+        "Are you sure you want to return to the main menu?\nThis will lose unsaved progress.": "確定要返回主選單嗎？\n未儲存的進度將會遺失。",
+        "Are you sure you want to continue where you left off?": "確定要從上次離開的地方繼續嗎？",
+        "Are you sure you want to end the replay?": "確定要結束重播嗎？",
+        "Are you sure you want to begin skipping?": "確定要開始快轉嗎？",
+        "Are you sure you want to skip to the next choice?": "確定要快轉到下一個選項嗎？",
+        "Are you sure you want to skip unseen dialogue to the next choice?": "確定要略過未讀對話直到下一個選項嗎？",
+        "Quick save complete.": "快速存檔完成。",
+        "The game has been saved.": "遊戲已儲存。",
+        "Saved screenshot as %s.": "截圖已儲存為 %s。",
+        "Failed to save screenshot as %s.": "無法將截圖儲存為 %s。",
+        "Skip Mode": "快轉模式",
+    },
 }
 
 
@@ -328,9 +351,14 @@ def has_language_selector(game, analysis):
     return False
 
 
-def bundled_chinese_font(root):
-    candidate = root / BUNDLED_CJK_FONT
-    return candidate if candidate.is_file() else None
+def bundled_chinese_font(root, variant="zh-CN"):
+    for key in (variant, "zh-CN"):
+        rel = BUNDLED_CJK_FONTS.get(key)
+        if rel:
+            candidate = root / rel
+            if candidate.is_file():
+                return candidate
+    return None
 
 
 def referenced_fonts(game, analysis):
@@ -479,12 +507,12 @@ def ensure_chinese_font_companion(game, target, path, analysis, root, *, registe
             return [companion_script.name]
     base_fonts = referenced_fonts(game, analysis)
     existing_cjk = next((font for font in base_fonts if CHINESE_FONT_HINT.search(font)), None)
-    font_source = bundled_chinese_font(root)
+    font_source = bundled_chinese_font(root, variant)
     needs_bundled_font = existing_cjk is None and font_source is not None
     needs_switcher = not has_language_selector(game, analysis)
     thought_chars = thought_characters(game, analysis)
-    common_strings = ({old: new for old, new in RENPY_COMMON_SCHINESE_STRINGS.items()
-                       if old not in registered_strings} if variant == "zh-CN" else {})
+    common_strings = {old: new for old, new in RENPY_COMMON_CHINESE_STRINGS.get(variant, {}).items()
+                      if old not in registered_strings}
     if not needs_bundled_font and not needs_switcher and not thought_chars and not common_strings:
         return []
     companions = [companion_script.name]
@@ -655,12 +683,15 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *, work
         game, target, path, analysis, root,
         registered_strings=set(strings) | set(index["strings"]),
     )
-    if "NotoSansSC-VF.ttf" in extra_companions:
-        values["LICENSE_INFORMATION"] = (
-            "本补丁附带 Noto Sans SC 字体（`NotoSansSC-VF.ttf`），依据 SIL Open Font License 1.1（`OFL.txt`）开源许可分发。"
-            if language == "zh-CN" else
-            "This patch bundles Noto Sans SC (`NotoSansSC-VF.ttf`) under the SIL Open Font License 1.1 (`OFL.txt`)."
-        )
+    bundled_font = next((name for name in extra_companions if name in {"NotoSansSC-VF.ttf", "NotoSansTC-VF.ttf"}), None)
+    if bundled_font:
+        font_family = "Noto Sans TC" if "TC" in bundled_font else "Noto Sans SC"
+        if language == "zh-CN":
+            values["LICENSE_INFORMATION"] = f"本补丁附带 {font_family} 字体（`{bundled_font}`），依据 SIL Open Font License 1.1（`OFL.txt`）开源许可分发。"
+        elif language == "zh-TW":
+            values["LICENSE_INFORMATION"] = f"本補丁附帶 {font_family} 字體（`{bundled_font}`），依據 SIL Open Font License 1.1（`OFL.txt`）開源授權分發。"
+        else:
+            values["LICENSE_INFORMATION"] = f"This patch bundles {font_family} (`{bundled_font}`) under the SIL Open Font License 1.1 (`OFL.txt`)."
     readme_path = safe_target(directory / localized("README.md", language), game)
     readme = translation_readme(game, info, language, path, values, root, extra_companions=extra_companions)
     readme_changed = not readme_path.is_file() or readme_path.read_bytes() != readme.encode("utf-8")
