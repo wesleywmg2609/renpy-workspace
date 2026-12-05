@@ -391,19 +391,29 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
     if include_font_remap:
         lines.extend((
             "",
-            "    _ws_cjk_groups = {}",
+            "    _ws_cjk_groups_active = {}",
+            "    _ws_cjk_groups_fallback = {}",
             "    for _ws_base_font in (",
             f"        {font_list},",
             "    ):",
-            "        _ws_group = FontGroup()",
-            "        _ws_group.add(_ws_cjk_font, 0x3000, 0x303f)",
-            "        _ws_group.add(_ws_cjk_font, 0x4e00, 0x9fff)",
-            "        _ws_group.add(_ws_cjk_font, 0xff00, 0xffef)",
-            '        for _ws_mark in "·—“”…":',
-            "            _ws_group.add(_ws_cjk_font, _ws_mark, _ws_mark)",
-            "        _ws_group.add(_ws_base_font, None, None)",
-            "        _ws_cjk_groups[_ws_base_font] = _ws_group",
-            "    config.font_name_map.update(_ws_cjk_groups)",
+            "        _ws_active = FontGroup()",
+            "        _ws_active.add(_ws_cjk_font, 0x0020, 0x007e)",
+            "        _ws_active.add(_ws_cjk_font, 0x3000, 0x303f)",
+            "        _ws_active.add(_ws_cjk_font, 0x4e00, 0x9fff)",
+            "        _ws_active.add(_ws_cjk_font, 0xff00, 0xffef)",
+            '        for _ws_mark in "·—“”‘’–…":',
+            "            _ws_active.add(_ws_cjk_font, _ws_mark, _ws_mark)",
+            "        _ws_active.add(_ws_base_font, None, None)",
+            "        _ws_cjk_groups_active[_ws_base_font] = _ws_active",
+            "        _ws_fallback = FontGroup()",
+            "        _ws_fallback.add(_ws_cjk_font, 0x3000, 0x303f)",
+            "        _ws_fallback.add(_ws_cjk_font, 0x4e00, 0x9fff)",
+            "        _ws_fallback.add(_ws_cjk_font, 0xff00, 0xffef)",
+            '        for _ws_mark in "·—“”‘’–…":',
+            "            _ws_fallback.add(_ws_cjk_font, _ws_mark, _ws_mark)",
+            "        _ws_fallback.add(_ws_base_font, None, None)",
+            "        _ws_cjk_groups_fallback[_ws_base_font] = _ws_fallback",
+            "    config.font_name_map.update(_ws_cjk_groups_fallback)",
         ))
     if thought_chars:
         char_list = ", ".join(quote(name) for name in thought_chars)
@@ -418,7 +428,7 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
     if has_toggle:
         lines.extend(("", "    def _ws_enable_cjk_fonts():"))
         if include_font_remap:
-            lines.append("        config.font_name_map.update(_ws_cjk_groups)")
+            lines.append("        config.font_name_map.update(_ws_cjk_groups_active)")
         if thought_chars:
             lines.extend((
                 "        for _ws_name in _ws_thought_originals:",
@@ -428,6 +438,8 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
                 '                _ws_char.what_suffix = "）"',
             ))
         lines.extend(("", "    def _ws_disable_cjk_fonts():"))
+        if include_font_remap:
+            lines.append("        config.font_name_map.update(_ws_cjk_groups_fallback)")
         if thought_chars:
             lines.extend((
                 "        for _ws_name, (_ws_pre, _ws_suf) in _ws_thought_originals.items():",
@@ -436,7 +448,7 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
                 "                _ws_char.what_prefix = _ws_pre",
                 "                _ws_char.what_suffix = _ws_suf",
             ))
-        else:
+        elif not include_font_remap:
             lines.append("        pass")
         lines.extend((
             "",
