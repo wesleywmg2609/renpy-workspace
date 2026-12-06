@@ -86,15 +86,26 @@ def parse_source(filename, text):
     input_prompt = re.compile(rf"(?<![\w.])renpy\.input\(\s*({STRING})\s*(?=[,)])")
     screen_label = re.compile(rf"^(?:textbutton|label)\s+\(?\s*({STRING})\s*\)?(?=[:\s]|$)")
     concat_text = re.compile(rf"^text\s+({STRING})\s*\+")
+    concat_suffix = re.compile(rf"^text\s+.*\+\s*({STRING})\s*(?:$|:|[a-z_]+\s)")
+    screen_text = re.compile(rf"^text\s+({STRING})(?!\s*\+)(?::|\s|$)")
+    show_text = re.compile(rf"^show\s+text\s+({STRING})(?:\s|$|:)")
     text_tags = re.compile(r"\{[^{}\n]+\}")
+    interp_tags = re.compile(r"\[[^\]\n]+\]")
     tagged_text = re.compile(r'("(?:\\.|[^"\\])*\{color=[^}]+\}(?:\\.|[^"\\])*")')
     strings = {value for _, _, line in rows for pattern in (translatable, input_prompt, screen_label, tagged_text)
                for match in pattern.finditer(line) if isinstance(value := literal(match[1]), str)}
-    for _, _, line in rows:
-        if (match := concat_text.match(line)) and isinstance(value := literal(match[1]), str):
-            plain = text_tags.sub("", value)
-            if any(char.isalpha() for char in plain):
-                strings.add(plain)
+    for idx, (_, _, line) in enumerate(rows):
+        for pattern in (concat_text, concat_suffix, show_text):
+            if (match := pattern.match(line)) and isinstance(value := literal(match[1]), str):
+                plain = text_tags.sub("", value)
+                if any(char.isalpha() for char in plain):
+                    strings.add(plain)
+        if line.startswith("screen "):
+            for _, _, child in rows[idx + 1:block_end(rows, idx)]:
+                if (match := screen_text.match(child)) and isinstance(value := literal(match[1]), str):
+                    plain = interp_tags.sub("", text_tags.sub("", value))
+                    if any(char.isalpha() for char in plain):
+                        strings.add(value)
     caption_lines = set()
     menu_say_lines = set()
     label = None

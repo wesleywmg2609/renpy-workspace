@@ -1053,6 +1053,71 @@ label start:
             }, protocol=4)))
             self.assertEqual(dict(archive_scripts(archive))["story/script.rpy"], body.decode())
 
+    def test_unwrapped_show_text_and_percentage_prose(self):
+        from scripts.translation import assert_translation, render_font_companion
+        parsed = parse_source("Intro.rpy", """label start:
+    show text "{font=fonts/Russian.otf}{size=150}Three months later...{/size}{/font}" at truecenter
+    show text "{size=80}5{/size}" at truecenter
+""")
+        self.assertEqual(parsed["strings"], ["Three months later..."])
+        companion = render_font_companion("schinese", "tl/schinese/NotoSansSC-Regular.otf", (),
+                                          include_font_remap=False, replace_text_exact=("Three months later...",),
+                                          translate_choice_items=True,
+                                          default_input_rules=(("MC", "Mark", "Choose your nickname.", "Marky"),))
+        self.assertIn('_ws_exact_keys = {"Three months later..."}', companion)
+        self.assertIn("if _ws_s in _ws_exact_keys:", companion)
+        self.assertIn("renpy.store.menu = _ws_display_menu", companion)
+        self.assertIn("renpy.input = _ws_input", companion)
+        assert_translation("I'm 90% sure you were joking.", "我九成确定你是在开玩笑。")
+
+    def test_concatenated_tl_fragments_and_ui_glossary_lint(self):
+        from scripts.translation import concatenated_tl_fragments, render_font_companion
+        from scripts.validation import lint_translations
+        with tempfile.TemporaryDirectory() as directory:
+            game = Path(directory)
+            snap = game / "context" / "extracted-scripts" / "Stream.rpy"
+            snap.parent.mkdir(parents=True, exist_ok=True)
+            snap.write_text(
+                'init python:\n'
+                '    def Tip(a, b, c):\n'
+                '        add(__("{i}{size=+15}Tipped ") + str(b) + __(" tokens - {b}\\"") + c)\n'
+                '        add(__("{i}{size=+15}Tipped ") + str(b) + __(" tokens!{/size}{/i}"))\n'
+                '        add(__("{size=+15}{color=#bd0000}Goal Reached! ") + c)\n'
+                'screen s:\n'
+                '    text str(b) + __(" tokens{/size}")\n',
+                encoding="utf-8",
+            )
+            prefixes, suffixes = concatenated_tl_fragments(game, {"scripts": {"Stream.rpy": {}}})
+            self.assertEqual(prefixes, [("Goal Reached! ", "{size=+15}{color=#bd0000}Goal Reached! "),
+                                        ("Tipped ", "{i}{size=+15}Tipped ")])
+            self.assertEqual(suffixes, [(" tokens - ", ' tokens - {b}"'),
+                                        (" tokens!", " tokens!{/size}{/i}")])
+            companion = render_font_companion("schinese", "tl/schinese/NotoSansSC-Regular.otf", (),
+                                              include_font_remap=False,
+                                              replace_text_tl_prefixes=prefixes,
+                                              replace_text_tl_suffixes=suffixes)
+            self.assertIn("_ws_tl_prefix_map =", companion)
+            self.assertIn("_ws_tl_suffix_map =", companion)
+            glossary = {
+                "schemaVersion": "1.0.0", "gameId": "g", "gameVersion": None, "language": "zh-CN",
+                "entries": [
+                    {"id": "ui-chat", "category": "ui", "original": "CHAT", "preferredTranslation": "CHAT",
+                     "alternatives": [], "preserveOriginal": True, "translationSource": "reviewed",
+                     "notes": "", "status": "approved", "sources": []},
+                    {"id": "ui-pm", "category": "ui", "original": "PM", "preferredTranslation": "PM",
+                     "alternatives": [], "preserveOriginal": True, "translationSource": "reviewed",
+                     "notes": "", "status": "approved", "sources": []},
+                ],
+            }
+            (game / "context" / "glossary.zh-cn.json").write_text(json.dumps(glossary), encoding="utf-8")
+            ok_findings = lint_translations(game, {
+                "dialogue": [{"id": "d1", "original": [[None, "Let's chat in PM."]], "translated": ["咱们私信聊。"]}],
+                "strings": {"CHAT": "CHAT", "CHAT ": "CHAT ", "PM": "PM"},
+            })
+            self.assertEqual(ok_findings, [])
+            bad_findings = lint_translations(game, {"dialogue": [], "strings": {"CHAT": "聊天", "PM": "私信"}})
+            self.assertEqual(len(bad_findings), 2)
+
     def test_gitignore(self):
         files = ["games/Example/original/game/script.rpy", "games/Example/context/game-info.json",
                  "games/Example/translation/game/tl/schinese/a.rpy",

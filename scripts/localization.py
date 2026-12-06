@@ -74,6 +74,8 @@ def translation_index(texts):
                 if parsed:
                     target = original if comment else translated
                     target.append([parsed[1], dialogue_literal(parsed[2]), parsed[3]])
+                elif code == "nvl clear":
+                    continue
                 elif code and not code.startswith("#"):
                     complex_body = True
             data["dialogue"][identity] = {"original": original, "translated": translated,

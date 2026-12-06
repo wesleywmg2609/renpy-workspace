@@ -23,15 +23,19 @@ def lint_translations(game, manifest, *, evidence=None, limit=10):
         try:
             for entry in read_json(glossary_path).get("entries", []):
                 original = entry.get("original")
-                if not isinstance(original, str) or len(original) < 3:
+                exact_only = entry.get("category") == "ui"
+                min_len = 2 if exact_only else 3
+                if not isinstance(original, str) or len(original) < min_len:
                     continue
-                pattern = re.compile(rf"(?<!\w){re.escape(original)}(?!\w)", re.I) if original.isascii() else None
+                pattern = None if exact_only else (
+                    re.compile(rf"(?<!\w){re.escape(original)}(?!\w)", re.I) if original.isascii() else None
+                )
                 expected = [original] if entry.get("preserveOriginal") else [
                     value for value in (entry.get("preferredTranslation"), *entry.get("alternatives", ()))
                     if isinstance(value, str) and value
                 ]
                 if expected:
-                    glossary.append((original, pattern, expected))
+                    glossary.append((original, pattern, expected, exact_only))
         except (OSError, ValueError, TypeError):
             glossary = []
 
@@ -42,10 +46,13 @@ def lint_translations(game, manifest, *, evidence=None, limit=10):
         clean_target = TOKENS.sub("", target_text)
         if HAN.search(target_text) and "..." in clean_target:
             findings.append(f"{label}: ASCII '...' found in Chinese translation; prefer '……'.")
-        for original, pattern, expected in glossary:
+        for original, pattern, expected, exact_only in glossary:
             if len(findings) >= limit:
                 return
-            matched = bool(pattern.search(clean_source)) if pattern else (original in clean_source)
+            if exact_only:
+                matched = clean_source.strip() == original.strip()
+            else:
+                matched = bool(pattern.search(clean_source)) if pattern else (original in clean_source)
             if matched and not any(term in target_text for term in expected):
                 findings.append(f"{label}: glossary term '{original}' not matched (expected {' / '.join(expected[:2])}).")
 
