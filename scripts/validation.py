@@ -1,6 +1,6 @@
 """Centralized scoped validation with localized evidence reports."""
 import re
-from .analysis import analysis_path, pending_path
+from .analysis import analysis_path, pending_path, source_snapshot
 from .common import LANGUAGES, ROOT, TRANSLATION_LANGUAGE, localized, now, read_json, validate_json
 from .documents import messages, table_row, write_document
 from .localization import HAN, translation_index
@@ -11,8 +11,11 @@ from .translation import (LEGACY_PATCH_HEADER, PATCH_HEADER, TOKENS, assert_tran
 SCOPES = ("analysis", "translation")
 
 
-def lint_translations(game, manifest, *, limit=10):
-    """Non-blocking glossary and Chinese punctuation hygiene warnings."""
+STATE_ASSIGN = re.compile(r"\b(\w+)\s*=\s*__\(\s*\"([^\"\\]+)\"\s*\)")
+
+
+def lint_translations(game, manifest, *, evidence=None, limit=10):
+    """Non-blocking glossary, state-string, and Chinese punctuation hygiene warnings."""
     findings = []
     glossary_path = game / "context" / localized("glossary.json", TRANSLATION_LANGUAGE)
     glossary = []
@@ -56,6 +59,32 @@ def lint_translations(game, manifest, *, limit=10):
         check_pair("string", old, new)
         if len(findings) >= limit:
             return findings
+    if evidence and manifest.get("strings"):
+        translated_strings = {old: new for old, new in manifest["strings"].items() if new != old}
+        if translated_strings:
+            texts = []
+            assigned = {}
+            for name in evidence.get("scripts", {}):
+                snapshot = source_snapshot(game, name)
+                if not snapshot.is_file():
+                    continue
+                text = snapshot.read_text(encoding="utf-8", errors="ignore")
+                texts.append(text)
+                for match in STATE_ASSIGN.finditer(text):
+                    var, value = match.groups()
+                    if value in translated_strings:
+                        assigned.setdefault(value, set()).add(var)
+            if assigned:
+                combined = "\n".join(texts)
+                for value, vars_ in sorted(assigned.items()):
+                    for var in sorted(vars_):
+                        if len(findings) >= limit:
+                            return findings
+                        if re.search(rf"\b{re.escape(var)}\s*[!=]=\s*\"{re.escape(value)}\"", combined):
+                            findings.append(
+                                f"string '{value}' is assigned via {var} = __(...) and compared as state; "
+                                "translating it may break game logic."
+                            )
     return findings
 
 
@@ -129,7 +158,7 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                     raise ValueError("Patch includes statements outside the reviewed source.")
                 existing = evidence["localizations"].get(target, {"strings": {}, "dialogue": {}, "conflicts": []})
                 for old, new in index["strings"].items():
-                    assert_translation(old, new)
+                    assert_translation(old, new, allow_fragment_closes=True)
                 actual_dialogue = {identity: block["translated"] for identity, block in index["dialogue"].items()}
                 expected = {identity: [[translated_speaker(item["speaker"], manifest["strings"]), text, None]
                                        for item, text in statements]
@@ -142,7 +171,7 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                     raise ValueError("Patch differs from reviewed content or duplicates existing localization.")
                 if manifest["status"] != "completed":
                     warnings.append(labels["partialLocalization"])
-                warnings.extend(lint_translations(game, manifest))
+                warnings.extend(lint_translations(game, manifest, evidence=evidence))
         except (OSError, ValueError, TypeError, KeyError) as error:
             errors.append(str(error))
         status = "FAIL" if errors else "WARNING" if warnings else "PASS"

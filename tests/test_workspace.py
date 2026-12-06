@@ -733,31 +733,41 @@ class FixtureWorkspace(unittest.TestCase):
         (self.original / "game/gui.rpy").write_text(
             'define gui.interface_text_font = "Russian.otf"\n'
             'define gui.menu_label = _("Open Menu")\n'
-            'define Thoughts = Character(_("Thoughts"))\n',
+            'define Thoughts = Character(_("Thoughts"))\n'
+            'define comments = [\n'
+            '    [__("Is this prerecorded?", "Nope.")],\n'
+            ']\n'
+            'label state_check:\n'
+            '    $ StreamMode = __("Chat")\n'
+            '    if StreamMode != "Chat":\n'
+            '        pass\n'
+            'screen banner():\n'
+            '    text "{size=+10}Goal Reached! - " + goal_name\n',
             encoding="utf-8",
         )
-        font_asset = self.workspace / "assets/fonts/NotoSansSC-VF.ttf"
+        font_asset = self.workspace / "assets/fonts/NotoSansSC-Regular.otf"
         font_asset.parent.mkdir(parents=True, exist_ok=True)
-        font_asset.write_bytes(b"synthetic-ttf-bytes")
+        font_asset.write_bytes(b"synthetic-otf-bytes")
         _, fingerprint = inventory(self.entry)
         review = {
             "schemaVersion": "1.0.0",
             "sourceFingerprint": fingerprint,
-            "strings": {"Open Menu": "打开菜单"},
+            "strings": {"Open Menu": "打开菜单", "Is this prerecorded?": "这是录播吗？", "Chat": "公屏", "Goal Reached! - ": "目标达成！ - "},
             "dialogue": [],
         }
         result = self.process(language="zh-CN", scope="translation", translation_review=review)
         self.assertEqual(result["status"], "partial", result)
+        self.assertTrue(any("StreamMode = __(...)" in w for w in result["validation"]["warnings"]), result["validation"])
         tl_dir = self.game / "translation/game/tl/schinese"
-        bundled_font = tl_dir / "NotoSansSC-VF.ttf"
+        bundled_font = tl_dir / "NotoSansSC-Regular.otf"
         manifest = read_json(self.game / "translation/patch-manifest.zh-cn.json")
         patch_stem = Path(manifest["path"]).stem
         font_script = tl_dir / f"{patch_stem}_fonts.rpy"
         self.assertTrue(bundled_font.is_file())
-        self.assertEqual(bundled_font.read_bytes(), b"synthetic-ttf-bytes")
+        self.assertEqual(bundled_font.read_bytes(), b"synthetic-otf-bytes")
         self.assertTrue(font_script.is_file())
         script_text = font_script.read_text(encoding="utf-8")
-        self.assertIn("tl/schinese/NotoSansSC-VF.ttf", script_text)
+        self.assertIn("tl/schinese/NotoSansSC-Regular.otf", script_text)
         self.assertIn('"Russian.otf"', script_text)
         self.assertIn('"DejaVuSans.ttf"', script_text)
         self.assertIn("translate schinese python:", script_text)
@@ -767,13 +777,18 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertIn("config.font_name_map.update(_ws_cjk_groups_fallback)", script_text)
         self.assertNotIn("del config.font_name_map", script_text)
         self.assertIn('_ws_char.what_prefix = "（"', script_text)
+        self.assertIn('for _ws_list_name in ("comments",):', script_text)
+        self.assertIn('renpy.translate_string(_ws_orig, "schinese")', script_text)
+        self.assertIn('_ws_prefix_keys = ("Goal Reached! - ",)', script_text)
+        self.assertIn('config.replace_text = _ws_replace_text', script_text)
+        self.assertIn('config.custom_text_tags[_ws_tag_name] = _ws_wrap_tag()', script_text)
         self.assertIn('old "Are you sure you want to quit?"', script_text)
         self.assertIn('new "确定要退出游戏吗？"', script_text)
         self.assertIn("screen _ws_language_switcher():", script_text)
         self.assertIn('action Language("schinese")', script_text)
         readme = (self.game / "translation/README.zh-cn.md").read_text(encoding="utf-8")
         self.assertIn(font_script.name, readme)
-        self.assertIn("NotoSansSC-VF.ttf", readme)
+        self.assertIn("NotoSansSC-Regular.otf", readme)
 
     def test_parse_source_extracts_bare_screen_textbuttons_and_labels(self):
         parsed = parse_source("screens.rpy", (
@@ -994,6 +1009,9 @@ class SharedTests(unittest.TestCase):
             assert_translation("{color=#fff}{b}Thanks{/color}", "{b}{/color}{color=#fff}致谢")
         with self.assertRaisesRegex(ValueError, "mismatched"):
             assert_translation("Thanks{/b}", "致谢{/b}")
+        assert_translation(" tokens!{/size}{/i}", " 代币！{/size}{/i}", allow_fragment_closes=True)
+        with self.assertRaisesRegex(ValueError, "mismatched"):
+            assert_translation(" tokens!{/size}{/i}", " 代币！{/i}{/size}", allow_fragment_closes=True)
 
     def test_extracts_default_names_and_static_speaker_labels(self):
         parsed = parse_source("script.rpy", """define pas = Character("Public address system")

@@ -82,12 +82,19 @@ def parse_source(filename, text):
     result = {"choices": [], "dialogue": [], "characters": {}, "variables": {},
               "flow": [], "unresolved": [], "labels": [], "strings": [], "assignments": []}
     rows = script_lines(text)
-    translatable = re.compile(rf"(?<!\w)__?\(\s*({STRING})\s*\)")
+    translatable = re.compile(rf"(?<!\w)__?\(\s*({STRING})\s*(?:,\s*{STRING}\s*)?\)")
     input_prompt = re.compile(rf"(?<![\w.])renpy\.input\(\s*({STRING})\s*(?=[,)])")
     screen_label = re.compile(rf"^(?:textbutton|label)\s+\(?\s*({STRING})\s*\)?(?=[:\s]|$)")
+    concat_text = re.compile(rf"^text\s+({STRING})\s*\+")
+    text_tags = re.compile(r"\{[^{}\n]+\}")
     tagged_text = re.compile(r'("(?:\\.|[^"\\])*\{color=[^}]+\}(?:\\.|[^"\\])*")')
     strings = {value for _, _, line in rows for pattern in (translatable, input_prompt, screen_label, tagged_text)
                for match in pattern.finditer(line) if isinstance(value := literal(match[1]), str)}
+    for _, _, line in rows:
+        if (match := concat_text.match(line)) and isinstance(value := literal(match[1]), str):
+            plain = text_tags.sub("", value)
+            if any(char.isalpha() for char in plain):
+                strings.add(plain)
     caption_lines = set()
     menu_say_lines = set()
     label = None
