@@ -32,8 +32,12 @@ def literal(text):
 def dialogue_literal(text):
     # The Ren'Py lexer collapses literal spaces before expanding escapes.
     text = re.sub(r" {2,}", " ", text)
-    # Ren'Py strips quote/space escapes and doubles escaped percent signs for interpolation.
-    unescaped = re.sub(r"\\(%|[“”‘’ ])|\\.", lambda m: "%%" if m[1] == "%" else m[1] or m[0], text)
+    # Ren'Py doubles \% for interpolation and unescapes non-Python escapes (e.g. \ , \., \,, \$, \“).
+    unescaped = re.sub(
+        r"\\(%|[^\\\"'ntrabfvuUx0-7])|\\.",
+        lambda m: "%%" if m[1] == "%" else (m[1] if m[1] is not None else m[0]),
+        text,
+    )
     return literal(unescaped)
 
 

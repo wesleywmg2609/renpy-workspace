@@ -1069,6 +1069,15 @@ label start:
         self.assertIn("renpy.store.menu = _ws_display_menu", companion)
         self.assertIn("renpy.input = _ws_input", companion)
         assert_translation("I'm 90% sure you were joking.", "我九成确定你是在开玩笑。")
+        esc_parsed = parse_source("Esc.rpy", 'label start:\n    Mila "Took 70\\%\\ and 50\\%\\..., 10\\%\\, and \\$50."\n')
+        self.assertEqual(esc_parsed["dialogue"][0]["text"], "Took 70%% and 50%%..., 10%%, and $50.")
+        from scripts.extraction import rpyc_magic
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertEqual(rpyc_magic({"path": root}), b"")
+            (root / "renpy").mkdir()
+            (root / "renpy" / "script.py").write_text('RPYC_MAGIC = b"_2025-07-06"\n', encoding="utf-8")
+            self.assertEqual(rpyc_magic({"path": root}), b"_2025-07-06")
 
     def test_concatenated_tl_fragments_and_ui_glossary_lint(self):
         from scripts.translation import concatenated_tl_fragments, render_font_companion

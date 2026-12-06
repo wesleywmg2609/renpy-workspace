@@ -1,4 +1,5 @@
 """Conservative extraction of readable source and standard RPA-3.0 script members."""
+import ast
 import io
 import pickle
 import pickletools
@@ -88,8 +89,28 @@ def script_body(stream, spans, key, header_size, index_offset):
     return b"".join(parts)
 
 
+RPYC_MAGIC_PATTERN = re.compile(r"""^\s*RPYC_MAGIC\s*=\s*(b(?:"[^"\n]*"|'[^'\n]*'))""", re.M)
+
+
+def rpyc_magic(entry):
+    """Read optional Ren'Py 8.4+ RPYC_MAGIC suffix from renpy/script.py without executing code."""
+    script_py = entry["path"] / "renpy" / "script.py"
+    if not script_py.is_file() or script_py.is_symlink():
+        return b""
+    try:
+        match = RPYC_MAGIC_PATTERN.search(script_py.read_text(encoding="utf-8", errors="ignore"))
+        if match:
+            value = ast.literal_eval(match.group(1))
+            if isinstance(value, bytes):
+                return value
+    except (OSError, SyntaxError, ValueError):
+        pass
+    return b""
+
+
 def readable_sources(entry, inventory):
     root = entry["path"] / "game"
+    magic = rpyc_magic(entry)
     texts = {}
     digests = {}
     compiled_data = {}
@@ -113,7 +134,7 @@ def readable_sources(entry, inventory):
                     limitations.append(f"{relative}: source export differs from the readable original")
                 elif relative not in texts or not from_export:
                     texts[relative] = text
-                    digests[relative] = md5(body).digest()
+                    digests[relative] = md5(body + magic).digest()
             except (OSError, ValueError) as error:
                 limitations.append(f"{name}: {error}")
         elif path.suffix.lower() == ".rpyc":
@@ -132,7 +153,7 @@ def readable_sources(entry, inventory):
             archived = {}
             for member, body in archive_scripts(root / name, binary=True):
                 archived[member] = (body if PurePosixPath(member).suffix.lower() == ".rpyc"
-                                    else (body.decode("utf-8-sig"), md5(body).digest()))
+                                    else (body.decode("utf-8-sig"), md5(body + magic).digest()))
         except (OSError, ValueError, EOFError, TypeError, AttributeError, OverflowError,
                 pickle.UnpicklingError, zlib.error) as error:
             limitations.append(f"{name}: {error}")

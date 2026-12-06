@@ -108,7 +108,7 @@ def compiled_dialogue(compiled, digest):
             kind = type(item).symbol
             if kind in {("renpy.ast", "Translate"), ("renpy.ast", "TranslateSay")}:
                 state = node_state(item)
-                if state and "language" in state and state["language"] is None:
+                if state and state.get("language") is None:
                     say = state
                     if kind[1] == "Translate":
                         block = state.get("block")
