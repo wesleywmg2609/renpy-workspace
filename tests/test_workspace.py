@@ -13,8 +13,8 @@ import zlib
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.analysis import analysis_path
-from scripts.common import ARTIFACT_PATHS, ROOT, backup_existing, digest, game_lock, output_language, read_json, safe_target, template, validate_json
+from scripts.analysis import ANALYSIS_CACHE_VERSION, analysis_path
+from scripts.common import ARTIFACT_PATHS, ROOT, backup_existing, digest, game_lock, output_language, read_json, safe_target, stable_id, template, validate_json
 from scripts.compiled import HEADER
 from scripts.extraction import archive_scripts
 from scripts.localization import detect, localized_dialogue_block, translation_index
@@ -518,6 +518,65 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertEqual(glossary_en.read_bytes(), original_glossary)
         self.assertEqual(evidence_path.read_bytes(), before)
 
+
+    def test_analysis_rebuilds_version_24_caches_after_renpy_84_parser_fix(self):
+        source = self.original / "game/percent.rpy"
+        source_text = 'label percent:\n' + r'    "Meter: 90\%\, paid \$50."' + '\n'
+        source.write_text(source_text, encoding="utf-8")
+        corrected = "Meter: 90%%, paid $50."
+        stale = r"Meter: 90%%\, paid \$50."
+        compiled_id = "percent_12345678"
+        magic = b"_2025-07-06"
+        engine = self.original / "renpy/script.py"
+        engine.parent.mkdir()
+        engine.write_text(f"RPYC_MAGIC = {magic!r}\n", encoding="utf-8")
+
+        ast = types.ModuleType("renpy.ast")
+        ast.TranslateSay = type("TranslateSay", (), {"__module__": ast.__name__})
+        node = ast.TranslateSay()
+        node.filename, node.linenumber = "game/percent.rpy", 2
+        node.identifier, node.what = compiled_id, corrected
+        with patch.dict(sys.modules, {"renpy": types.ModuleType("renpy"), "renpy.ast": ast}):
+            sys.modules["renpy"].ast = ast
+            payload = zlib.compress(pickle.dumps(({}, [node]), protocol=4))
+        header = HEADER + struct.pack("<IIIIII", 2, len(HEADER) + 24, len(payload), 0, 0, 0)
+        source.with_suffix(".rpyc").write_bytes(
+            header + payload + hashlib.md5(source.read_bytes() + magic).digest())
+
+        def parse_stale_source(name, text):
+            parsed = parse_source(name, text)
+            if name == source.name:
+                parsed["dialogue"][0]["text"] = stale
+            return parsed
+
+        with patch("scripts.analysis.ANALYSIS_CACHE_VERSION", 24), patch(
+                "scripts.analysis.parse_source", side_effect=parse_stale_source):
+            self.process(scope="analysis")
+
+        evidence_path = analysis_path(self.game)
+        old_evidence = read_json(evidence_path)
+        old_dialogue = old_evidence["scripts"][source.name]["dialogue"][0]
+        self.assertEqual(old_evidence["formatVersion"], 24)
+        self.assertEqual(old_dialogue["text"], stale)
+        self.assertNotIn("compiledId", old_dialogue)
+        cache_dir = self.game / "context/analysis-cache"
+        old_batch = cache_dir / f"{stable_id(24, source.name, source_text)}.json"
+        self.assertEqual(read_json(old_batch)["dialogue"][0]["text"], stale)
+
+        self.assertEqual(self.process(scope="analysis")["status"], "completed")
+        evidence = read_json(evidence_path)
+        dialogue = evidence["scripts"][source.name]["dialogue"][0]
+        self.assertEqual(evidence["formatVersion"], ANALYSIS_CACHE_VERSION)
+        self.assertEqual(evidence["sourceFingerprint"], old_evidence["sourceFingerprint"])
+        self.assertEqual(evidence["inventory"], old_evidence["inventory"])
+        self.assertEqual(dialogue["text"], corrected)
+        self.assertEqual(dialogue["compiledId"], compiled_id)
+        fresh_batch = cache_dir / f"{stable_id(ANALYSIS_CACHE_VERSION, source.name, source_text)}.json"
+        self.assertEqual(read_json(fresh_batch)["dialogue"][0]["text"], corrected)
+
+        with patch("scripts.analysis.readable_sources", side_effect=AssertionError("re-extracted sources")):
+            self.assertEqual(self.process(scope="analysis")["status"], "reused")
+        self.assertEqual(read_json(evidence_path), evidence)
 
     def test_analysis_prunes_stale_source_snapshots(self):
         source = self.original / "game/tl/schinese/story.rpy"

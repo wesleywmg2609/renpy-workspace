@@ -12,7 +12,7 @@ from .renpy import parse_source
 from .routes import trace_named_flow
 from .source import compare, walk
 
-ANALYSIS_CACHE_VERSION = 24
+ANALYSIS_CACHE_VERSION = 25
 
 
 def analysis_path(game):

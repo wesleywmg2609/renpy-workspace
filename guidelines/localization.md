@@ -52,6 +52,8 @@ Do not exaggerate character traits.
 
 ### Cross-model Translation Consistency
 
+After a parser fix, refresh analysis for the same release before validating an existing patch. Compare affected dialogue text and IDs against the refreshed evidence even if the source fingerprint is unchanged.
+
 - At the start of a translation session, confirm the release and source fingerprint, then run `python -m scripts.workspace handoff GAME [--file PATH --start LINE --end LINE]` (or read the saved `translation/review.zh-cn.json`, target-language glossary, and patch progress). Use the review's `lastReviewedSource` and check for uncovered routes and replays associated with the next scene. This handoff works across models and providers.
 - Record structured `characterVoices` entries (`displayName`, `scope`, `facts`, `voiceObservations`, `addressForms`, `exampleLines`) so any model continuing the game inherits the exact same character register and forms of address.
 - After building a batch, inspect any non-blocking glossary or Chinese punctuation lint warnings reported by `validate` and resolve unintended drift before moving to the next scene.
