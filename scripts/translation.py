@@ -526,6 +526,7 @@ def unwrapped_show_text_strings(game, analysis):
 
 
 def render_font_companion(target, font_path, base_fonts, *, include_font_remap=True, include_language_switcher=False,
+                          font_scale=None, font_scale_min_size=18,
                           thought_chars=(), retranslatable_list_vars=(), replace_text_prefixes=(),
                           replace_text_suffixes=(), replace_text_exact=(),
                           replace_text_tl_prefixes=(), replace_text_tl_suffixes=(),
@@ -568,14 +569,17 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
             "        _ws_fallback.add(_ws_base_font, None, None)",
             "        _ws_cjk_groups_fallback[_ws_base_font] = _ws_fallback",
             "    config.font_name_map.update(_ws_cjk_groups_fallback)",
-            "",
-            "    _ws_prev_get_font = renpy.text.font.get_font",
-            "    def _ws_get_font(_ws_fn, _ws_size, *_ws_args, **_ws_kwargs):",
-            "        if _ws_fn == _ws_cjk_font and _ws_size >= 18:",
-            "            _ws_size = max(14, int(round(_ws_size * 0.83)))",
-            "        return _ws_prev_get_font(_ws_fn, _ws_size, *_ws_args, **_ws_kwargs)",
-            "    renpy.text.font.get_font = _ws_get_font",
         ))
+        if font_scale is not None and font_scale != 1:
+            lines.extend((
+                "",
+                "    _ws_prev_get_font = renpy.text.font.get_font",
+                "    def _ws_get_font(_ws_fn, _ws_size, *_ws_args, **_ws_kwargs):",
+                f"        if _ws_fn == _ws_cjk_font and _ws_size >= {font_scale_min_size}:",
+                f"            _ws_size = max(10, int(round(_ws_size * {font_scale})))",
+                "        return _ws_prev_get_font(_ws_fn, _ws_size, *_ws_args, **_ws_kwargs)",
+                "    renpy.text.font.get_font = _ws_get_font",
+            ))
     if thought_chars:
         char_list = ", ".join(quote(name) for name in thought_chars)
         lines.extend((
@@ -799,7 +803,7 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
     return "\n".join(lines)
 
 
-def ensure_chinese_font_companion(game, target, path, analysis, root, *, registered_strings=()):
+def ensure_chinese_font_companion(game, target, path, analysis, root, *, registered_strings=(), companion_config=None):
     variant = VARIANTS.get(target.casefold().replace("-", "_"))
     if variant not in {"zh-CN", "zh-TW"}:
         return []
@@ -846,10 +850,13 @@ def ensure_chinese_font_companion(game, target, path, analysis, root, *, registe
             companions.append(license_source.name)
     else:
         font_path = existing_cjk or "DejaVuSans.ttf"
+    companion_opts = companion_config if isinstance(companion_config, dict) else {}
     script_text = render_font_companion(
         target, font_path, base_fonts,
         include_font_remap=needs_bundled_font,
         include_language_switcher=needs_switcher,
+        font_scale=companion_opts.get("fontScale"),
+        font_scale_min_size=companion_opts.get("fontScaleMinSize", 18),
         thought_chars=thought_chars,
         retranslatable_list_vars=list_vars,
         replace_text_prefixes=prefix_keys,
@@ -1003,6 +1010,7 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *, work
     extra_companions = ensure_chinese_font_companion(
         game, target, path, analysis, root,
         registered_strings=set(strings) | set(index["strings"]),
+        companion_config=records.get("companion"),
     )
     bundled_font = next((name for name in extra_companions if name in {"NotoSansSC-Regular.otf", "NotoSansTC-Regular.otf"}), None)
     if bundled_font:

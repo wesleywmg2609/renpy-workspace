@@ -1098,6 +1098,14 @@ label start:
                                               replace_text_tl_suffixes=suffixes)
             self.assertIn("_ws_tl_prefix_map =", companion)
             self.assertIn("_ws_tl_suffix_map =", companion)
+            self.assertNotIn("_ws_get_font", companion)
+            scaled = render_font_companion("schinese", "tl/schinese/NotoSansSC-Regular.otf", ("DejaVuSans.ttf",),
+                                           include_font_remap=True, font_scale=0.83, font_scale_min_size=18)
+            self.assertIn("if _ws_fn == _ws_cjk_font and _ws_size >= 18:", scaled)
+            self.assertIn("_ws_size * 0.83", scaled)
+            unscaled = render_font_companion("schinese", "tl/schinese/NotoSansSC-Regular.otf", ("DejaVuSans.ttf",),
+                                             include_font_remap=True)
+            self.assertNotIn("_ws_get_font", unscaled)
             glossary = {
                 "schemaVersion": "1.0.0", "gameId": "g", "gameVersion": None, "language": "zh-CN",
                 "entries": [

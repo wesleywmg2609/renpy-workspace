@@ -35,7 +35,7 @@ def generate_translation(game, info, evidence, language, review=None, root=ROOT,
     if merged:
         validate_json(name, merged, root)
     if submitted and previous:
-        for key in ("strings", "characterVoices"):
+        for key in ("strings", "characterVoices", "companion"):
             merged[key] = {**previous.get(key, {}), **submitted.get(key, {})}
         dialogue = {row["id"]: row for row in previous.get("dialogue", [])}
         dialogue.update((row["id"], row) for row in submitted.get("dialogue", []))

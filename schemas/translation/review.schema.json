@@ -54,6 +54,14 @@
         "file": { "type": "string", "minLength": 1 },
         "line": { "type": "integer", "minimum": 1 }
       }
+    },
+    "companion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fontScale": { "type": "number", "exclusiveMinimum": 0, "maximum": 2 },
+        "fontScaleMinSize": { "type": "integer", "minimum": 1 }
+      }
     }
   }
 }
