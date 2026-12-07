@@ -16,13 +16,15 @@ This patch was generated for `{{GAME_VERSION}}`.
 
 ## Installation
 
-1. Back up your game. Use a clean copy of the same release for a standalone patch.
-2. Merge the patch's `game` folder into the game root. Keep {{PATCH_FILES}} together in `{{PATCH_DIRECTORY}}/`.
-3. Launch the game manually and select Simplified Chinese in the language settings.
+1. **Back up your game** — make a copy of a clean `{{GAME_VERSION}}` installation (with no other Simplified Chinese patch installed).
+2. **Copy the `game` folder** — extract the patch and copy its `game` folder into your game's root folder (the folder that already contains `game/`), merging when prompted.
+3. **Verify the patch files** — make sure {{PATCH_FILES}} are all inside `{{PATCH_DIRECTORY}}/`.
+4. **Enable Chinese in-game** — launch the game, open **Preferences / Settings**, and select **Simplified Chinese (简体中文)** under Language.
 
 ## Removal
 
-Switch back to the original language and exit the game. Remove {{PATCH_FILES}} and their corresponding `.rpyc` caches.
+1. Open **Preferences / Settings** in-game, switch back to the original language, and exit the game.
+2. Delete {{PATCH_FILES}} and their matching `.rpyc` cache files from `{{PATCH_DIRECTORY}}/`.
 
 ## Translation Coverage
 
