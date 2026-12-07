@@ -172,7 +172,7 @@ def parse_source(filename, text):
         prior.pop(indent, None)
         if code.startswith(("python:", "python ", "$ renpy.", "while ", "call screen ", "jump expression", "call expression")):
             result["unresolved"].append({"source": source, "expression": code})
-            if code.endswith(":"):
+            if code.endswith(":") and not code.startswith("while "):
                 i = block_end(rows, i - 1)
             continue
         if re.fullmatch(r"menu(?:\s+[\w.]+)?(?:\s*\(.*\))?\s*:", code):
