@@ -46,9 +46,13 @@ def normalize_thought(original, translated):
 
 
 def source_strings(analysis):
-    return {option["original"] for script in analysis["scripts"].values() for choice in script["choices"]
-            for option in choice["options"]} | {text for script in analysis["scripts"].values()
-                                               for text in script.get("strings", [])}
+    return {
+        text for text in (
+            {option["original"] for script in analysis["scripts"].values() for choice in script["choices"]
+             for option in choice["options"]}
+            | {text for script in analysis["scripts"].values() for text in script.get("strings", [])}
+        ) if text
+    }
 
 
 def check_reviewed_overlays(game, analysis, checkpoint, covered):
@@ -997,7 +1001,11 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *, work
     directory = game / "translation"
     manifest_path = directory / localized("patch-manifest.json", TRANSLATION_LANGUAGE)
     progress_path = directory / localized("progress.json", TRANSLATION_LANGUAGE)
-    reused = script_matches and manifest_matches and manifest_path.is_file() and progress_path.is_file()
+    existing_progress = read_json(progress_path) if progress_path.is_file() else None
+    progress_matches = (isinstance(existing_progress, dict)
+                        and existing_progress.get("summary") == progress["summary"]
+                        and existing_progress.get("status") == progress["status"])
+    reused = script_matches and manifest_matches and manifest_path.is_file() and progress_matches
     labels = messages(language, root)
     release = info["gameVersion"] or info["originalRoot"]
     values = {"GAME_TITLE": info["title"], "GAME_VERSION": release, "TRANSLATION_VERSION": "1.0.0",

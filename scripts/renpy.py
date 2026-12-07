@@ -97,7 +97,7 @@ def parse_source(filename, text):
     interp_tags = re.compile(r"\[[^\]\n]+\]")
     tagged_text = re.compile(r'("(?:\\.|[^"\\])*\{color=[^}]+\}(?:\\.|[^"\\])*")')
     strings = {value for _, _, line in rows for pattern in (translatable, input_prompt, screen_label, tagged_text)
-               for match in pattern.finditer(line) if isinstance(value := literal(match[1]), str)}
+               for match in pattern.finditer(line) if isinstance(value := literal(match[1]), str) and value}
     for idx, (_, _, line) in enumerate(rows):
         for pattern in (concat_text, concat_suffix, show_text):
             if (match := pattern.match(line)) and isinstance(value := literal(match[1]), str):
@@ -128,6 +128,9 @@ def parse_source(filename, text):
             label = None
             label_indent = -1
         source = {"file": filename, "line": line, "label": label}
+        if not label and code.startswith("screen ") and code.endswith(":"):
+            i = block_end(rows, i - 1)
+            continue
         match = re.fullmatch(r"label\s+([\w.]+)(?:\([^)]*\))?:", code)
         if match:
             label, label_indent = match[1], indent

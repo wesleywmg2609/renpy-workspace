@@ -1194,6 +1194,23 @@ label start:
             bad_findings = lint_translations(game, {"dialogue": [], "strings": {"CHAT": "聊天", "PM": "私信"}})
             self.assertEqual(len(bad_findings), 2)
 
+    def test_screen_label_style_and_empty_translatable_string(self):
+        from scripts.translation import source_strings
+        parsed = parse_source(
+            "screens.rpy",
+            'screen history():\n'
+            '    if h.who:\n'
+            '        label h.who:\n'
+            '            style "history_name"\n'
+            '    textbutton _("")\n'
+            '    textbutton _("History")\n',
+        )
+        self.assertEqual(parsed["dialogue"], [])
+        self.assertEqual(parsed["labels"], [])
+        self.assertEqual(parsed["strings"], ["History"])
+        self.assertEqual(source_strings({"scripts": {"screens.rpy": {"choices": [], "strings": ["", "History"]}}}),
+                         {"History"})
+
     def test_gitignore(self):
         files = ["games/Example/original/game/script.rpy", "games/Example/context/game-info.json",
                  "games/Example/translation/game/tl/schinese/a.rpy",
