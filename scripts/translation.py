@@ -29,6 +29,8 @@ DEFAULT_NICK_IF = re.compile(
     re.M,
 )
 UNWRAPPED_SHOW_TEXT = re.compile(rf"^\s*show\s+text\s+({STRING})(?:\s|$|:)", re.M)
+TOOLTIP_DEF = re.compile(r"^(?:default|\$)\s+([A-Za-z_]\w*)\s*=\s*Tooltip\(")
+TOOLTIP_ACTION = re.compile(rf"\b([A-Za-z_]\w*)\.[Aa]ction\(\s*({STRING})\s*\)")
 TEXT_TAGS = re.compile(r"\{[^{}\n]+\}")
 
 
@@ -529,12 +531,35 @@ def unwrapped_show_text_strings(game, analysis):
     return sorted(exact)
 
 
+def has_unwrapped_tooltip_action(game, analysis):
+    """Detect screens passing unwrapped literal strings to Tooltip.Action(...)."""
+    for name in analysis.get("scripts", {}):
+        snapshot = source_snapshot(game, name)
+        if not snapshot.is_file():
+            continue
+        rows = script_lines(snapshot.read_text(encoding="utf-8", errors="ignore"))
+        for idx, (_, _, line) in enumerate(rows):
+            if not line.startswith("screen "):
+                continue
+            body = rows[idx + 1:block_end(rows, idx)]
+            tooltip_vars = {match[1] for _, _, child in body if (match := TOOLTIP_DEF.match(child))}
+            if not tooltip_vars:
+                continue
+            for _, _, child in body:
+                for match in TOOLTIP_ACTION.finditer(child):
+                    if match[1] in tooltip_vars and isinstance(value := literal(match[2]), str):
+                        if any(char.isalpha() for char in TEXT_TAGS.sub("", value)):
+                            return True
+    return False
+
+
 def render_font_companion(target, font_path, base_fonts, *, include_font_remap=True, include_language_switcher=False,
                           font_scale=None, font_scale_min_size=18,
                           thought_chars=(), retranslatable_list_vars=(), replace_text_prefixes=(),
                           replace_text_suffixes=(), replace_text_exact=(),
                           replace_text_tl_prefixes=(), replace_text_tl_suffixes=(),
                           translate_choice_items=False,
+                          translate_tooltip_actions=False,
                           default_input_rules=(), common_strings=None):
     font_list = ",\n        ".join(quote(font) for font in base_fonts)
     label = LANGUAGE_MENU_LABELS.get(target, target)
@@ -638,6 +663,18 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
             "                    break",
             "        return _ws_prev_input(_ws_prompt, _ws_default, *_ws_args, **_ws_kwargs)",
             "    renpy.input = _ws_input",
+        ))
+    if translate_tooltip_actions:
+        lines.extend((
+            "",
+            '    if "Tooltip" in globals() and hasattr(Tooltip, "Action"):',
+            "        _ws_prev_tooltip_action = Tooltip.Action",
+            "        def _ws_tooltip_action(self, _ws_value):",
+            f"            if _preferences.language == {quote(target)} and isinstance(_ws_value, str) and _ws_value:",
+            f"                _ws_value = renpy.translate_string(_ws_value, {quote(target)})",
+            "            return _ws_prev_tooltip_action(self, _ws_value)",
+            "        Tooltip.Action = _ws_tooltip_action",
+            "        Tooltip.action = _ws_tooltip_action",
         ))
     if has_toggle:
         lines.extend(("", "    def _ws_enable_cjk_fonts():"))
@@ -829,12 +866,14 @@ def ensure_chinese_font_companion(game, target, path, analysis, root, *, registe
     tl_prefix_map, tl_suffix_map = concatenated_tl_fragments(game, analysis)
     exact_keys = unwrapped_show_text_strings(game, analysis)
     wrapped_choices = has_wrapped_choice_caption(game, analysis)
+    unwrapped_tooltips = has_unwrapped_tooltip_action(game, analysis)
     input_rules = localized_default_inputs(game, analysis)
     common_strings = {old: new for old, new in RENPY_COMMON_CHINESE_STRINGS.get(variant, {}).items()
                       if old not in registered_strings}
     if (not needs_bundled_font and not needs_switcher and not thought_chars and not list_vars
             and not prefix_keys and not suffix_keys and not tl_prefix_map and not tl_suffix_map
-            and not exact_keys and not wrapped_choices and not input_rules and not common_strings):
+            and not exact_keys and not wrapped_choices and not unwrapped_tooltips
+            and not input_rules and not common_strings):
         return []
     companions = [companion_script.name]
     if needs_bundled_font:
@@ -869,6 +908,7 @@ def ensure_chinese_font_companion(game, target, path, analysis, root, *, registe
         replace_text_tl_prefixes=tl_prefix_map,
         replace_text_tl_suffixes=tl_suffix_map,
         translate_choice_items=wrapped_choices,
+        translate_tooltip_actions=unwrapped_tooltips,
         default_input_rules=input_rules,
         common_strings=common_strings,
     )

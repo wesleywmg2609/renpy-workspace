@@ -1211,6 +1211,45 @@ label start:
         self.assertEqual(source_strings({"scripts": {"screens.rpy": {"choices": [], "strings": ["", "History"]}}}),
                          {"History"})
 
+    def test_unwrapped_tooltip_action_extraction_and_hook(self):
+        from scripts.translation import has_unwrapped_tooltip_action, render_font_companion
+        sample = (
+            'screen ConversationDisplay():\n'
+            '    default msgsizett = Tooltip("")\n'
+            '    default msgcounttt = Tooltip("")\n'
+            '    bar:\n'
+            '        hovered msgsizett.Action("Message font size")\n'
+            '        unhovered msgsizett.Action("")\n'
+            '    bar:\n'
+            '        hovered msgcounttt.Action("{b}How many messages to show.{/b}\\n\\n{size=-3}Less than 50.{/size}")\n'
+            '        unhovered msgcounttt.Action("")\n'
+        )
+        parsed = parse_source("ThirdPersonMessages.rpy", sample)
+        self.assertEqual(
+            parsed["strings"],
+            [
+                "Message font size",
+                "{b}How many messages to show.{/b}\n\n{size=-3}Less than 50.{/size}",
+            ],
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            game = Path(directory)
+            snap = game / "context" / "extracted-scripts" / "ThirdPersonMessages.rpy"
+            snap.parent.mkdir(parents=True, exist_ok=True)
+            snap.write_text(sample, encoding="utf-8")
+            self.assertTrue(has_unwrapped_tooltip_action(game, {"scripts": {"ThirdPersonMessages.rpy": {}}}))
+        companion = render_font_companion(
+            "schinese", "tl/schinese/NotoSansSC-Regular.otf", (),
+            include_font_remap=False, translate_tooltip_actions=True,
+        )
+        self.assertIn("Tooltip.Action = _ws_tooltip_action", companion)
+        self.assertIn("Tooltip.action = _ws_tooltip_action", companion)
+        plain_companion = render_font_companion(
+            "schinese", "tl/schinese/NotoSansSC-Regular.otf", (),
+            include_font_remap=False, translate_tooltip_actions=False,
+        )
+        self.assertNotIn("_ws_tooltip_action", plain_companion)
+
     def test_gitignore(self):
         files = ["games/Example/original/game/script.rpy", "games/Example/context/game-info.json",
                  "games/Example/translation/game/tl/schinese/a.rpy",

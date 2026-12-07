@@ -92,6 +92,8 @@ def parse_source(filename, text):
     concat_text = re.compile(rf"^text\s+({STRING})\s*\+")
     concat_suffix = re.compile(rf"^text\s+.*\+\s*({STRING})\s*(?:$|:|[a-z_]+\s)")
     screen_text = re.compile(rf"^text\s+({STRING})(?!\s*\+)(?::|\s|$)")
+    tooltip_def = re.compile(r"^(?:default|\$)\s+([A-Za-z_]\w*)\s*=\s*Tooltip\(")
+    tooltip_action = re.compile(rf"\b([A-Za-z_]\w*)\.[Aa]ction\(\s*({STRING})\s*\)")
     show_text = re.compile(rf"^show\s+text\s+({STRING})(?:\s|$|:)")
     text_tags = re.compile(r"\{[^{}\n]+\}")
     interp_tags = re.compile(r"\[[^\]\n]+\]")
@@ -105,11 +107,19 @@ def parse_source(filename, text):
                 if any(char.isalpha() for char in plain):
                     strings.add(plain)
         if line.startswith("screen "):
-            for _, _, child in rows[idx + 1:block_end(rows, idx)]:
+            screen_body = rows[idx + 1:block_end(rows, idx)]
+            tooltip_vars = {match[1] for _, _, child in screen_body if (match := tooltip_def.match(child))}
+            for _, _, child in screen_body:
                 if (match := screen_text.match(child)) and isinstance(value := literal(match[1]), str):
                     plain = interp_tags.sub("", text_tags.sub("", value))
                     if any(char.isalpha() for char in plain):
                         strings.add(value)
+                if tooltip_vars:
+                    for match in tooltip_action.finditer(child):
+                        if match[1] in tooltip_vars and isinstance(value := literal(match[2]), str):
+                            plain = interp_tags.sub("", text_tags.sub("", value))
+                            if any(char.isalpha() for char in plain):
+                                strings.add(value)
     caption_lines = set()
     menu_say_lines = set()
     label = None
