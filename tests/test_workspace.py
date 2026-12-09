@@ -1293,6 +1293,108 @@ label start:
             self.assertEqual(len(bad), 1)
             self.assertIn("ASCII '()'", bad[0])
 
+    def test_keyword_only_tooltip_action_extraction_hook_and_runtime(self):
+        import textwrap
+        import types
+        from scripts.analysis import ANALYSIS_CACHE_VERSION, compatible_analysis
+        from scripts.translation import has_unwrapped_tooltip_action, render_font_companion
+
+        keyword_only_screen = (
+            'screen KeywordOnlyTips():\n'
+            '    default tip = Tooltip("")\n'
+            '    textbutton "A":\n'
+            '        hovered tip.Action(value="Help")\n'
+            '        unhovered tip.Action(value="")\n'
+            '    textbutton "B":\n'
+            '        hovered tip.action(value="{b}Details{/b}")\n'
+            '        unhovered tip.action(value="")\n'
+            '    textbutton "C":\n'
+            '        hovered tip.Action(value=dynamic_tip)\n'
+            '    textbutton "D":\n'
+            '        hovered tip.Action(value=__("Wrapped"))\n'
+        )
+        parsed = parse_source("KeywordTips.rpy", keyword_only_screen)
+        self.assertIn("Help", parsed["strings"])
+        self.assertIn("{b}Details{/b}", parsed["strings"])
+        self.assertIn("Wrapped", parsed["strings"])
+        self.assertNotIn("dynamic_tip", parsed["strings"])
+
+        dynamic_and_wrapped_only = (
+            'screen SafeTips():\n'
+            '    default tip = Tooltip("")\n'
+            '    textbutton "C":\n'
+            '        hovered tip.Action(value=dynamic_tip)\n'
+            '    textbutton "D":\n'
+            '        hovered tip.Action(value=__("Wrapped"))\n'
+            '    textbutton "E":\n'
+            '        hovered tip.action(dynamic_tip)\n'
+            '    textbutton "F":\n'
+            '        hovered tip.action(_("Wrapped2"))\n'
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            game = Path(directory)
+            snap_dir = game / "context" / "extracted-scripts"
+            snap_dir.mkdir(parents=True, exist_ok=True)
+            (snap_dir / "KeywordTips.rpy").write_text(keyword_only_screen, encoding="utf-8")
+            (snap_dir / "SafeTips.rpy").write_text(dynamic_and_wrapped_only, encoding="utf-8")
+            self.assertTrue(has_unwrapped_tooltip_action(game, {"scripts": {"KeywordTips.rpy": {}}}))
+            self.assertFalse(has_unwrapped_tooltip_action(game, {"scripts": {"SafeTips.rpy": {}}}))
+
+            # Verify cache version invalidates older saved analysis without changing sourceFingerprint.
+            old_evidence = {
+                "formatVersion": ANALYSIS_CACHE_VERSION - 1,
+                "sourceFingerprint": "same-fp",
+                "inventory": {"KeywordTips.rpy": "hash"},
+                "scripts": {}, "controlFlow": {}, "dialogueIdRecovery": {},
+                "localizations": {}, "limitations": [], "sourceCoverage": {}, "compiledEvidence": {},
+            }
+            self.assertFalse(compatible_analysis(game, old_evidence, {"KeywordTips.rpy": "hash"}, "same-fp"))
+
+        companion = render_font_companion(
+            "schinese", "tl/schinese/NotoSansSC-Regular.otf", (),
+            include_font_remap=False, translate_tooltip_actions=True,
+        )
+        self.assertIn("def _ws_tooltip_action(self, value):", companion)
+
+        # Execute the generated init python block against a mock Ren'Py Tooltip class.
+        init_body = textwrap.dedent(companion.split("init 999 python:\n", 1)[1])
+
+        class FakeTooltip:
+            def __init__(self, default=""):
+                self.default = default
+                self.value = default
+
+            def Action(self, value):
+                return ("tooltip-action", self, value)
+
+            action = Action
+
+        translations = {("Help", "schinese"): "帮助", ("{b}Details{/b}", "schinese"): "{b}详情{/b}"}
+        prefs = types.SimpleNamespace(language="schinese")
+        fake_renpy = types.SimpleNamespace(
+            translate_string=lambda text, lang=None: translations.get((text, lang), text),
+        )
+        namespace = {"Tooltip": FakeTooltip, "_preferences": prefs, "renpy": fake_renpy}
+        exec(compile(init_body, "<companion>", "exec"), namespace)
+
+        tip = FakeTooltip("")
+        # Target language: positional & keyword, Action & action
+        self.assertEqual(tip.Action("Help")[2], "帮助")
+        self.assertEqual(tip.Action(value="Help")[2], "帮助")
+        self.assertEqual(tip.action("{b}Details{/b}")[2], "{b}详情{/b}")
+        self.assertEqual(tip.action(value="{b}Details{/b}")[2], "{b}详情{/b}")
+        # Empty string and non-string values pass through unchanged
+        self.assertEqual(tip.Action("")[2], "")
+        self.assertEqual(tip.Action(value="")[2], "")
+        self.assertEqual(tip.action(42)[2], 42)
+        self.assertIsNone(tip.action(value=None)[2])
+        # Original language: passthrough unchanged for both spellings and argument styles
+        prefs.language = None
+        self.assertEqual(tip.Action("Help")[2], "Help")
+        self.assertEqual(tip.Action(value="Help")[2], "Help")
+        self.assertEqual(tip.action("{b}Details{/b}")[2], "{b}Details{/b}")
+        self.assertEqual(tip.action(value="{b}Details{/b}")[2], "{b}Details{/b}")
+
     def test_gitignore(self):
         files = ["games/Example/original/game/script.rpy", "games/Example/context/game-info.json",
                  "games/Example/translation/game/tl/schinese/a.rpy",

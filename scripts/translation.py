@@ -31,7 +31,7 @@ DEFAULT_NICK_IF = re.compile(
 )
 UNWRAPPED_SHOW_TEXT = re.compile(rf"^\s*show\s+text\s+({STRING})(?:\s|$|:)", re.M)
 TOOLTIP_DEF = re.compile(r"^(?:default|\$)\s+([A-Za-z_]\w*)\s*=\s*Tooltip\(")
-TOOLTIP_ACTION = re.compile(rf"\b([A-Za-z_]\w*)\.[Aa]ction\(\s*({STRING})\s*\)")
+TOOLTIP_ACTION = re.compile(rf"\b([A-Za-z_]\w*)\.[Aa]ction\(\s*(?:value\s*=\s*)?({STRING})\s*,?\s*\)")
 TEXT_TAGS = re.compile(r"\{[^{}\n]+\}")
 
 
@@ -557,7 +557,7 @@ def has_unwrapped_tooltip_action(game, analysis):
             for _, _, child in body:
                 for match in TOOLTIP_ACTION.finditer(child):
                     if match[1] in tooltip_vars and isinstance(value := literal(match[2]), str):
-                        if any(char.isalpha() for char in TEXT_TAGS.sub("", value)):
+                        if any(char.isalpha() for char in TOKENS.sub("", value)):
                             return True
     return False
 
@@ -678,10 +678,10 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
             "",
             '    if "Tooltip" in globals() and hasattr(Tooltip, "Action"):',
             "        _ws_prev_tooltip_action = Tooltip.Action",
-            "        def _ws_tooltip_action(self, _ws_value):",
-            f"            if _preferences.language == {quote(target)} and isinstance(_ws_value, str) and _ws_value:",
-            f"                _ws_value = renpy.translate_string(_ws_value, {quote(target)})",
-            "            return _ws_prev_tooltip_action(self, _ws_value)",
+            "        def _ws_tooltip_action(self, value):",
+            f"            if _preferences.language == {quote(target)} and isinstance(value, str) and value:",
+            f"                value = renpy.translate_string(value, {quote(target)})",
+            "            return _ws_prev_tooltip_action(self, value)",
             "        Tooltip.Action = _ws_tooltip_action",
             "        Tooltip.action = _ws_tooltip_action",
         ))

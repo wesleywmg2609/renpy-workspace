@@ -94,7 +94,7 @@ def parse_source(filename, text):
     concat_suffix = re.compile(rf"^text\s+.*\+\s*({STRING})\s*(?:$|:|[a-z_]+\s)")
     screen_text = re.compile(rf"^text\s+({STRING})(?!\s*\+)(?::|\s|$)")
     tooltip_def = re.compile(r"^(?:default|\$)\s+([A-Za-z_]\w*)\s*=\s*Tooltip\(")
-    tooltip_action = re.compile(rf"\b([A-Za-z_]\w*)\.[Aa]ction\(\s*({STRING})\s*\)")
+    tooltip_action = re.compile(rf"\b([A-Za-z_]\w*)\.[Aa]ction\(\s*(?:value\s*=\s*)?({STRING})\s*,?\s*\)")
     show_text = re.compile(rf"^show\s+text\s+({STRING})(?:\s|$|:)")
     text_tags = re.compile(r"\{[^{}\n]+\}")
     interp_tags = re.compile(r"\[[^\]\n]+\]")
