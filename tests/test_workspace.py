@@ -1395,6 +1395,49 @@ label start:
         self.assertEqual(tip.action("{b}Details{/b}")[2], "{b}Details{/b}")
         self.assertEqual(tip.action(value="{b}Details{/b}")[2], "{b}Details{/b}")
 
+    def test_unwrapped_helper_call_extraction_and_wrapper(self):
+        import textwrap
+        import types
+        from scripts.translation import render_font_companion, unwrapped_helper_call_slots
+
+        sample = (
+            'label day2:\n'
+            '    $ StreamAdd(chat, "Me", __("Line 1"))\n'
+            '    $ StreamAdd(chat, "Me", __("Line 2"))\n'
+            '    $ StreamAdd(chat, "Me", "{b}Pvt only:{/b}\\nAnal 2000tk")\n'
+        )
+        parsed = parse_source("Day2.rpy", sample)
+        self.assertIn("{b}Pvt only:{/b}\nAnal 2000tk", parsed["strings"])
+        self.assertNotIn("Me", parsed["strings"])
+
+        with tempfile.TemporaryDirectory() as directory:
+            game = Path(directory)
+            snap = game / "context" / "extracted-scripts" / "Day2.rpy"
+            snap.parent.mkdir(parents=True, exist_ok=True)
+            snap.write_text(sample, encoding="utf-8")
+            self.assertEqual(unwrapped_helper_call_slots(game, {"scripts": {"Day2.rpy": {}}}), [("StreamAdd", 2)])
+
+        companion = render_font_companion(
+            "schinese", "tl/schinese/NotoSansSC-Regular.otf", (),
+            include_font_remap=False, translate_helper_calls=(("StreamAdd", 2),),
+        )
+        init_body = textwrap.dedent(companion.split("init 999 python:\n", 1)[1])
+        seen = []
+        prefs = types.SimpleNamespace(language="schinese")
+        fake_renpy = types.SimpleNamespace(
+            translate_string=lambda text, lang=None: "仅限私密秀" if (text, lang) == ("Pvt only", "schinese") else text,
+        )
+        namespace = {
+            "StreamAdd": lambda chat, who, what: seen.append((chat, who, what)),
+            "_preferences": prefs,
+            "renpy": fake_renpy,
+        }
+        exec(compile(init_body, "<companion>", "exec"), namespace)
+        namespace["StreamAdd"]("pm", "Mila", "Pvt only")
+        prefs.language = None
+        namespace["StreamAdd"]("pm", "Mila", "Pvt only")
+        self.assertEqual(seen, [("pm", "Mila", "仅限私密秀"), ("pm", "Mila", "Pvt only")])
+
     def test_gitignore(self):
         files = ["games/Example/original/game/script.rpy", "games/Example/context/game-info.json",
                  "games/Example/translation/game/tl/schinese/a.rpy",

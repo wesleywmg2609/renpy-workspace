@@ -128,6 +128,32 @@ def parse_source(filename, text):
                             if any(char.isalpha() for char in plain):
                                 strings.add(value)
     caption_lines = set()
+    helper_wrapped = Counter()
+    helper_unwrapped = Counter()
+    helper_literals = []
+    for _, _, line in rows:
+        if not line.startswith("$ "):
+            continue
+        try:
+            call = ast.parse(line[2:].strip(), mode="eval").body
+        except SyntaxError:
+            continue
+        if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)):
+            continue
+        fn = call.func.id
+        for arg_idx, arg in enumerate(call.args):
+            if (isinstance(arg, ast.Call) and isinstance(arg.func, ast.Name)
+                    and arg.func.id in {"_", "__"} and arg.args
+                    and isinstance(arg.args[0], ast.Constant) and isinstance(arg.args[0].value, str)):
+                helper_wrapped[(fn, arg_idx)] += 1
+            elif isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                helper_unwrapped[(fn, arg_idx)] += 1
+                plain = interp_tags.sub("", text_tags.sub("", arg.value))
+                if any(char.isalpha() for char in plain):
+                    helper_literals.append((fn, arg_idx, arg.value))
+    for fn, arg_idx, value in helper_literals:
+        if helper_wrapped[(fn, arg_idx)] > helper_unwrapped[(fn, arg_idx)]:
+            strings.add(value)
     menu_say_lines = set()
     label = None
     global_label = None

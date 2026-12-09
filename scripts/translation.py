@@ -1,6 +1,8 @@
 """Generate standalone Ren'Py patches from reviewed, source-matched translations."""
+import ast
 import json
 import re
+from collections import Counter
 from pathlib import PureWindowsPath
 
 from .analysis import source_snapshot
@@ -562,6 +564,37 @@ def has_unwrapped_tooltip_action(game, analysis):
     return False
 
 
+def unwrapped_helper_call_slots(game, analysis):
+    """Detect Python helper calls that normally receive _()/__() strings but occasionally get raw literals."""
+    wrapped = Counter()
+    unwrapped = Counter()
+    unwrapped_alpha = set()
+    for name in analysis.get("scripts", {}):
+        snapshot = source_snapshot(game, name)
+        if not snapshot.is_file():
+            continue
+        for _, _, line in script_lines(snapshot.read_text(encoding="utf-8", errors="ignore")):
+            if not line.startswith("$ "):
+                continue
+            try:
+                call = ast.parse(line[2:].strip(), mode="eval").body
+            except SyntaxError:
+                continue
+            if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)):
+                continue
+            fn = call.func.id
+            for idx, arg in enumerate(call.args):
+                if (isinstance(arg, ast.Call) and isinstance(arg.func, ast.Name)
+                        and arg.func.id in {"_", "__"} and arg.args
+                        and isinstance(arg.args[0], ast.Constant) and isinstance(arg.args[0].value, str)):
+                    wrapped[(fn, idx)] += 1
+                elif isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                    unwrapped[(fn, idx)] += 1
+                    if any(char.isalpha() for char in TOKENS.sub("", arg.value)):
+                        unwrapped_alpha.add((fn, idx))
+    return sorted(slot for slot in unwrapped_alpha if wrapped[slot] > unwrapped[slot])
+
+
 def render_font_companion(target, font_path, base_fonts, *, include_font_remap=True, include_language_switcher=False,
                           font_scale=None, font_scale_min_size=18,
                           thought_chars=(), retranslatable_list_vars=(), replace_text_prefixes=(),
@@ -569,6 +602,7 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
                           replace_text_tl_prefixes=(), replace_text_tl_suffixes=(),
                           translate_choice_items=False,
                           translate_tooltip_actions=False,
+                          translate_helper_calls=(),
                           default_input_rules=(), common_strings=None):
     font_list = ",\n        ".join(quote(font) for font in base_fonts)
     label = LANGUAGE_MENU_LABELS.get(target, target)
@@ -684,6 +718,22 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
             "            return _ws_prev_tooltip_action(self, value)",
             "        Tooltip.Action = _ws_tooltip_action",
             "        Tooltip.action = _ws_tooltip_action",
+        ))
+    if translate_helper_calls:
+        slot_list = ", ".join(f"({quote(fn)}, {idx})" for fn, idx in translate_helper_calls)
+        lines.extend((
+            "",
+            f"    for _ws_fn_name, _ws_arg_idx in ({slot_list},):",
+            "        _ws_orig_fn = globals().get(_ws_fn_name)",
+            "        if callable(_ws_orig_fn):",
+            "            def _ws_wrap_fn(_ws_fn=_ws_orig_fn, _ws_idx=_ws_arg_idx):",
+            "                def _ws_wrapped(*_ws_args, **_ws_kwargs):",
+            f"                    if _preferences.language == {quote(target)} and len(_ws_args) > _ws_idx and isinstance(_ws_args[_ws_idx], str) and _ws_args[_ws_idx]:",
+            "                        _ws_args = list(_ws_args)",
+            f"                        _ws_args[_ws_idx] = renpy.translate_string(_ws_args[_ws_idx], {quote(target)})",
+            "                    return _ws_fn(*_ws_args, **_ws_kwargs)",
+            "                return _ws_wrapped",
+            "            globals()[_ws_fn_name] = _ws_wrap_fn()",
         ))
     if has_toggle:
         lines.extend(("", "    def _ws_enable_cjk_fonts():"))
@@ -879,13 +929,14 @@ def ensure_chinese_font_companion(game, target, path, analysis, root, *, registe
     exact_keys = unwrapped_show_text_strings(game, analysis)
     wrapped_choices = has_wrapped_choice_caption(game, analysis)
     unwrapped_tooltips = has_unwrapped_tooltip_action(game, analysis)
+    helper_call_slots = unwrapped_helper_call_slots(game, analysis)
     input_rules = localized_default_inputs(game, analysis)
     common_strings = {old: new for old, new in RENPY_COMMON_CHINESE_STRINGS.get(variant, {}).items()
                       if old not in registered_strings}
     if (not needs_bundled_font and not needs_switcher and not thought_chars and not list_vars
             and not prefix_keys and not suffix_keys and not tl_prefix_map and not tl_suffix_map
             and not exact_keys and not wrapped_choices and not unwrapped_tooltips
-            and not input_rules and not common_strings):
+            and not helper_call_slots and not input_rules and not common_strings):
         return []
     companions = [companion_script.name]
     if needs_bundled_font:
@@ -921,6 +972,7 @@ def ensure_chinese_font_companion(game, target, path, analysis, root, *, registe
         replace_text_tl_suffixes=tl_suffix_map,
         translate_choice_items=wrapped_choices,
         translate_tooltip_actions=unwrapped_tooltips,
+        translate_helper_calls=helper_call_slots,
         default_input_rules=input_rules,
         common_strings=common_strings,
     )
