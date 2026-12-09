@@ -1250,6 +1250,49 @@ label start:
         )
         self.assertNotIn("_ws_tooltip_action", plain_companion)
 
+    def test_mid_concat_screen_text_prefix_and_fullwidth_parens(self):
+        from scripts.translation import concatenated_text_prefixes, render_font_companion
+        sample = (
+            'screen say(who, what):\n'
+            '    text who + " {size=21}(In "+CurrentLang[0]+"){/size}" id "who"\n'
+            '    text who + " {size=21}{i}{b}*" + SpeakerStatus + "*{/b}{/i}{/size}" id "who"\n'
+        )
+        parsed = parse_source("screens.rpy", sample)
+        self.assertEqual(parsed["strings"], ["(In "])
+        with tempfile.TemporaryDirectory() as directory:
+            game = Path(directory)
+            snap = game / "context" / "extracted-scripts" / "screens.rpy"
+            snap.parent.mkdir(parents=True, exist_ok=True)
+            snap.write_text(sample, encoding="utf-8")
+            self.assertEqual(concatenated_text_prefixes(game, {"scripts": {"screens.rpy": {}}}), ["(In "])
+        companion = render_font_companion(
+            "schinese", "tl/schinese/NotoSansSC-Regular.otf", (),
+            include_font_remap=False, replace_text_prefixes=("(In ",),
+        )
+        self.assertIn('"(In ",', companion)
+        self.assertIn('_ws_key.startswith("(") and _ws_tr.startswith("（") and _ws_s.endswith(")")', companion)
+
+    def test_lint_ascii_parens_preserves_text_emoticons(self):
+        from scripts.validation import lint_translations
+        with tempfile.TemporaryDirectory() as directory:
+            game = Path(directory)
+            ok = lint_translations(game, {
+                "dialogue": [
+                    {"id": "d1", "original": [[None, "Hi :)"]], "translated": ["嗨 :)"]},
+                    {"id": "d2", "original": [[None, "Sad :( and wink ;)"]], "translated": ["难过 :( 眨眼 ;)"]},
+                    {"id": "d3", "original": [[None, "Happy (^^)"]], "translated": ["开心 (^^)"]},
+                    {"id": "d4", "original": [[None, "Note (ok)"]], "translated": ["备注（好的）"]},
+                ],
+                "strings": {"Time [Fmt(t)]": "剩余 [Fmt(t)]"},
+            })
+            self.assertEqual(ok, [])
+            bad = lint_translations(game, {
+                "dialogue": [{"id": "d5", "original": [[None, "Note (ok)"]], "translated": ["备注 (好的)"]}],
+                "strings": {},
+            })
+            self.assertEqual(len(bad), 1)
+            self.assertIn("ASCII '()'", bad[0])
+
     def test_gitignore(self):
         files = ["games/Example/original/game/script.rpy", "games/Example/context/game-info.json",
                  "games/Example/translation/game/tl/schinese/a.rpy",

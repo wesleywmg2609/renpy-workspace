@@ -90,6 +90,7 @@ def parse_source(filename, text):
     input_prompt = re.compile(rf"(?<![\w.])renpy\.input\(\s*({STRING})\s*(?=[,)])")
     screen_label = re.compile(rf"^(?:textbutton|label)\s+\(?\s*({STRING})\s*\)?(?=[:\s]|$)")
     concat_text = re.compile(rf"^text\s+({STRING})\s*\+")
+    concat_mid = re.compile(rf"\+\s*({STRING})\s*\+")
     concat_suffix = re.compile(rf"^text\s+.*\+\s*({STRING})\s*(?:$|:|[a-z_]+\s)")
     screen_text = re.compile(rf"^text\s+({STRING})(?!\s*\+)(?::|\s|$)")
     tooltip_def = re.compile(r"^(?:default|\$)\s+([A-Za-z_]\w*)\s*=\s*Tooltip\(")
@@ -106,6 +107,12 @@ def parse_source(filename, text):
                 plain = text_tags.sub("", value)
                 if any(char.isalpha() for char in plain):
                     strings.add(plain)
+        if line.startswith("text "):
+            for match in concat_mid.finditer(line):
+                if isinstance(value := literal(match[1]), str) and "{" in value:
+                    tail = value.rsplit("}", 1)[-1]
+                    if any(char.isalpha() for char in tail):
+                        strings.add(tail)
         if line.startswith("screen "):
             screen_body = rows[idx + 1:block_end(rows, idx)]
             tooltip_vars = {match[1] for _, _, child in screen_body if (match := tooltip_def.match(child))}

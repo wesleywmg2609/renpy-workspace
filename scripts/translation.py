@@ -19,6 +19,7 @@ TOKENS = re.compile(r"\[\[|\{\{|\[(?!\[)[^]\n]+\]|\{(?!\{)[^}\n]+\}|%(?:\([^)]+\
 DEFINE_LIST = re.compile(r"^define\s+(\w+)\s*=\s*\[([\s\S]*?)^\]", re.M)
 TWO_ARG_TRANSLATE = re.compile(rf"(?<!\w)__\(\s*{STRING}\s*,\s*{STRING}\s*\)")
 CONCAT_SCREEN_TEXT = re.compile(rf"^\s*text\s+({STRING})\s*\+", re.M)
+CONCAT_SCREEN_MID = re.compile(rf"\+\s*({STRING})\s*\+")
 CONCAT_SCREEN_SUFFIX = re.compile(rf"^\s*text\s+.*\+\s*({STRING})\s*(?:$|:|[a-z_]+\s)", re.M)
 CONCAT_TL_PREFIX = re.compile(rf"__\(\s*({STRING})\s*\)\s*\+")
 CONCAT_TL_SUFFIX = re.compile(rf"\+\s*__\(\s*({STRING})\s*\)")
@@ -432,6 +433,14 @@ def concatenated_text_prefixes(game, analysis):
                 plain = TOKENS.sub("", value)
                 if any(char.isalpha() for char in plain):
                     prefixes.add(plain)
+        for line in text.splitlines():
+            if line.lstrip().startswith("text "):
+                for match in CONCAT_SCREEN_MID.finditer(line):
+                    value = literal(match.group(1))
+                    if isinstance(value, str) and "{" in value:
+                        tail = value.rsplit("}", 1)[-1]
+                        if any(char.isalpha() for char in tail):
+                            prefixes.add(tail)
     return sorted(prefixes, key=lambda item: (-len(item), item))
 
 
@@ -752,7 +761,10 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
             "                if _ws_s.startswith(_ws_key):",
             f"                    _ws_tr = renpy.translate_string(_ws_key, {quote(target)})",
             "                    if _ws_tr != _ws_key:",
-            "                        _ws_s = _ws_tr + _ws_s[len(_ws_key):]",
+            '                        if _ws_key.startswith("(") and _ws_tr.startswith("（") and _ws_s.endswith(")"):',
+            '                            _ws_s = _ws_tr + _ws_s[len(_ws_key):-1] + "）"',
+            "                        else:",
+            "                            _ws_s = _ws_tr + _ws_s[len(_ws_key):]",
             "                        _ws_prefix_hit = True",
             "                        break",
             '                elif _ws_key.endswith(" ") and _ws_s == _ws_key.rstrip(" "):',

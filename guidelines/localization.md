@@ -25,8 +25,10 @@ Use appropriate Chinese punctuation:
 - `；`
 - `……`
 - `——`
+- `（）`
+- `“”`
 
-Preserve punctuation required by executable syntax and formatting tags.
+Preserve punctuation required by executable syntax, formatting tags, and ASCII text emoticons or kaomoji (such as `:)`, `:(`, `;)`, `(^^)`).
 
 For all games, wrap each action cue in a single asterisk on each side, as in `*笑*`. Wrap internal thoughts in full-width parentheses for Simplified and Traditional Chinese, as in `（我该走了。）`. The patch builder normalizes half-width thought cues. When the character definition adds its own parentheses, leave the thought text unwrapped and localize the character's prefix and suffix.
 

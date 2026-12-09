@@ -12,6 +12,8 @@ SCOPES = ("analysis", "translation")
 
 
 STATE_ASSIGN = re.compile(r"\b(\w+)\s*=\s*__\(\s*\"([^\"\\]+)\"\s*\)")
+TEXT_EMOTICON = re.compile(r"(?:[:;=8B][-^']?[)(DPpOo/\\|3]|(?<![A-Za-z0-9])[)(][-^']?[:;=])")
+ASCII_PARENS = re.compile(r"\([^()]*[A-Za-z0-9\u4e00-\u9fff][^()]*\)")
 
 
 def lint_translations(game, manifest, *, evidence=None, limit=10):
@@ -44,8 +46,11 @@ def lint_translations(game, manifest, *, evidence=None, limit=10):
             return
         clean_source = TOKENS.sub("", source_text)
         clean_target = TOKENS.sub("", target_text)
-        if HAN.search(target_text) and "..." in clean_target:
-            findings.append(f"{label}: ASCII '...' found in Chinese translation; prefer '……'.")
+        if HAN.search(target_text):
+            if "..." in clean_target:
+                findings.append(f"{label}: ASCII '...' found in Chinese translation; prefer '……'.")
+            if len(findings) < limit and ASCII_PARENS.search(TEXT_EMOTICON.sub("", clean_target)):
+                findings.append(f"{label}: ASCII '()' found in Chinese translation; prefer '（）' (keep ASCII for text emoticons).")
         for original, pattern, expected, exact_only in glossary:
             if len(findings) >= limit:
                 return
