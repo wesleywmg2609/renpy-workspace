@@ -114,16 +114,17 @@ class FixtureWorkspace(unittest.TestCase):
                 }}), encoding="utf-8")
                 self.assertEqual(output_language(self.workspace), expected)
 
-    def test_process_skip_resume_and_legacy_checkpoint(self):
+    def test_process_export_resume_and_legacy_checkpoint(self):
         before = inventory(self.entry)
         first = self.process()
-        self.assertIn(first["status"], {"completed", "partial"}, first)
+        self.assertEqual(first["status"], "completed", first)
+        self.assertEqual(first["selectedMode"], "export")
         self.assertEqual(set(first["validation"]), {"analysis", "translation"})
-        self.assertEqual(first["validation"]["translation"]["status"], "SKIPPED")
+        self.assertEqual(first["validation"]["translation"]["status"], "PASS")
         report = Path(first["report"]).read_text(encoding="utf-8")
-        self.assertIn("| Translation | Skipped | SKIPPED | Reuse existing localization |", report)
+        self.assertIn("| Translation | Completed | PASS |", report)
         self.assertNotIn("Walkthrough", report)
-        self.assertFalse((self.game / "translation").exists())
+        self.assertTrue((self.game / "translation/zh-cn.zip").is_file())
 
         path = Path(first["progress"])
         legacy = read_json(path)
@@ -510,12 +511,11 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertEqual(read_json(progress_path)["status"], "completed")
         self.assertNotIn("writeups", read_json(progress_path))
         self.assertEqual(list(context.glob("*.md")), [context / "validation-report.en.md"])
-        glossary_en = context / "glossary.en.json"
-        self.assertEqual(read_json(glossary_en)["language"], "en")
-        original_glossary = glossary_en.read_bytes()
+        # Analysis must remain independent of translation target languages and not create target glossaries.
+        self.assertFalse((context / "glossary.en.json").exists())
+        self.assertFalse((context / "glossary.zh-cn.json").exists())
+        self.assertFalse((context / "glossary.zh-tw.json").exists())
         self.process("zh-TW", scope="analysis")
-        self.assertEqual(read_json(context / "glossary.zh-tw.json")["language"], "zh-TW")
-        self.assertEqual(glossary_en.read_bytes(), original_glossary)
         self.assertEqual(evidence_path.read_bytes(), before)
 
 
@@ -621,21 +621,24 @@ class FixtureWorkspace(unittest.TestCase):
         before = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in paths}
         with patch("scripts.analysis.readable_sources", side_effect=AssertionError("re-extracted sources")), patch(
                 "scripts.analysis.detect", side_effect=AssertionError("redetected localization")):
-            self.assertEqual(self.process(scope="translation")["status"], "skipped")
+            result = self.process(scope="translation")
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(result["selectedMode"], "export")
         self.assertEqual(before, {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in paths})
-        self.assertFalse((self.game / "translation").exists())
+        self.assertTrue((self.game / "translation/zh-cn.zip").is_file())
 
     def test_downstream_reuses_analysis_with_reported_source_gaps(self):
         (self.original / "game/opaque.rpyc").write_bytes(b"unsupported fixture")
         self.assertEqual(self.process(scope="analysis")["status"], "partial")
         with patch("scripts.analysis.readable_sources", side_effect=AssertionError("re-extracted sources")):
             result = self.process(scope="translation")
-        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["selectedMode"], "export")
         self.assertEqual(read_json(self.game / "context/game-info.json")["analysisStatus"], "partial")
 
     def test_downstream_repairs_missing_stale_and_interrupted_analysis(self):
         context = self.game / "context"
-        self.assertEqual(self.process(scope="translation")["status"], "skipped")
+        self.assertEqual(self.process(scope="translation")["status"], "completed")
         progress = context / "analysis-progress.json"
         progress.unlink()
         with patch("scripts.analysis.readable_sources", side_effect=AssertionError("re-extracted sources")):
@@ -879,7 +882,9 @@ class FixtureWorkspace(unittest.TestCase):
         )
         self.process(language="zh-CN", scope="analysis")
         _, fingerprint = inventory(self.entry)
-        glossary = read_json(self.game / "context/glossary.zh-cn.json")
+        info = read_json(self.game / "context/game-info.json")
+        glossary = template("glossary", self.workspace)
+        glossary.update(gameId=info["gameId"], gameVersion=info["gameVersion"], language="zh-CN", entries=[])
         glossary["entries"].append({
             "id": "term-harbor",
             "category": "location",
@@ -1030,24 +1035,34 @@ class SharedTests(unittest.TestCase):
                 self.assertEqual(localized_dialogue_block(block), expected)
 
     def test_localization_content_and_variants(self):
+        from scripts.localization import select_translation_mode
         base = parse_source("script.rpy", (FIXTURE / "game/script.rpy").read_text(encoding="utf-8-sig"))
         parsed = {"script.rpy": base}
         localization = (FIXTURE / "game/tl/schinese/story.rpy").read_text(encoding="utf-8-sig")
         def check(text, hints=()):
             return detect(translation_index({"tl/translated.rpy": text}), parsed, hints)
-        self.assertEqual(check(localization)["translationDecision"], "skip-existing")
-        traditional = translation_index({"tl/tchinese.rpy": localization.replace("schinese", "tchinese")})
-        self.assertEqual(detect(traditional, parsed, [])["translationDecision"], "requires-confirmation")
-        self.assertEqual(detect(traditional, parsed, [], traditional="reuse")["translationDecision"], "skip-existing")
-        self.assertEqual(detect(traditional, parsed, [], traditional="generate")["translationDecision"], "generate")
-        self.assertEqual(check('translate schinese strings:\n    old "Answer the signal"\n    new "回应信号"\n')
-                         ["existingChinese"]["coverageStatus"], "interface-only")
-        self.assertEqual(check(localization.replace("The path is quiet.", "An older line."))
-                         ["translationDecision"], "update-existing")
-        self.assertEqual(check("# font here")["translationDecision"], "generate")
-        self.assertEqual(check("", ["archive inaccessible"])["translationDecision"], "blocked")
-        self.assertEqual(check(localization, ["archive inaccessible"])["translationDecision"], "requires-confirmation")
-        self.assertEqual(detect({}, parsed, [], "zh-CN")["translationDecision"], "skip-native")
+        detected_sc = check(localization)
+        self.assertEqual(detected_sc["chineseVariants"]["zh-CN"]["coverageStatus"], "complete")
+        self.assertEqual(select_translation_mode(detected_sc, "zh-CN", "auto")["selectedMode"], "export")
+        self.assertEqual(select_translation_mode(detected_sc, "zh-TW", "auto")["selectedMode"], "convert")
+
+        traditional = detect(translation_index({"tl/tchinese.rpy": localization.replace("schinese", "tchinese")}), parsed, [])
+        self.assertEqual(traditional["chineseVariants"]["zh-TW"]["coverageStatus"], "complete")
+        self.assertEqual(select_translation_mode(traditional, "zh-TW", "auto")["selectedMode"], "export")
+        self.assertEqual(select_translation_mode(traditional, "zh-CN", "auto")["selectedMode"], "convert")
+        self.assertEqual(select_translation_mode(traditional, "zh-CN", "generate")["selectedMode"], "generate")
+
+        iface = check('translate schinese strings:\n    old "Answer the signal"\n    new "回应信号"\n')
+        self.assertEqual(iface["chineseVariants"]["zh-CN"]["coverageStatus"], "interface-only")
+        stale = check(localization.replace("The path is quiet.", "An older line."))
+        self.assertEqual(stale["chineseVariants"]["zh-CN"]["coverageStatus"], "outdated")
+        empty = check("# font here")
+        self.assertIsNone(empty["chineseVariants"]["zh-CN"])
+        self.assertEqual(select_translation_mode(empty, "zh-CN", "auto")["selectedMode"], "generate")
+        opaque_empty = check("", ["archive inaccessible"])
+        self.assertFalse(opaque_empty["accessible"])
+        native = detect({}, parsed, [], "zh-CN")
+        self.assertEqual(native["sourceLanguage"], "zh-CN")
 
     def test_tokens_preserved(self):
         assert_translation("Hello, [name]! {b}Wait{/b}", "你好，[name]！{b}等一下{/b}")

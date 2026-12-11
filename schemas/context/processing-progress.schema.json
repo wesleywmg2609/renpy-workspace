@@ -23,6 +23,28 @@
         "zh-TW"
       ]
     },
+    "targetLanguage": {
+      "enum": [
+        "zh-CN",
+        "zh-TW"
+      ]
+    },
+    "requestedMode": {
+      "enum": [
+        "auto",
+        "export",
+        "convert",
+        "generate"
+      ]
+    },
+    "selectedMode": {
+      "enum": [
+        "export",
+        "convert",
+        "generate",
+        null
+      ]
+    },
     "sourceFingerprint": {
       "type": [
         "string",

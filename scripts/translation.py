@@ -1,15 +1,21 @@
-"""Generate standalone Ren'Py patches from reviewed, source-matched translations."""
+"""Generate standalone Ren'Py patches from existing localizations, OpenCC conversion, or reviewed translations."""
 import ast
+import io
 import json
 import re
 from collections import Counter
-from pathlib import PureWindowsPath
+from pathlib import Path, PureWindowsPath
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from .analysis import source_snapshot
-from .common import (ROOT, TRANSLATION_LANGUAGE, atomic_write, backup_existing, load_config, localized, now,
-                     read_json, safe_target, stable_id, template, validate_json, version_for_fingerprint, write_json)
+from .common import (DEFAULT_TARGET_LANGUAGE, DEFAULT_TRANSLATION_MODE, ROOT, TARGET_LANGUAGE_IDS,
+                     TARGET_LANGUAGE_LABELS, TARGET_LANGUAGE_NATIVE_NAMES, atomic_write, backup_existing,
+                     load_config, localized, localized_target, normalize_target_language,
+                     normalize_translation_mode, now, read_json, safe_target, template, validate_json,
+                     version_for_fingerprint, write_json)
 from .documents import document_text, messages
-from .localization import VARIANTS, translation_index
+from .localization import (VARIANTS, actual_chinese, convert_chinese_text, covered_dialogue,
+                           localized_dialogue_block, select_translation_mode, translation_index)
 from .renpy import STRING, block_end, literal, script_lines
 from .replays import check_reviewed_replays
 
@@ -259,6 +265,8 @@ def patch_path(game, target, *, recorded=None, root=ROOT):
 
 
 def legacy_patch_language(game, manifest):
+    if isinstance(manifest.get("targetLanguage"), str):
+        return manifest["targetLanguage"]
     target = manifest.get("target")
     if not isinstance(target, str):
         return None
@@ -267,14 +275,19 @@ def legacy_patch_language(game, manifest):
     info_path = game / "context/game-info.json"
     if info_path.is_file():
         info = read_json(info_path)
-        existing = info.get("localization", {}).get("existingChinese", {})
-        if (info.get("sourceFingerprint") == manifest.get("sourceFingerprint")
-                and existing.get("languageId") == target):
-            return existing.get("variant")
+        variants = info.get("localization", {}).get("chineseVariants", {})
+        if info.get("sourceFingerprint") == manifest.get("sourceFingerprint"):
+            for variant, loc in variants.items():
+                if isinstance(loc, dict) and loc.get("languageId") == target:
+                    return variant
+            existing = info.get("localization", {}).get("existingChinese", {})
+            if existing.get("languageId") == target:
+                return existing.get("variant")
     return None
 
 
-def patch_info(game, language=TRANSLATION_LANGUAGE):
+def patch_info(game, language=DEFAULT_TARGET_LANGUAGE):
+    language = normalize_target_language(language)
     directory = game / "translation"
     manifest = directory / localized("patch-manifest.json", language)
     if manifest.is_file():
@@ -287,7 +300,8 @@ def patch_info(game, language=TRANSLATION_LANGUAGE):
     return None
 
 
-def patch_progress(game, language=TRANSLATION_LANGUAGE):
+def patch_progress(game, language=DEFAULT_TARGET_LANGUAGE):
+    language = normalize_target_language(language)
     directory = game / "translation"
     progress = directory / localized("progress.json", language)
     if progress.is_file():
@@ -906,8 +920,9 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
     return "\n".join(lines)
 
 
-def ensure_chinese_font_companion(game, target, path, analysis, root, *, registered_strings=(), companion_config=None):
-    variant = VARIANTS.get(target.casefold().replace("-", "_"))
+def ensure_chinese_font_companion(game, target, path, analysis, root, *, registered_strings=(), companion_config=None,
+                                  target_language=None):
+    variant = target_language or VARIANTS.get(target.casefold().replace("-", "_"))
     if variant not in {"zh-CN", "zh-TW"}:
         return []
     companion_script = safe_target(path.with_name(f"{path.stem}_fonts.rpy"), game)
@@ -981,13 +996,144 @@ def ensure_chinese_font_companion(game, target, path, analysis, root, *, registe
     return companions
 
 
-def translation_readme(game, info, language, path, values, root=ROOT, extra_companions=()):
+def extract_existing_translations(analysis, source_lang_id, *, convert_to=None):
+    """Extract source-matched strings and dialogue records from an analyzed game localization."""
+    data = analysis.get("localizations", {}).get(source_lang_id)
+    if not isinstance(data, dict):
+        raise ValueError(f"Localization '{source_lang_id}' is not present in analysis.")
+    if data.get("conflicts"):
+        raise ValueError(f"Localization '{source_lang_id}' contains conflicting duplicate entries.")
+    allowed_strings = source_strings(analysis)
+    strings = {}
+    for old, new in sorted(data.get("strings", {}).items()):
+        if old not in allowed_strings or not actual_chinese(new):
+            continue
+        candidate = convert_chinese_text(new, convert_to) if convert_to else new
+        try:
+            assert_translation(old, candidate, allow_fragment_closes=True)
+        except ValueError:
+            continue
+        strings[old] = candidate
+
+    units_by_id, _ = dialogue_lookup(analysis)
+    script_dialogue = [
+        (name, script_data["dialogue"])
+        for name, script_data in sorted(analysis.get("scripts", {}).items())
+    ]
+    claimed_lines = set()
+    dialogue_records = []
+
+    for identity, block in data.get("dialogue", {}).items():
+        if block.get("complex") or not localized_dialogue_block(block) or not LANGUAGE_ID.fullmatch(identity):
+            continue
+        originals = [[sp, txt] for sp, txt, _ in block["original"]]
+        translated = [
+            convert_chinese_text(txt, convert_to) if convert_to else txt
+            for _, txt, _ in block["translated"]
+        ]
+        try:
+            for (_, src_text), dst_text in zip(originals, translated, strict=True):
+                assert_translation(src_text, dst_text)
+        except ValueError:
+            continue
+
+        identified = units_by_id.get(identity, [])
+        if len(identified) == 1 and originals == [[identified[0]["speaker"], identified[0]["text"]]]:
+            ref = identified[0]["source"]
+            claimed_lines.add((ref["file"], ref["line"]))
+            dialogue_records.append({
+                "id": identity,
+                "original": originals,
+                "translated": translated,
+            })
+            continue
+
+        # Match contiguous dialogue statements by speaker + source text and bind via templateSource.
+        matched_ref = None
+        length = len(originals)
+        for name, units in script_dialogue:
+            for idx in range(len(units) - length + 1):
+                window = units[idx:idx + length]
+                coords = [(u["source"]["file"], u["source"]["line"]) for u in window]
+                if any(coord in claimed_lines for coord in coords):
+                    continue
+                if [u["source"]["line"] for u in window] != list(range(window[0]["source"]["line"],
+                                                                       window[0]["source"]["line"] + length)):
+                    continue
+                if [[u["speaker"], u["text"]] for u in window] == originals:
+                    matched_ref = {"file": name, "line": window[0]["source"]["line"]}
+                    claimed_lines.update(coords)
+                    break
+            if matched_ref:
+                break
+        if matched_ref:
+            dialogue_records.append({
+                "id": identity,
+                "original": originals,
+                "translated": translated,
+                "templateSource": block["source"],
+                "source": matched_ref,
+            })
+
+    return strings, dialogue_records
+
+
+def copy_supporting_localization_files(game, entry, source_lang_id, dest_dir):
+    """Copy non-script supporting resources (such as fonts or licenses) from an exported localization."""
+    if not entry or not source_lang_id:
+        return []
+    source_dir = entry["path"] / "game" / "tl" / source_lang_id
+    if not source_dir.is_dir() or source_dir.is_symlink() or source_dir.is_junction():
+        return []
+    copied = []
+    for item in sorted(source_dir.iterdir()):
+        if not item.is_file() or item.is_symlink() or item.is_junction():
+            continue
+        if item.suffix.lower() in {".rpy", ".rpyc", ".rpym", ".rpymc"}:
+            continue
+        target_file = safe_target(dest_dir / item.name, game)
+        content = item.read_bytes()
+        if not target_file.is_file() or target_file.read_bytes() != content:
+            atomic_write(target_file, content, game)
+        copied.append(item.name)
+    return copied
+
+
+def package_patch_zip(game, target_language, target, patch_file, companions, readme_text, *,
+                      workflow="translation", release_version=None):
+    """Package the standalone patch, companion files, and README into a language-specific ZIP."""
+    zip_path = safe_target(game / "translation" / f"{target_language.lower()}.zip", game)
+    buffer = io.BytesIO()
+    timestamp = (2026, 1, 1, 0, 0, 0)
+    with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
+        entries = [("README.md", readme_text.encode("utf-8"))]
+        entries.append((f"game/tl/{target}/{patch_file.name}", patch_file.read_bytes()))
+        for name in sorted(dict.fromkeys(companions)):
+            companion_file = safe_target(patch_file.with_name(name), game)
+            if companion_file.is_file():
+                entries.append((f"game/tl/{target}/{name}", companion_file.read_bytes()))
+        for arcname, payload in sorted(entries, key=lambda row: row[0]):
+            info = ZipInfo(arcname, date_time=timestamp)
+            info.compress_type = ZIP_DEFLATED
+            archive.writestr(info, payload)
+    zip_bytes = buffer.getvalue()
+    if not zip_path.is_file() or zip_path.read_bytes() != zip_bytes:
+        backup_existing(zip_path, game, workflow=workflow, release_version=release_version, language=target_language)
+        atomic_write(zip_path, zip_bytes, game)
+    return zip_path
+
+
+def translation_readme(game, info, language, path, values, root=ROOT, extra_companions=(), *,
+                       target_language=DEFAULT_TARGET_LANGUAGE):
     directory = game / "translation"
-    input_path = safe_target(directory / localized("readme.json", language), game)
-    if not input_path.exists():
-        input_path = safe_target(directory / localized("readme-values.json", language), game)
+    candidates = [
+        directory / localized_target("readme.json", target_language, language),
+        directory / localized("readme.json", language),
+        directory / localized("readme-values.json", language),
+    ]
+    input_path = next((safe_target(cand, game) for cand in candidates if cand.is_file()), None)
     overrides = {}
-    if input_path.is_file():
+    if input_path is not None and input_path.is_file():
         submitted = read_json(input_path)
         validate_json("translation-readme", submitted, root)
         if submitted["sourceFingerprint"] == info["sourceFingerprint"]:
@@ -998,58 +1144,156 @@ def translation_readme(game, info, language, path, values, root=ROOT, extra_comp
     for name in companions:
         if not safe_target(path.with_name(name), game).is_file():
             raise ValueError(f"Missing translation README companion file: {name}")
-    values = {**values, **prose, "PATCH_DIRECTORY": path.parent.relative_to(directory).as_posix(),
-              "PATCH_FILES": ", ".join(f"`{name}`" for name in dict.fromkeys([path.name, *companions]))}
-    return document_text("translation-readme", language, values, root)
+    lang_labels = TARGET_LANGUAGE_LABELS.get(language, TARGET_LANGUAGE_LABELS["en"])
+    values = {
+        **values,
+        **prose,
+        "TARGET_LANGUAGE_NAME": lang_labels[target_language],
+        "TARGET_LANGUAGE_NATIVE": TARGET_LANGUAGE_NATIVE_NAMES[target_language],
+        "PATCH_DIRECTORY": path.parent.relative_to(directory).as_posix(),
+        "PATCH_FILES": ", ".join(f"`{name}`" for name in dict.fromkeys([path.name, *companions])),
+    }
+    return document_text("translation-readme", language, values, root), companions
 
 
-def create_patch(game, info, analysis, language, review=None, root=ROOT, *, workflow="translation"):
-    decision = info["localization"]["translationDecision"]
-    if decision.startswith("skip"):
-        return "skipped", {}
-    if decision in {"requires-confirmation", "blocked"}:
-        return "blocked", {}
-    records = review or {}
-    if records and records.get("sourceFingerprint") != info["sourceFingerprint"]:
-        raise ValueError("Translation review is for a different source fingerprint.")
-    detected = info["localization"]["existingChinese"]
-    target = detected["languageId"] if decision in {"complete-existing", "update-existing"} else info["localization"]["targetLanguage"]
+def create_patch(game, info, analysis, language, review=None, root=ROOT, *,
+                 target_language=DEFAULT_TARGET_LANGUAGE, mode=DEFAULT_TRANSLATION_MODE,
+                 workflow="translation", entry=None):
+    target_language = normalize_target_language(target_language)
+    requested_mode = normalize_translation_mode(mode)
+    resolution = select_translation_mode(info["localization"], target_language, requested_mode)
+    selected_mode = resolution["selectedMode"]
+    source_loc = resolution["sourceLocalization"]
+    opencc_prof = resolution["openccProfile"]
+
+    if selected_mode in {"export", "convert"} and review:
+        raise ValueError(f"--translation-review cannot be used with --mode {selected_mode}.")
+
+    if selected_mode == "export":
+        candidate_id = source_loc["languageId"] if source_loc else None
+        target = candidate_id if candidate_id and LANGUAGE_ID.fullmatch(candidate_id) else TARGET_LANGUAGE_IDS[target_language]
+    elif selected_mode == "convert":
+        target = TARGET_LANGUAGE_IDS[target_language]
+    else:
+        candidate_id = source_loc["languageId"] if source_loc else None
+        target = candidate_id if candidate_id and LANGUAGE_ID.fullmatch(candidate_id) else TARGET_LANGUAGE_IDS[target_language]
+
     if not target or not LANGUAGE_ID.fullmatch(target):
         raise ValueError("Cannot confirm a compatible target language identifier.")
-    language_menu_label = LANGUAGE_MENU_LABELS.get(target)
-    index = analysis["localizations"].get(target, {"strings": {}, "dialogue": {}, "conflicts": []})
-    if index["conflicts"]:
-        raise ValueError("Selected localization already contains duplicate translation IDs or strings.")
-    previous = patch_info(game)
+    language_menu_label = LANGUAGE_MENU_LABELS.get(target) or TARGET_LANGUAGE_NATIVE_NAMES[target_language]
     allowed_strings = source_strings(analysis)
-    # Ren'Py registers old strings even where the original translation is empty.
-    strings = {old: new for old, new in (previous or {}).get("strings", {}).items()
-               if old in allowed_strings and old not in index["strings"] and previous["target"] == target}
-    for old, new in records.get("strings", {}).items():
-        if old not in allowed_strings or old in index["strings"]:
-            raise ValueError("A reviewed string is absent from source or already registered by the game.")
-        assert_translation(old, new, allow_fragment_closes=True)
-        strings[old] = new
-    if checkpoint := records.get("lastReviewedSource"):
-        check_reviewed_overlays(game, analysis, checkpoint, strings.keys() | index["strings"].keys())
+    previous = patch_info(game, target_language)
+
+    strings = {}
     preserved = {}
-    lookup = dialogue_lookup(analysis) if (previous or {}).get("dialogue") or records.get("dialogue") else None
-    if previous and previous["target"] == target:
-        for record in previous.get("dialogue", []):
-            try:
-                identity, statements = next(reviewed_dialogue(analysis, [record], lookup))
-            except ValueError:
-                continue
-            if not registered_dialogue(identity, statements, index["dialogue"]):
-                preserved[identity] = record
-    for record in records.get("dialogue", []):
-        identity, statements = next(reviewed_dialogue(analysis, [record], lookup))
-        if registered_dialogue(identity, statements, index["dialogue"]):
-            raise ValueError(f"Translation block already registered by the game: {identity}")
-        preserved[identity] = record
-    if not strings and not preserved:
-        return "blocked", {}
-    if VARIANTS.get(target.casefold().replace("-", "_")) in {"zh-CN", "zh-TW"}:
+    provenance_counts = {"exported": 0, "converted": 0, "reviewed": 0, "reused": 0}
+    records = review or {}
+    checkpoint = None
+    source_localization_meta = None
+
+    if selected_mode == "export":
+        exp_strings, exp_dialogue = extract_existing_translations(analysis, source_loc["languageId"])
+        if not exp_strings and not exp_dialogue:
+            raise ValueError(f"No compatible {target_language} translations could be extracted from '{source_loc['languageId']}'.")
+        strings = exp_strings
+        preserved = {row["id"]: row for row in exp_dialogue}
+        provenance_counts["exported"] = len(strings) + len(preserved)
+        review_status = "unreviewed"
+        source_localization_meta = {
+            "languageId": source_loc["languageId"],
+            "variant": source_loc["variant"],
+            "sourcePaths": source_loc["sourcePaths"],
+            "openccProfile": None,
+        }
+    elif selected_mode == "convert":
+        conv_strings, conv_dialogue = extract_existing_translations(
+            analysis, source_loc["languageId"], convert_to=target_language)
+        if not conv_strings and not conv_dialogue:
+            raise ValueError(f"No compatible translations could be converted from '{source_loc['languageId']}' to {target_language}.")
+        strings = conv_strings
+        preserved = {row["id"]: row for row in conv_dialogue}
+        provenance_counts["converted"] = len(strings) + len(preserved)
+        review_status = "unreviewed"
+        source_localization_meta = {
+            "languageId": source_loc["languageId"],
+            "variant": source_loc["variant"],
+            "sourcePaths": source_loc["sourcePaths"],
+            "openccProfile": opencc_prof,
+        }
+    else:
+        if records:
+            if records.get("sourceFingerprint") != info["sourceFingerprint"]:
+                raise ValueError("Translation review is for a different source fingerprint.")
+            if records.get("targetLanguage") and records["targetLanguage"] != target_language:
+                raise ValueError(
+                    f"Translation review targetLanguage ({records['targetLanguage']}) does not match requested target ({target_language})."
+                )
+        existing_strings, existing_dialogue = {}, {}
+        if source_loc is not None:
+            base_strings, base_dialogue = extract_existing_translations(analysis, source_loc["languageId"])
+            existing_strings = base_strings
+            existing_dialogue = {row["id"]: row for row in base_dialogue}
+            source_localization_meta = {
+                "languageId": source_loc["languageId"],
+                "variant": source_loc["variant"],
+                "sourcePaths": source_loc["sourcePaths"],
+                "openccProfile": None,
+            }
+
+        reused_string_keys = set()
+        reused_dialogue_ids = set()
+        reviewed_string_keys = set()
+        reviewed_dialogue_ids = set()
+
+        for old, new in existing_strings.items():
+            strings[old] = new
+            reused_string_keys.add(old)
+        for identity, row in existing_dialogue.items():
+            preserved[identity] = row
+            reused_dialogue_ids.add(identity)
+
+        lookup = dialogue_lookup(analysis) if (previous or {}).get("dialogue") or records.get("dialogue") else None
+        if previous and previous["target"] == target:
+            for old, new in previous.get("strings", {}).items():
+                if old in allowed_strings and old not in strings:
+                    strings[old] = new
+                    reused_string_keys.add(old)
+            for record in previous.get("dialogue", []):
+                try:
+                    identity, _ = next(reviewed_dialogue(analysis, [record], lookup))
+                except ValueError:
+                    continue
+                if identity not in preserved:
+                    preserved[identity] = record
+                    reused_dialogue_ids.add(identity)
+
+        for old, new in records.get("strings", {}).items():
+            if old not in allowed_strings:
+                raise ValueError("A reviewed string is absent from source.")
+            assert_translation(old, new, allow_fragment_closes=True)
+            strings[old] = new
+            reused_string_keys.discard(old)
+            reviewed_string_keys.add(old)
+
+        if checkpoint := records.get("lastReviewedSource"):
+            check_reviewed_overlays(game, analysis, checkpoint, strings.keys())
+
+        for record in records.get("dialogue", []):
+            identity, _ = next(reviewed_dialogue(analysis, [record], lookup))
+            preserved[identity] = record
+            reused_dialogue_ids.discard(identity)
+            reviewed_dialogue_ids.add(identity)
+
+        if not strings and not preserved:
+            return "blocked", {
+                "targetLanguage": target_language,
+                "requestedMode": requested_mode,
+                "selectedMode": selected_mode,
+                "reason": "reviewed-translations-required",
+                "provenance": {**provenance_counts, "sources": []},
+                "reviewStatus": "unreviewed",
+            }
+
         preserved = {
             identity: {**row, "translated": [
                 normalize_thought(original, translated)
@@ -1057,6 +1301,20 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *, work
             ]}
             for identity, row in preserved.items()
         }
+        provenance_counts["reused"] = len(reused_string_keys) + len(reused_dialogue_ids)
+        provenance_counts["reviewed"] = len(reviewed_string_keys) + len(reviewed_dialogue_ids)
+        if provenance_counts["reviewed"] and provenance_counts["reused"]:
+            review_status = "mixed"
+        elif provenance_counts["reviewed"]:
+            review_status = "reviewed"
+        else:
+            review_status = "unreviewed"
+
+    provenance = {
+        **provenance_counts,
+        "sources": [key for key in ("exported", "converted", "reviewed", "reused") if provenance_counts[key] > 0],
+    }
+
     script = render_patch(target, strings, analysis, preserved.values(), language_menu_label)
     if previous and previous["target"] != target:
         raise ValueError("The compatible language ID changed. Archive the earlier standalone patch before regenerating.")
@@ -1069,61 +1327,112 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *, work
     built = translation_index({"generated.rpy": script})[target]
     if built["conflicts"] or built["strings"] != strings or set(built["dialogue"]) != set(preserved):
         raise ValueError("Generated patch could not be parsed back safely.")
+
     dialogue = [item for script_data in analysis["scripts"].values() for item in script_data["dialogue"]]
-    from .localization import actual_chinese, covered_dialogue, localized_dialogue_block
-    checked_strings = set(strings) | {old for old, new in index["strings"].items() if actual_chinese(new)}
-    translated_lines = { (item["source"]["file"], item["source"]["line"])
-                         for _, statements in reviewed_dialogue(analysis, preserved.values()) for item, _ in statements}
+    checked_strings = set(strings)
+    translated_lines = {
+        (item["source"]["file"], item["source"]["line"])
+        for _, statements in reviewed_dialogue(analysis, preserved.values())
+        for item, _ in statements
+    }
     if checkpoint:
-        existing_ids = {identity for identity, block in index["dialogue"].items()
-                        if localized_dialogue_block(block)}
-        existing_lines = {(item["source"]["file"], item["source"]["line"]) for item in dialogue
-                          if any(item.get(key) in existing_ids for key in ("explicitId", "compiledId", "compiledAlternate"))}
-        check_reviewed_replays(game, analysis, checkpoint, checked_strings, translated_lines | existing_lines)
-    remaining_dialogue = [item for item in dialogue
-                          if (item["source"]["file"], item["source"]["line"]) not in translated_lines]
-    checked_dialogue = len(translated_lines) + covered_dialogue(index, remaining_dialogue)
+        check_reviewed_replays(game, analysis, checkpoint, checked_strings, translated_lines)
+    checked_dialogue = len(translated_lines)
     checked_string_count = len(allowed_strings & checked_strings)
-    status = "completed" if (allowed_strings <= checked_strings and checked_dialogue == len(dialogue)
-                             and not info["limitations"] and not any(
-                             script_data["unresolved"] for script_data in analysis["scripts"].values())) else "partial"
-    manifest = {"target": target, "path": path.relative_to(game).as_posix(), "sourceFingerprint": info["sourceFingerprint"],
-                "status": status, "strings": strings, "dialogue": list(preserved.values())}
+    status = "completed" if (
+        allowed_strings <= checked_strings
+        and checked_dialogue == len(dialogue)
+        and not info["limitations"]
+        and not any(script_data["unresolved"] for script_data in analysis["scripts"].values())
+    ) else "partial"
+
+    extra_companions = []
+    if selected_mode == "export" and source_loc is not None:
+        extra_companions.extend(
+            copy_supporting_localization_files(game, entry, source_loc["languageId"], path.parent)
+        )
+    extra_companions.extend(ensure_chinese_font_companion(
+        game, target, path, analysis, root,
+        registered_strings=set(strings),
+        companion_config=records.get("companion"),
+        target_language=target_language,
+    ))
+    extra_companions = list(dict.fromkeys(extra_companions))
+
+    directory = game / "translation"
+    manifest_path = directory / localized("patch-manifest.json", target_language)
+    progress_path = directory / localized("progress.json", target_language)
+    readme_path = safe_target(directory / localized_target("README.md", target_language, language), game)
+    zip_rel = f"translation/{target_language.lower()}.zip"
+
+    manifest = {
+        "target": target,
+        "targetLanguage": target_language,
+        "path": path.relative_to(game).as_posix(),
+        "zipPath": zip_rel,
+        "sourceFingerprint": info["sourceFingerprint"],
+        "status": status,
+        "requestedMode": requested_mode,
+        "selectedMode": selected_mode,
+        "reviewStatus": review_status,
+        "provenance": provenance,
+        "sourceLocalization": source_localization_meta,
+        "companions": extra_companions,
+        "strings": strings,
+        "dialogue": list(preserved.values()),
+    }
     if language_menu_label:
         manifest["languageMenuLabel"] = language_menu_label
     validate_json("translation-patch-manifest", manifest, root)
+
     progress = template("translation-progress", root)
-    progress.update(gameId=info["gameId"], gameVersion=info["gameVersion"], task="translation", status=status,
-                    sourceFingerprint=info["sourceFingerprint"], lastUpdated=now(), lastCheckpoint="static-patch",
-                    validationStatus="PASS")
-    progress["summary"].update(total=len(allowed_strings) + len(dialogue), completed=checked_string_count
-                               + checked_dialogue, pending=len(allowed_strings - checked_strings) + len(dialogue)
-                               - checked_dialogue, reviewed=len(strings) + len(preserved))
+    progress.update(
+        gameId=info["gameId"],
+        gameVersion=info["gameVersion"],
+        task="translation",
+        targetLanguage=target_language,
+        requestedMode=requested_mode,
+        selectedMode=selected_mode,
+        reviewStatus=review_status,
+        provenance=provenance,
+        status=status,
+        sourceFingerprint=info["sourceFingerprint"],
+        lastUpdated=now(),
+        lastCheckpoint="static-patch",
+        validationStatus="PASS",
+    )
+    progress["summary"].update(
+        total=len(allowed_strings) + len(dialogue),
+        completed=checked_string_count + checked_dialogue,
+        pending=len(allowed_strings - checked_strings) + len(dialogue) - checked_dialogue,
+        reviewed=provenance_counts["reviewed"],
+    )
     validate_json("translation-progress", progress, root)
+
     script_matches = path.is_file() and path.read_text(encoding="utf-8") == script
     manifest_matches = previous == manifest
-    directory = game / "translation"
-    manifest_path = directory / localized("patch-manifest.json", TRANSLATION_LANGUAGE)
-    progress_path = directory / localized("progress.json", TRANSLATION_LANGUAGE)
     existing_progress = read_json(progress_path) if progress_path.is_file() else None
-    progress_matches = (isinstance(existing_progress, dict)
-                        and existing_progress.get("summary") == progress["summary"]
-                        and existing_progress.get("status") == progress["status"])
+    progress_matches = (
+        isinstance(existing_progress, dict)
+        and existing_progress.get("summary") == progress["summary"]
+        and existing_progress.get("status") == progress["status"]
+        and existing_progress.get("selectedMode") == progress["selectedMode"]
+        and existing_progress.get("provenance") == progress["provenance"]
+    )
     reused = script_matches and manifest_matches and manifest_path.is_file() and progress_matches
     labels = messages(language, root)
     release = info["gameVersion"] or info["originalRoot"]
-    values = {"GAME_TITLE": info["title"], "GAME_VERSION": release, "TRANSLATION_VERSION": "1.0.0",
-              "TRANSLATION_STATUS": labels["done" if status == "completed" else "partialStatus"],
-              "LAST_UPDATED": read_json(progress_path)["lastUpdated"] if reused else progress["lastUpdated"],
-              "DIALOGUE_COVERAGE": f"{checked_dialogue} / {len(dialogue)}",
-              "STRING_COVERAGE": f"{checked_string_count} / {len(allowed_strings)}",
-              "VALIDATION_STATUS": labels["staticOnly"],
-              "KNOWN_ISSUES": labels["partialLocalization" if status == "partial" else "unverified"]}
-    extra_companions = ensure_chinese_font_companion(
-        game, target, path, analysis, root,
-        registered_strings=set(strings) | set(index["strings"]),
-        companion_config=records.get("companion"),
-    )
+    values = {
+        "GAME_TITLE": info["title"],
+        "GAME_VERSION": release,
+        "TRANSLATION_VERSION": "1.0.0",
+        "TRANSLATION_STATUS": labels["done" if status == "completed" else "partialStatus"],
+        "LAST_UPDATED": read_json(progress_path)["lastUpdated"] if reused else progress["lastUpdated"],
+        "DIALOGUE_COVERAGE": f"{checked_dialogue} / {len(dialogue)}",
+        "STRING_COVERAGE": f"{checked_string_count} / {len(allowed_strings)}",
+        "VALIDATION_STATUS": labels["staticOnly"],
+        "KNOWN_ISSUES": labels["partialLocalization" if status == "partial" else "unverified"],
+    }
     bundled_font = next((name for name in extra_companions if name in {"NotoSansSC-Regular.otf", "NotoSansTC-Regular.otf"}), None)
     if bundled_font:
         font_family = "Noto Sans TC" if "TC" in bundled_font else "Noto Sans SC"
@@ -1133,8 +1442,13 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *, work
             values["LICENSE_INFORMATION"] = f"本補丁附帶 {font_family} 字體（`{bundled_font}`），依據 SIL Open Font License 1.1（`OFL.txt`）開源授權分發。"
         else:
             values["LICENSE_INFORMATION"] = f"This patch bundles {font_family} (`{bundled_font}`) under the SIL Open Font License 1.1 (`OFL.txt`)."
-    readme_path = safe_target(directory / localized("README.md", language), game)
-    readme = translation_readme(game, info, language, path, values, root, extra_companions=extra_companions)
+    readme, all_companions = translation_readme(
+        game, info, language, path, values, root, extra_companions=extra_companions, target_language=target_language
+    )
+    if all_companions != manifest["companions"]:
+        manifest["companions"] = all_companions
+        validate_json("translation-patch-manifest", manifest, root)
+        manifest_matches = previous == manifest
     readme_changed = not readme_path.is_file() or readme_path.read_bytes() != readme.encode("utf-8")
     if readme_changed:
         backup_existing(readme_path, game, workflow=workflow, release_version=release, language=language)
@@ -1142,12 +1456,11 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *, work
         previous_progress = None
         if path.is_file():
             try:
-                previous_progress = patch_progress(game)
+                previous_progress = patch_progress(game, target_language)
             except (OSError, ValueError):
                 pass
         release_version = version_for_fingerprint((previous or {}).get("sourceFingerprint"), previous_progress, info)
-        backup_existing(path, game, workflow=workflow, release_version=release_version,
-                        language=TRANSLATION_LANGUAGE)
+        backup_existing(path, game, workflow=workflow, release_version=release_version, language=target_language)
         atomic_write(path, script, game)
     if not manifest_matches or not manifest_path.is_file():
         write_json(manifest_path, manifest, game)
@@ -1155,22 +1468,44 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *, work
         write_json(progress_path, progress, game)
     if readme_changed:
         atomic_write(readme_path, readme, game)
-    return ("reused" if reused and status == "completed" else status), strings
+
+    zip_file = package_patch_zip(
+        game, target_language, target, path, all_companions, readme,
+        workflow=workflow, release_version=release,
+    )
+    final_status = "reused" if reused and status == "completed" else status
+    return final_status, {
+        "targetLanguage": target_language,
+        "target": target,
+        "requestedMode": requested_mode,
+        "selectedMode": selected_mode,
+        "reason": resolution["reason"],
+        "provenance": provenance,
+        "reviewStatus": review_status,
+        "path": manifest["path"],
+        "zipPath": zip_file.relative_to(game).as_posix(),
+        "strings": strings,
+        "coverage": {
+            "dialogue": {"completed": checked_dialogue, "total": len(dialogue)},
+            "strings": {"completed": checked_string_count, "total": len(allowed_strings)},
+        },
+    }
 
 
-def build_handoff(game, *, file_path=None, start=None, end=None, examples=5):
+def build_handoff(game, *, target_language=DEFAULT_TARGET_LANGUAGE, file_path=None, start=None, end=None, examples=5):
     """Build a read-only, model-independent context pack for translating a scene or file."""
     from .analysis import analysis_path
 
+    target_language = normalize_target_language(target_language)
     evidence_file = analysis_path(game)
     if not evidence_file.is_file():
         raise ValueError("Run analysis before requesting a translation handoff.")
     evidence = read_json(evidence_file)
     info = read_json(game / "context/game-info.json")
-    manifest = patch_info(game) or {"strings": {}, "dialogue": []}
-    review_path = game / "translation" / localized("review.json", TRANSLATION_LANGUAGE)
+    manifest = patch_info(game, target_language) or {"strings": {}, "dialogue": []}
+    review_path = game / "translation" / localized("review.json", target_language)
     review = read_json(review_path) if review_path.is_file() else {}
-    glossary_path = game / "context" / localized("glossary.json", TRANSLATION_LANGUAGE)
+    glossary_path = game / "context" / localized("glossary.json", target_language)
     glossary_entries = read_json(glossary_path).get("entries", []) if glossary_path.is_file() else []
 
     scripts = evidence.get("scripts", {})
@@ -1188,12 +1523,29 @@ def build_handoff(game, *, file_path=None, start=None, end=None, examples=5):
     high = end if end is not None else evidence.get("lineCounts", {}).get(selected_file, 10**9)
 
     covered_lines = set()
+    covered_ids = set()
+    covered_strings = set(manifest.get("strings", {}))
     for row in manifest.get("dialogue", []):
         ref = row.get("source")
         if isinstance(ref, dict) and ref.get("file") == selected_file and isinstance(ref.get("line"), int):
             covered_lines.add(ref["line"])
-    covered_ids = {row.get("id") for row in manifest.get("dialogue", []) if row.get("id")}
-    covered_strings = set(manifest.get("strings", {}))
+        if row.get("id"):
+            covered_ids.add(row["id"])
+
+    # Also treat compatible existing localization entries for the target language as already covered.
+    target_loc = info.get("localization", {}).get("chineseVariants", {}).get(target_language)
+    if isinstance(target_loc, dict) and not target_loc.get("hasConflicts"):
+        try:
+            existing_strings, existing_dialogue = extract_existing_translations(evidence, target_loc["languageId"])
+            covered_strings.update(existing_strings)
+            for row in existing_dialogue:
+                if row.get("id"):
+                    covered_ids.add(row["id"])
+                ref = row.get("source")
+                if isinstance(ref, dict) and ref.get("file") == selected_file and isinstance(ref.get("line"), int):
+                    covered_lines.add(ref["line"])
+        except ValueError:
+            pass
 
     # Build fallback template lookup for games without compiled dialogue IDs.
     template_lookup = {}
@@ -1224,10 +1576,10 @@ def build_handoff(game, *, file_path=None, start=None, end=None, examples=5):
                     tid, template_source = cand_id, cand_src
                     used_tids.add(tid)
                     break
-        entry = {"line": line, "speaker": item["speaker"], "text": item["text"], "id": tid}
+        entry_row = {"line": line, "speaker": item["speaker"], "text": item["text"], "id": tid}
         if template_source:
-            entry["templateSource"] = template_source
-        uncovered_dialogue.append(entry)
+            entry_row["templateSource"] = template_source
+        uncovered_dialogue.append(entry_row)
 
     uncovered_choices = [
         {"line": choice["source"]["line"], "options": [opt["original"] for opt in choice["options"]]}
@@ -1246,15 +1598,15 @@ def build_handoff(game, *, file_path=None, start=None, end=None, examples=5):
     ).casefold()
     matched_glossary = [
         {
-            "original": entry["original"],
-            "preferredTranslation": entry.get("preferredTranslation"),
-            "preserveOriginal": entry.get("preserveOriginal", False),
-            "alternatives": entry.get("alternatives", []),
-            "notes": entry.get("notes", ""),
+            "original": entry_item["original"],
+            "preferredTranslation": entry_item.get("preferredTranslation"),
+            "preserveOriginal": entry_item.get("preserveOriginal", False),
+            "alternatives": entry_item.get("alternatives", []),
+            "notes": entry_item.get("notes", ""),
         }
-        for entry in glossary_entries
-        if entry.get("category") == "title"
-        or (entry.get("original") and entry["original"].casefold() in scene_blob)
+        for entry_item in glossary_entries
+        if entry_item.get("category") == "title"
+        or (entry_item.get("original") and entry_item["original"].casefold() in scene_blob)
     ]
 
     voices = review.get("characterVoices", {})
@@ -1269,12 +1621,20 @@ def build_handoff(game, *, file_path=None, start=None, end=None, examples=5):
             if all(len(items) >= examples for items in speaker_examples.values()):
                 break
 
+    progress_data = None
+    try:
+        progress_data = patch_progress(game, target_language)
+    except FileNotFoundError:
+        pass
+
     return {
         "game": info.get("title"),
+        "targetLanguage": target_language,
         "sourceFingerprint": info.get("sourceFingerprint"),
         "file": selected_file,
         "range": {"start": low, "end": high},
         "lastReviewedSource": review.get("lastReviewedSource"),
+        "coverage": progress_data.get("summary") if isinstance(progress_data, dict) else None,
         "glossary": matched_glossary,
         "characterVoices": matched_voices,
         "speakerExamples": {sp: list(reversed(items)) for sp, items in speaker_examples.items() if items},

@@ -10,7 +10,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LANGUAGES = {"en": "en", "zh-cn": "zh-CN", "zh-tw": "zh-TW"}
-TRANSLATION_LANGUAGE = "zh-CN"
+SOURCE_LANGUAGES = ("en", "zh-CN", "zh-TW")
+DEFAULT_SOURCE_LANGUAGE = "en"
+TARGET_LANGUAGES = ("zh-CN", "zh-TW")
+DEFAULT_TARGET_LANGUAGE = "zh-CN"
+TRANSLATION_LANGUAGE = DEFAULT_TARGET_LANGUAGE
+TRANSLATION_MODES = ("auto", "export", "convert", "generate")
+DEFAULT_TRANSLATION_MODE = "auto"
+TARGET_LANGUAGE_IDS = {"zh-CN": "schinese", "zh-TW": "tchinese"}
+OPPOSITE_CHINESE = {"zh-CN": "zh-TW", "zh-TW": "zh-CN"}
+TARGET_LANGUAGE_LABELS = {
+    "en": {"zh-CN": "Simplified Chinese", "zh-TW": "Traditional Chinese"},
+    "zh-CN": {"zh-CN": "简体中文", "zh-TW": "繁体中文"},
+    "zh-TW": {"zh-CN": "簡體中文", "zh-TW": "繁體中文"},
+}
+TARGET_LANGUAGE_NATIVE_NAMES = {"zh-CN": "简体中文", "zh-TW": "繁體中文"}
 SCHEMA_VERSION = "1.0.0"
 ARTIFACT_PATHS = {
     "game-info": "context/game-info",
@@ -66,6 +80,44 @@ def output_language(root=ROOT):
 def localized(name, language):
     stem, extension = name.rsplit(".", 1)
     return f"{stem}.{LANGUAGES[language.lower()].lower()}.{extension}"
+
+
+def localized_target(name, target_language, doc_language):
+    """Return a target-and-doc-language filename without collisions between zh-CN and zh-TW."""
+    target = normalize_target_language(target_language)
+    doc = LANGUAGES[doc_language.lower()].lower()
+    stem, extension = name.rsplit(".", 1)
+    if target == DEFAULT_TARGET_LANGUAGE:
+        return f"{stem}.{doc}.{extension}"
+    return f"{stem}.{target.lower()}.{doc}.{extension}"
+
+
+def normalize_target_language(value):
+    if value is None:
+        return DEFAULT_TARGET_LANGUAGE
+    if isinstance(value, str):
+        canonical = LANGUAGES.get(value.lower())
+        if canonical in TARGET_LANGUAGES:
+            return canonical
+    raise ValueError(f"Unsupported target language: {value}. Supported values: {', '.join(TARGET_LANGUAGES)}.")
+
+
+def normalize_source_language(value):
+    if value is None:
+        return None
+    if isinstance(value, str):
+        canonical = LANGUAGES.get(value.lower())
+        if canonical in SOURCE_LANGUAGES:
+            return canonical
+    raise ValueError(f"Unsupported source language: {value}. Supported values: {', '.join(SOURCE_LANGUAGES)}.")
+
+
+def normalize_translation_mode(value):
+    if value is None:
+        return DEFAULT_TRANSLATION_MODE
+    if isinstance(value, str) and value in TRANSLATION_MODES:
+        return value
+    raise ValueError(f"Unsupported translation mode: {value}. Supported values: {', '.join(TRANSLATION_MODES)}.")
 
 
 def game_directory(name, root=ROOT):

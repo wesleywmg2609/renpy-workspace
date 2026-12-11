@@ -2,7 +2,7 @@
 
 English · [简体中文](README.zh-cn.md) · [繁體中文](README.zh-tw.md)
 
-A local-first workspace for analyzing Ren'Py visual novels, checking their existing localization, and building reviewed Simplified Chinese patches.
+A local-first workspace for analyzing Ren'Py visual novels, detecting existing localizations, and building standalone Simplified Chinese (`zh-CN`) and Traditional Chinese (`zh-TW`) patches.
 
 [Browse the public patch catalogue on GitHub Pages](https://wesleywmg2609.github.io/renpy-workspace/)
 
@@ -65,9 +65,15 @@ An analysis request collects static evidence and checks existing localization. T
 
 ### Localization and patches
 
-Detection inspects actual translated dialogue and string pairs, checks their declared language and content, and reports coverage over the recognized source units. Verified complete compatible Simplified Chinese or native Simplified Chinese can satisfy the translation stage without a generated patch. Incomplete or outdated localization only receives missing, non-duplicating additions. Traditional Chinese, ambiguous variants, inaccessible units, and possible collisions are surfaced for review. For a complete Traditional Chinese localization, pass --traditional-chinese reuse to use it, or --traditional-chinese generate to build a Simplified Chinese patch.
+Detection inspects actual translated dialogue and string pairs across all available `tl/` localizations, records their declared language, detected variant (`zh-CN` / `zh-TW`), coverage, and compatibility, and keeps `context/game-info.json` and `context/script-analysis.json` completely independent of translation target languages and modes.
 
-Standalone Simplified Chinese patches use `schinese` under `game/tl/`. Compatible language menus display `简体中文` for `schinese` and `繁體中文` for `tchinese`. Custom menus may need a game-specific label and font. Supplemental patches retain the existing localization’s ID. These menu labels are independent of the configured output language.
+Translation supports two target languages (`--target-language zh-CN` default, or `zh-TW`) and four modes (`--mode`):
+- `auto` (default): exports existing compatible localization in the target language, or converts the opposite Chinese variant with OpenCC (`tw2sp` / `s2twp`), or falls back to `generate`.
+- `export` (strict): packages existing target localization verbatim into a standalone patch and ZIP without AI or review JSON.
+- `convert` (strict): converts the opposite Chinese variant locally using OpenCC while preserving Ren'Py syntax, translation IDs, original source strings, variables, tags, and placeholders.
+- `generate` (strict): reuses compatible existing target translations and saved `translation/review.<target>.json`, requiring reviewed translation data only for missing or modified content.
+
+Standalone patches use `schinese` under `game/tl/schinese/` for `zh-CN` and `tchinese` under `game/tl/tchinese/` for `zh-TW` (or preserve a compatible existing localization's language ID when exporting/supplementing). Both Chinese variants can coexist with separate manifests, progress files, reviews, glossaries, READMEs, and distributable ZIP packages (`translation/zh-cn.zip`, `translation/zh-tw.zip`). Compatible language menus display `简体中文` for `schinese` and `繁體中文` for `tchinese`. Menu labels are independent of the configured documentation display language.
 
 A generated patch is under the game's `translation/game/tl/` directory. Read the matching localized README before installing. Back up a playable copy and manually copy the patch files into its matching `game/tl/` language folder. To remove the patch, delete the installed patch files listed in that README and their corresponding `.rpyc` caches, if present. Verify language selection and patch behavior in the playable copy.
 
@@ -135,12 +141,17 @@ Changing the setting and running the workflow creates or updates the selected la
 ### Independent commands
 
     python -m scripts.workspace import "D:\Downloads\ExampleGame-1.0-pc.zip"
-    python -m scripts.workspace translation ExampleGame --version 1.0 --translation-review PATH
+    python -m scripts.workspace analysis ExampleGame --version 1.0 --source-language en
+    python -m scripts.workspace translation ExampleGame --target-language zh-CN --mode auto
+    python -m scripts.workspace translation ExampleGame --target-language zh-TW --mode convert
+    python -m scripts.workspace translation ExampleGame --target-language zh-CN --mode generate --translation-review PATH
+    python -m scripts.workspace handoff ExampleGame --target-language zh-CN
     python -m scripts.workspace validate ExampleGame analysis
-    python -m scripts.workspace validate ExampleGame translation
+    python -m scripts.workspace validate ExampleGame translation --target-language zh-TW
     python -m scripts.workspace validate ExampleGame
+    python -m scripts.workspace status ExampleGame --target-language zh-TW
     python -m scripts.workspace compare ExampleGame --version 1.1
-    python -m scripts.workspace update ExampleGame --version 1.1
+    python -m scripts.workspace update ExampleGame --version 1.1 --target-language zh-CN
 
 The independent commands are also useful for scoped release updates. Pass the new version to the relevant command after reviewing the comparison. The explicit `update` command runs the full pipeline and writes a changelog.
 

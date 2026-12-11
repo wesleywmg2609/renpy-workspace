@@ -6,30 +6,22 @@
   "engineVersion": null,
   "gameVersion": null,
   "originalRoot": null,
-  "sourceLanguage": null,
-  "targetLanguage": "schinese",
+  "sourceExport": null,
+  "sourceLanguage": "en",
   "analysisStatus": "pending",
   "translationStatus": "pending",
   "validationStatus": "pending",
   "processingStatus": "pending",
   "sourceFingerprint": null,
   "localization": {
-    "sourceLanguage": null,
-    "targetLanguage": "schinese",
+    "sourceLanguage": "en",
     "availableLanguages": [],
-    "existingChinese": {
-      "detected": null,
-      "variant": null,
-      "languageId": null,
-      "sourcePaths": [],
-      "coverageStatus": "unknown",
-      "coveragePercentage": null,
-      "versionCompatibility": "unknown",
-      "accessible": null
-    },
-    "translationRequired": null,
-    "translationDecision": "pending",
-    "decisionReason": null
+    "accessible": true,
+    "detectedLocalizations": [],
+    "chineseVariants": {
+      "zh-CN": null,
+      "zh-TW": null
+    }
   },
   "lastUpdated": null,
   "limitations": []

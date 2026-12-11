@@ -1,1 +1,2 @@
 jsonschema>=4.18,<5
+opencc-python-reimplemented>=0.1.7,<1

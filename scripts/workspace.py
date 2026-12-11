@@ -4,55 +4,134 @@ import json
 import sys
 
 from .analysis import analysis_path, read_analysis_cache
-from .common import LANGUAGES, ROOT, game_directory, game_lock, localized, output_language, read_json, template
+from .common import (DEFAULT_SOURCE_LANGUAGE, DEFAULT_TARGET_LANGUAGE, DEFAULT_TRANSLATION_MODE,
+                     ROOT, SOURCE_LANGUAGES, TARGET_LANGUAGES, TRANSLATION_MODES, game_directory,
+                     game_lock, localized_target, output_language, read_json, template)
 from .decompile import export_decompiled
 from .import_game import import_release
 from .source import attach_export, compare, discover, inventory, select
-from .translation import build_handoff
+from .translation import build_handoff, patch_progress
 from .validation import SCOPES
 from .workflow import process, validate_outputs
+
+
+def _add_source_arguments(cmd):
+    cmd.add_argument(
+        "game",
+        help="Game directory name directly under games/.",
+    )
+    cmd.add_argument(
+        "--version",
+        help="Release version metadata or path relative to original/. Automatically selected if only one release exists.",
+    )
+    cmd.add_argument(
+        "--source-language",
+        choices=SOURCE_LANGUAGES,
+        default=DEFAULT_SOURCE_LANGUAGE,
+        help="Source script language (en, zh-CN, zh-TW). Default: en.",
+    )
+    cmd.add_argument(
+        "--source-export",
+        help="Game-relative path under context/source-exports/ for a trusted source export. Defaults to original readable scripts or a compatible recorded source export.",
+    )
+    return cmd
+
+
+def _add_translation_arguments(cmd):
+    cmd.add_argument(
+        "--target-language",
+        choices=TARGET_LANGUAGES,
+        default=DEFAULT_TARGET_LANGUAGE,
+        help="Target Chinese variant for translation outputs (zh-CN, zh-TW). Default: zh-CN.",
+    )
+    cmd.add_argument(
+        "--mode",
+        choices=TRANSLATION_MODES,
+        default=DEFAULT_TRANSLATION_MODE,
+        help="Translation workflow mode: auto (export target, convert opposite variant, or generate), export (package existing target localization), convert (OpenCC-convert opposite Chinese variant), or generate (build from reviewed translations). Default: auto.",
+    )
+    cmd.add_argument(
+        "--translation-review",
+        type=read_input,
+        help="Path to a translation review JSON file for generate mode. Defaults to an existing compatible review if available.",
+    )
+    return cmd
 
 
 def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+
+    analysis_cmd = commands.add_parser("analysis", help="Run source analysis and localization detection for a local game.")
+    _add_source_arguments(analysis_cmd)
+
+    comparison = commands.add_parser("compare", help="Compare a candidate release with the recorded source inventory.")
+    comparison.add_argument("game", help="Game directory name directly under games/.")
+    comparison.add_argument("--version", required=True, help="Candidate release version or path relative to original/.")
+    comparison.add_argument("--source-export", help="Game-relative path under context/source-exports/ for a trusted source export.")
+
+    decompiler = commands.add_parser("decompile", help="Decompile compiled RPYC2 scripts into context/source-exports.")
+    decompiler.add_argument("game", help="Game directory name directly under games/.")
+    decompiler.add_argument("--version", help="Release version metadata or path relative to original/. Automatically selected if only one release exists.")
+    decompiler.add_argument("--all", action="store_true", dest="include_all",
+                            help="Decompile all .rpyc files instead of only compiled-only scripts.")
+    decompiler.add_argument("--output", help="Game-relative output directory under context/source-exports/.")
+
+    handoff = commands.add_parser("handoff", help="Export a read-only translation context pack for a scene.")
+    handoff.add_argument("game", help="Game directory name directly under games/.")
+    handoff.add_argument(
+        "--target-language",
+        choices=TARGET_LANGUAGES,
+        default=DEFAULT_TARGET_LANGUAGE,
+        help="Target Chinese variant (zh-CN, zh-TW) for glossary, review checkpoint, and coverage. Default: zh-CN.",
+    )
+    handoff.add_argument("--file", dest="file_path", help="Script path relative to game/ (defaults to lastReviewedSource).")
+    handoff.add_argument("--start", type=int, help="Start line number (inclusive).")
+    handoff.add_argument("--end", type=int, help="End line number (inclusive).")
+    handoff.add_argument("--examples", type=int, default=5, help="Recent reviewed examples per speaker. Default: 5.")
+
     importer = commands.add_parser("import", help="Import a local Ren'Py ZIP or extracted directory.")
     importer.add_argument("path", help="Absolute or relative path to the local release.")
     importer.add_argument("--name", help="Override the game directory name.")
     importer.add_argument("--version", help="Override the release version.")
     importer.add_argument("--move", action="store_true", help="Move an extracted release instead of copying it.")
-    for name in ("analysis", "translation", "process", "update"):
-        cmd = commands.add_parser(name, help=f"Run {name} for a requested local game.")
-        cmd.add_argument("game")
-        cmd.add_argument("--version", help="Version metadata or path relative to original.")
-        cmd.add_argument("--source-language", choices=tuple(LANGUAGES.values()))
-        cmd.add_argument("--source-export", help="Game-relative path under context/source-exports for a trusted source export.")
-        cmd.add_argument("--traditional-chinese", choices=("reuse", "generate"),
-                         help="Reuse verified Traditional Chinese or generate a Simplified Chinese patch.")
-        if name in {"translation", "process", "update"}:
-            cmd.add_argument("--translation-review", type=read_input)
-    for name in ("status", "versions"):
-        commands.add_parser(name, help=f"Show {name} for a local game.").add_argument("game")
-    comparison = commands.add_parser("compare", help="Compare a candidate release with the recorded source inventory.")
-    comparison.add_argument("game")
-    comparison.add_argument("--version", required=True)
-    comparison.add_argument("--source-export")
+
     commands.add_parser("list", help="List local game directories.")
-    decompiler = commands.add_parser("decompile", help="Decompile compiled RPYC2 scripts into context/source-exports.")
-    decompiler.add_argument("game")
-    decompiler.add_argument("--version", help="Version metadata or path relative to original.")
-    decompiler.add_argument("--all", action="store_true", dest="include_all",
-                            help="Decompile all .rpyc files instead of only compiled-only scripts.")
-    decompiler.add_argument("--output", help="Game-relative output directory under context/source-exports.")
-    handoff = commands.add_parser("handoff", help="Export a model-independent translation context pack for a scene.")
-    handoff.add_argument("game")
-    handoff.add_argument("--file", dest="file_path", help="Script path relative to game/ (defaults to lastReviewedSource).")
-    handoff.add_argument("--start", type=int, help="Start line number (inclusive).")
-    handoff.add_argument("--end", type=int, help="End line number (inclusive).")
-    handoff.add_argument("--examples", type=int, default=5, help="Recent reviewed examples per speaker.")
+
+    process_cmd = commands.add_parser("process", help="Run end-to-end analysis, translation, and validation for a local game.")
+    _add_source_arguments(process_cmd)
+    _add_translation_arguments(process_cmd)
+
+    status_cmd = commands.add_parser("status", help="Show processing and translation progress for a local game.")
+    status_cmd.add_argument("game", help="Game directory name directly under games/.")
+    status_cmd.add_argument(
+        "--target-language",
+        choices=TARGET_LANGUAGES,
+        default=DEFAULT_TARGET_LANGUAGE,
+        help="Target Chinese variant (zh-CN, zh-TW) to inspect. Default: zh-CN.",
+    )
+
+    translation_cmd = commands.add_parser("translation", help="Run translation workflow for a local game.")
+    _add_source_arguments(translation_cmd)
+    _add_translation_arguments(translation_cmd)
+
+    update_cmd = commands.add_parser("update", help="Update analysis, translation, and changelog for a local game release.")
+    _add_source_arguments(update_cmd)
+    _add_translation_arguments(update_cmd)
+
     validate = commands.add_parser("validate", help="Validate existing output without regenerating it.")
-    validate.add_argument("game")
-    validate.add_argument("scope", nargs="?", choices=("all", *SCOPES), default="all")
+    validate.add_argument("game", help="Game directory name directly under games/.")
+    validate.add_argument("scope", nargs="?", choices=("all", *SCOPES), default="all",
+                          help="Validation scope (all, analysis, translation). Default: all.")
+    validate.add_argument(
+        "--target-language",
+        choices=TARGET_LANGUAGES,
+        default=DEFAULT_TARGET_LANGUAGE,
+        help="Target Chinese variant (zh-CN, zh-TW) for translation validation. Default: zh-CN.",
+    )
+
+    versions_cmd = commands.add_parser("versions", help="Show available local releases for a game.")
+    versions_cmd.add_argument("game", help="Game directory name directly under games/.")
     return parser.parse_args(argv)
 
 
@@ -92,12 +171,22 @@ def run(options, root=ROOT):
         files, fingerprint = inventory(candidate)
         return {"version": candidate["version"], "sourceFingerprint": fingerprint, **compare(baseline, files)}
     if command == "handoff":
-        return build_handoff(game, file_path=options.file_path, start=options.start,
+        return build_handoff(game, target_language=options.target_language,
+                             file_path=options.file_path, start=options.start,
                              end=options.end, examples=options.examples)
     if command == "status":
-        path = game / "context" / localized("processing-progress.json", language)
+        target_language = options.target_language
+        path = game / "context" / localized_target("processing-progress.json", target_language, language)
+        translation_status = None
+        try:
+            translation_status = patch_progress(game, target_language)
+        except FileNotFoundError:
+            pass
         if not path.is_file():
-            return {"status": "pending", "outputLanguage": language}
+            result = {"status": "pending", "outputLanguage": language, "targetLanguage": target_language}
+            if translation_status is not None:
+                result["translationProgress"] = translation_status
+            return result
         progress = read_json(path)
         supported_stages = template("processing-progress", root)["stages"]
         progress["stages"] = {key: stage for key, stage in progress["stages"].items()
@@ -105,6 +194,9 @@ def run(options, root=ROOT):
         for field in ("currentStage", "lastCheckpoint"):
             if progress.get(field) not in supported_stages:
                 progress[field] = None
+        progress.setdefault("targetLanguage", target_language)
+        if translation_status is not None:
+            progress["translationProgress"] = translation_status
         return progress
     with game_lock(game):
         return run_game_command(command, options, game, language, root)
@@ -113,7 +205,7 @@ def run(options, root=ROOT):
 def run_game_command(command, options, game, language, root):
     if command == "validate":
         scopes = SCOPES if options.scope == "all" else (options.scope,)
-        return validate_outputs(game, language, scopes, root)
+        return validate_outputs(game, language, scopes, root, target_language=options.target_language)
     entry = select(game, options.version)
     if command == "decompile":
         files, _ = inventory(entry)
@@ -125,10 +217,14 @@ def run_game_command(command, options, game, language, root):
         if prior.get("originalRoot") == entry["selection"]:
             exported = prior.get("sourceExport")
     entry = attach_export(game, entry, exported)
-    return process(game, entry, language, command, source_language=options.source_language,
-                   translation_review=getattr(options, "translation_review", None),
-                   root=root,
-                   traditional=options.traditional_chinese)
+    return process(
+        game, entry, language, command,
+        source_language=options.source_language,
+        target_language=getattr(options, "target_language", DEFAULT_TARGET_LANGUAGE),
+        mode=getattr(options, "mode", DEFAULT_TRANSLATION_MODE),
+        translation_review=getattr(options, "translation_review", None),
+        root=root,
+    )
 
 
 def main(argv=None):

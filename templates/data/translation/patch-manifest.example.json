@@ -1,9 +1,23 @@
 {
   "target": "schinese",
+  "targetLanguage": "zh-CN",
   "path": "translation/game/tl/schinese/example_schinese.rpy",
+  "zipPath": "translation/zh-cn.zip",
   "sourceFingerprint": "00000000000000000000",
   "status": "partial",
-  "strings": {"Continue": "继续"},
+  "requestedMode": "generate",
+  "selectedMode": "generate",
+  "reviewStatus": "reviewed",
+  "provenance": {
+    "exported": 0,
+    "converted": 0,
+    "reviewed": 1,
+    "reused": 0,
+    "sources": ["reviewed"]
+  },
+  "sourceLocalization": null,
+  "companions": [],
+  "strings": { "Continue": "继续" },
   "dialogue": [],
   "languageMenuLabel": "简体中文"
 }

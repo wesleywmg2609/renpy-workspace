@@ -2,14 +2,60 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "translation-patch-manifest",
   "type": "object",
-  "required": ["target", "path", "sourceFingerprint", "status", "strings", "dialogue"],
+  "required": [
+    "target",
+    "targetLanguage",
+    "path",
+    "sourceFingerprint",
+    "status",
+    "requestedMode",
+    "selectedMode",
+    "provenance",
+    "reviewStatus",
+    "strings",
+    "dialogue"
+  ],
   "properties": {
-    "target": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
-    "path": {"type": "string", "pattern": "^translation/game/tl/[A-Za-z_][A-Za-z0-9_]*/[^/\\\\\\r\\n]+\\.rpy$"},
-    "sourceFingerprint": {"type": "string", "pattern": "^[0-9a-f]{20}$", "maxLength": 20},
-    "status": {"enum": ["partial", "completed"]},
-    "strings": {"$ref": "review.schema.json#/properties/strings"},
-    "dialogue": {"$ref": "review.schema.json#/properties/dialogue"},
-    "languageMenuLabel": {"type": "string", "minLength": 1}
+    "target": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+    "targetLanguage": { "enum": ["zh-CN", "zh-TW"] },
+    "path": { "type": "string", "pattern": "^translation/game/tl/[A-Za-z_][A-Za-z0-9_]*/[^/\\\\\\r\\n]+\\.rpy$" },
+    "zipPath": { "type": ["string", "null"] },
+    "sourceFingerprint": { "type": "string", "pattern": "^[0-9a-f]{20}$", "maxLength": 20 },
+    "status": { "enum": ["partial", "completed"] },
+    "requestedMode": { "enum": ["auto", "export", "convert", "generate"] },
+    "selectedMode": { "enum": ["export", "convert", "generate"] },
+    "reviewStatus": { "enum": ["reviewed", "unreviewed", "mixed"] },
+    "provenance": {
+      "type": "object",
+      "required": ["exported", "converted", "reviewed", "reused", "sources"],
+      "properties": {
+        "exported": { "type": "integer", "minimum": 0 },
+        "converted": { "type": "integer", "minimum": 0 },
+        "reviewed": { "type": "integer", "minimum": 0 },
+        "reused": { "type": "integer", "minimum": 0 },
+        "sources": {
+          "type": "array",
+          "items": { "enum": ["exported", "converted", "reviewed", "reused"] },
+          "uniqueItems": true
+        }
+      }
+    },
+    "sourceLocalization": {
+      "type": ["object", "null"],
+      "properties": {
+        "languageId": { "type": "string", "minLength": 1 },
+        "variant": { "type": ["string", "null"] },
+        "sourcePaths": { "type": "array", "items": { "type": "string" } },
+        "openccProfile": { "type": ["string", "null"] }
+      },
+      "required": ["languageId", "variant", "sourcePaths"]
+    },
+    "companions": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "strings": { "$ref": "review.schema.json#/properties/strings" },
+    "dialogue": { "$ref": "review.schema.json#/properties/dialogue" },
+    "languageMenuLabel": { "type": "string", "minLength": 1 }
   }
 }

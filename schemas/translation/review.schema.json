@@ -5,6 +5,7 @@
   "required": ["schemaVersion", "sourceFingerprint", "strings", "dialogue"],
   "properties": {
     "schemaVersion": { "const": "1.0.0" },
+    "targetLanguage": { "enum": ["zh-CN", "zh-TW"] },
     "sourceFingerprint": { "type": ["string", "null"], "minLength": 1 },
     "strings": {
       "type": "object",

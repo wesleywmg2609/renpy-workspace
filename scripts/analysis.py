@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from .common import (LANGUAGES, ROOT, TRANSLATION_LANGUAGE, atomic_write, backup_existing,
+from .common import (DEFAULT_TARGET_LANGUAGE, LANGUAGES, ROOT, atomic_write, backup_existing,
                      localized, now, read_json, safe_target, stable_id, template, validate_json,
                      version_for_fingerprint, write_json)
 from .compiled import recover_dialogue_ids
@@ -44,7 +44,7 @@ def stored(path):
 
 
 def legacy_glossary_language(glossary):
-    language = glossary.get("language", glossary.get("outputLanguage", TRANSLATION_LANGUAGE))
+    language = glossary.get("language", glossary.get("outputLanguage", DEFAULT_TARGET_LANGUAGE))
     return LANGUAGES.get(language.lower()) if isinstance(language, str) else None
 
 
@@ -83,7 +83,7 @@ def compatible_analysis(game, evidence, files, fingerprint):
             and all(source_snapshot(game, name).is_file() for name in evidence["lineCounts"]))
 
 
-def compatible_metadata(info, progress, entry, evidence, source_language, traditional, root):
+def compatible_metadata(info, progress, entry, evidence, source_language, root):
     if not info or not progress:
         return False
     fingerprint = evidence["sourceFingerprint"]
@@ -92,7 +92,6 @@ def compatible_metadata(info, progress, entry, evidence, source_language, tradit
             or progress.get("gameVersion") != entry["version"] or info.get("engineVersion") != entry.get("engineVersion")
             or info.get("sourceExport") != entry.get("exportSelection")
             or (source_language is not None and info.get("sourceLanguage") != source_language)
-            or (traditional is not None and info.get("traditionalChineseDecision") != traditional)
             or info.get("limitations") != evidence["limitations"]
             or info.get("analysisStatus") != ("partial" if evidence["limitations"] else "completed")
             or progress.get("status") != info["analysisStatus"] or progress.get("lastCheckpoint") != "static-analysis"
@@ -123,8 +122,8 @@ def ensure_glossary(game, info, language, root):
     write_json(path, glossary, game)
 
 
-def ensure_analysis(game, entry, files, fingerprint, source_language=None, root=ROOT, traditional=None,
-                 *, glossary_language=TRANSLATION_LANGUAGE, workflow="analysis"):
+def ensure_analysis(game, entry, files, fingerprint, source_language=None, root=ROOT,
+                    *, workflow="analysis"):
     context = game / "context"
     path = analysis_path(game)
     progress_path = context / "analysis-progress.json"
@@ -134,8 +133,7 @@ def ensure_analysis(game, entry, files, fingerprint, source_language=None, root=
     old_progress = read_analysis_cache(progress_path)
     changed = compare((previous or {}).get("inventory") or {}, files)
     if compatible_analysis(game, previous, files, fingerprint):
-        if compatible_metadata(old_info, old_progress, entry, previous, source_language, traditional, root):
-            ensure_glossary(game, old_info, glossary_language, root)
+        if compatible_metadata(old_info, old_progress, entry, previous, source_language, root):
             prune_source_snapshots(game, previous["lineCounts"])
             return old_info, previous, changed, True
         analysis = previous
@@ -174,18 +172,16 @@ def ensure_analysis(game, entry, files, fingerprint, source_language=None, root=
             (previous or {}).get("sourceFingerprint"), old_info, old_progress)
         backup_existing(path, game, workflow=workflow, release_version=previous_version)
     prior = (old_info or {}) if (old_info or {}).get("sourceFingerprint") == fingerprint else {}
-    traditional = traditional or prior.get("traditionalChineseDecision")
     localization = detect(analysis["localizations"], analysis["scripts"], analysis["limitations"],
-                          source_language or prior.get("sourceLanguage"), traditional)
+                          source_language or prior.get("sourceLanguage"))
     info = template("game-info", root)
     info.update(gameId=stable_id(game.name.casefold()), title=game.name, gameVersion=entry["version"],
                 originalRoot=entry["selection"], sourceExport=entry.get("exportSelection"),
-                engineVersion=entry.get("engineVersion"), traditionalChineseDecision=traditional,
+                engineVersion=entry.get("engineVersion"),
                 sourceLanguage=localization["sourceLanguage"],
                 sourceFingerprint=fingerprint, localization=localization, lastUpdated=now(),
                 limitations=analysis["limitations"],
                 analysisStatus="partial" if analysis["limitations"] else "completed")
-    ensure_glossary(game, info, glossary_language, root)
     units = progress_units(files, set(analysis["scripts"]) | {
         filename for item in analysis["localizations"].values() for filename in item["paths"]
     }, old_progress)

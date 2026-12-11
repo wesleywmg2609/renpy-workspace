@@ -1,8 +1,11 @@
-"""Match actual localized strings and verified dialogue blocks to accessible source."""
+"""Match localized strings/dialogue to source, resolve translation modes, and convert Chinese variants."""
 import re
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import PurePosixPath
 
+from .common import (DEFAULT_SOURCE_LANGUAGE, DEFAULT_TRANSLATION_MODE, OPPOSITE_CHINESE,
+                     normalize_target_language, normalize_translation_mode)
 from .renpy import SAY, STRING, dialogue_literal, literal
 
 BLOCK = re.compile(r"^translate\s+(\w+)\s+(\w+):\s*$", re.M)
@@ -22,6 +25,14 @@ VARIANTS = {
     "tchinese": "zh-TW", "zh_tw": "zh-TW", "traditional_chinese": "zh-TW",
     "english": "en", "en": "en",
 }
+OPENCC_PROFILES = {
+    "zh-CN": "tw2sp",
+    "zh-TW": "s2twp",
+}
+RENPY_TOKENS = re.compile(
+    r"(\[\[|\{\{|\[(?!\[)[^]\n]+\]|\{(?!\{)[^}\n]+\}"
+    r"|%(?:\([^)]+\))?(?:[#0+\-.\d]*[diouxXeEfFgGcrsa%]| [+\-.\d]*[diouxXeEfFgG](?![A-Za-z])))"
+)
 
 
 def language_hint(text):
@@ -35,6 +46,26 @@ def language_hint(text):
     if not HAN.search(compact) and len(re.findall(r"\b(?:the|you|and|are|what|with|that|your|this|she|will|have|how|would|said|for)\b", compact, re.I)) >= 3:
         return "en"
     return None
+
+
+@lru_cache(maxsize=4)
+def _opencc_converter(profile):
+    from opencc import OpenCC
+    return OpenCC(profile)
+
+
+def opencc_profile(target_language):
+    target = normalize_target_language(target_language)
+    return OPENCC_PROFILES[target]
+
+
+def convert_chinese_text(text, target_language):
+    """Convert human-readable Chinese text while preserving Ren'Py tags, variables, and printf tokens."""
+    if not isinstance(text, str) or not text:
+        return text
+    converter = _opencc_converter(opencc_profile(target_language))
+    parts = RENPY_TOKENS.split(text)
+    return "".join(part if index % 2 else converter.convert(part) for index, part in enumerate(parts))
 
 
 def translation_index(texts):
@@ -125,66 +156,179 @@ def covered_dialogue(data, dialogue):
     return result
 
 
-def detect(index, parsed, opaque, requested_source=None, traditional=None):
+def detect(index, parsed, opaque, requested_source=None):
+    """Detect all available localizations and their coverage independently of translation target or mode."""
     dialogue = [row for script in parsed.values() for row in script["dialogue"]]
     menu = {option["original"] for script in parsed.values() for choice in script["choices"]
             for option in choice["options"]}
     menu.update(text for script in parsed.values() for text in script.get("strings", []))
     originals = [row["text"] for row in dialogue] + sorted(menu)
-    source = requested_source or language_hint(originals)
-    candidates = []
-    for lang, data in index.items():
+    source = requested_source or language_hint(originals) or DEFAULT_SOURCE_LANGUAGE
+    original_pairs = {(unit["speaker"], unit["text"]) for unit in dialogue}
+    total_dialogue = len(dialogue)
+    total_strings = len(menu)
+    total = total_dialogue + total_strings
+
+    detected_list = []
+    chinese_candidates = {"zh-CN": [], "zh-TW": []}
+    for lang in sorted(index):
+        data = index[lang]
         sample = list(data["strings"].values()) + [
             row[1] for block in data["dialogue"].values() for row in block["translated"]]
-        if not any(actual_chinese(value) for value in sample):
-            continue
-        variant = VARIANTS.get(lang.lower(), language_hint(sample))
+        has_chinese = any(actual_chinese(value) for value in sample)
+        variant = VARIANTS.get(lang.lower().replace("-", "_")) or language_hint(sample)
         covered = covered_dialogue(data, dialogue)
-        strings = sum(actual_chinese(data["strings"].get(original)) for original in menu)
-        candidates.append((lang, variant, covered, strings, data))
-    candidates.sort(key=lambda row: (row[1] == "zh-CN", row[2] + row[3]), reverse=True)
-    existing = {"detected": bool(candidates), "variant": None, "languageId": None, "sourcePaths": [],
-                "coverageStatus": "absent", "coveragePercentage": None, "versionCompatibility": "unknown",
-                "accessible": True}
-    decision, reason = "generate", "no-chinese-content"
-    if source == "zh-CN" and originals and not opaque:
-        decision, reason = "skip-native", "native-simplified"
-        existing.update(detected=True, variant="zh-CN", coverageStatus="native", versionCompatibility="compatible")
-    elif candidates:
-        lang, variant, covered, strings, data = candidates[0]
-        total = len(dialogue) + len(menu)
-        complete = bool(total and covered + strings == total and not opaque and not data["conflicts"])
-        original_pairs = {(unit["speaker"], unit["text"]) for unit in dialogue}
+        strings_covered = (
+            sum(actual_chinese(data["strings"].get(original)) for original in menu)
+            if has_chinese else
+            sum(isinstance(data["strings"].get(original), str) and bool(data["strings"].get(original).strip())
+                for original in menu)
+        )
+        conflicts = list(data.get("conflicts", []))
+        has_conflicts = bool(conflicts)
         stale = any((row[0], row[1]) not in original_pairs
                     for block in data["dialogue"].values() for row in block["original"])
-        coverage = ("complete" if complete else "outdated" if stale else "interface-only"
-                    if not covered and data["strings"] else "incomplete")
-        existing.update(detected=True, variant=variant, languageId=lang, sourcePaths=data["paths"],
-                        coverageStatus=coverage, coveragePercentage=round(100 * (covered + strings) / total, 2)
-                        if total and not opaque else None,
-                        versionCompatibility="compatible" if complete else "outdated" if stale else "unknown")
-        if opaque or data["conflicts"] or variant not in {"zh-CN", "zh-TW"}:
-            decision, reason = "requires-confirmation", "uncertain-coverage"
-        elif complete and variant == "zh-CN":
-            decision, reason = "skip-existing", "complete-simplified"
-        elif variant == "zh-TW":
-            if complete and traditional == "reuse":
-                decision, reason = "skip-existing", "verified-traditional-choice"
-            elif traditional == "generate":
-                decision, reason = "generate", "requested-simplified"
-            else:
-                decision, reason = "requires-confirmation", "traditional-chinese"
+        complete = bool(total and covered + strings_covered == total and not opaque and not has_conflicts)
+        if complete:
+            coverage = "complete"
         elif stale:
-            decision, reason = "update-existing", "outdated-localization"
+            coverage = "outdated"
+        elif not covered and strings_covered:
+            coverage = "interface-only"
+        elif covered + strings_covered == 0 and not has_chinese:
+            coverage = "absent"
         else:
-            decision, reason = "complete-existing", "partial-localization"
-    elif opaque:
-        existing.update(detected=None, coverageStatus="inaccessible", accessible=False)
-        decision, reason = "blocked", "inaccessible-scripts"
-    return {"sourceLanguage": source, "targetLanguage": "schinese", "availableLanguages": sorted(index),
-            "existingChinese": existing, "translationRequired": (False if decision.startswith("skip") else
-                None if decision in {"blocked", "requires-confirmation"} else True),
-            "translationDecision": decision, "decisionReason": reason}
+            coverage = "incomplete"
+
+        if has_conflicts or (covered + strings_covered == 0 and stale):
+            compatibility = "incompatible"
+        elif complete or (covered + strings_covered > 0 and not stale):
+            compatibility = "compatible"
+        elif stale:
+            compatibility = "outdated"
+        else:
+            compatibility = "unknown"
+
+        entry = {
+            "languageId": lang,
+            "variant": variant,
+            "sourcePaths": data["paths"],
+            "hasChineseContent": has_chinese,
+            "dialogueCovered": covered,
+            "dialogueTotal": total_dialogue,
+            "stringsCovered": strings_covered,
+            "stringsTotal": total_strings,
+            "coverageStatus": coverage,
+            "coveragePercentage": round(100 * (covered + strings_covered) / total, 2) if total and not opaque else None,
+            "versionCompatibility": compatibility,
+            "accessible": not bool(opaque),
+            "hasConflicts": has_conflicts,
+            "conflicts": conflicts,
+        }
+        detected_list.append(entry)
+        if has_chinese and variant in chinese_candidates:
+            chinese_candidates[variant].append(entry)
+
+    chinese_variants = {}
+    for variant, candidates in chinese_candidates.items():
+        if not candidates:
+            chinese_variants[variant] = None
+            continue
+        candidates.sort(
+            key=lambda item: (not item["hasConflicts"], item["dialogueCovered"] + item["stringsCovered"], item["languageId"]),
+            reverse=True,
+        )
+        chinese_variants[variant] = candidates[0]
+
+    return {
+        "sourceLanguage": source,
+        "availableLanguages": sorted(index),
+        "accessible": not bool(opaque),
+        "detectedLocalizations": detected_list,
+        "chineseVariants": chinese_variants,
+    }
+
+
+def usable_localization(entry):
+    return (
+        isinstance(entry, dict)
+        and bool(entry.get("hasChineseContent"))
+        and not entry.get("hasConflicts")
+        and (entry.get("dialogueCovered", 0) > 0 or entry.get("stringsCovered", 0) > 0)
+    )
+
+
+def select_translation_mode(localization, target_language, requested_mode=DEFAULT_TRANSLATION_MODE):
+    """Resolve the effective translation mode from detected localizations and requested mode."""
+    target = normalize_target_language(target_language)
+    mode = normalize_translation_mode(requested_mode)
+    opposite = OPPOSITE_CHINESE[target]
+    variants = localization.get("chineseVariants") or {}
+    target_loc = variants.get(target)
+    opposite_loc = variants.get(opposite)
+
+    def explain_unusable(entry, expected_variant):
+        if entry is None:
+            return f"No existing {expected_variant} localization was detected."
+        if entry.get("hasConflicts"):
+            return f"Existing {expected_variant} localization ({entry.get('languageId')}) contains conflicting duplicate entries."
+        return f"Existing {expected_variant} localization ({entry.get('languageId')}) has no compatible entries matching the current source."
+
+    if mode == "export":
+        if not usable_localization(target_loc):
+            raise ValueError(f"Cannot export {target} localization: {explain_unusable(target_loc, target)}")
+        return {
+            "requestedMode": mode,
+            "selectedMode": "export",
+            "sourceLocalization": target_loc,
+            "openccProfile": None,
+            "reason": "exported-existing-localization",
+        }
+
+    if mode == "convert":
+        if not usable_localization(opposite_loc):
+            raise ValueError(f"Cannot convert to {target}: {explain_unusable(opposite_loc, opposite)}")
+        return {
+            "requestedMode": mode,
+            "selectedMode": "convert",
+            "sourceLocalization": opposite_loc,
+            "openccProfile": opencc_profile(target),
+            "reason": "converted-opposite-localization",
+        }
+
+    if mode == "generate":
+        return {
+            "requestedMode": mode,
+            "selectedMode": "generate",
+            "sourceLocalization": target_loc if usable_localization(target_loc) else None,
+            "openccProfile": None,
+            "reason": "generated-from-review",
+        }
+
+    # auto mode: 1) export target, 2) convert opposite, 3) generate
+    if usable_localization(target_loc):
+        return {
+            "requestedMode": mode,
+            "selectedMode": "export",
+            "sourceLocalization": target_loc,
+            "openccProfile": None,
+            "reason": "exported-existing-localization",
+        }
+    if usable_localization(opposite_loc):
+        return {
+            "requestedMode": mode,
+            "selectedMode": "convert",
+            "sourceLocalization": opposite_loc,
+            "openccProfile": opencc_profile(target),
+            "reason": "converted-opposite-localization",
+        }
+    return {
+        "requestedMode": mode,
+        "selectedMode": "generate",
+        "sourceLocalization": None,
+        "openccProfile": None,
+        "reason": "generated-from-review",
+    }
 
 
 def source_script(name, text):

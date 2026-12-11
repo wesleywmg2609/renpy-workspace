@@ -22,6 +22,50 @@
         "translation"
       ]
     },
+    "targetLanguage": {
+      "enum": [
+        "zh-CN",
+        "zh-TW"
+      ]
+    },
+    "requestedMode": {
+      "enum": [
+        "auto",
+        "export",
+        "convert",
+        "generate"
+      ]
+    },
+    "selectedMode": {
+      "enum": [
+        "export",
+        "convert",
+        "generate",
+        null
+      ]
+    },
+    "reviewStatus": {
+      "enum": [
+        "reviewed",
+        "unreviewed",
+        "mixed",
+        "pending"
+      ]
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "exported": { "type": "integer", "minimum": 0 },
+        "converted": { "type": "integer", "minimum": 0 },
+        "reviewed": { "type": "integer", "minimum": 0 },
+        "reused": { "type": "integer", "minimum": 0 },
+        "sources": {
+          "type": "array",
+          "items": { "enum": ["exported", "converted", "reviewed", "reused"] },
+          "uniqueItems": true
+        }
+      }
+    },
     "status": {
       "enum": [
         "pending",

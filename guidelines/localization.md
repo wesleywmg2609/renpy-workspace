@@ -1,9 +1,9 @@
-# Simplified Chinese Localization
+# Chinese Localization Guidelines
 
 ### Language
 
-- Default target language: Simplified Chinese.
-- Use `schinese` under `game/tl/schinese/` for standalone Simplified Chinese patches. Display `简体中文` for `schinese` and `繁體中文` for `tchinese`. Check how the game's language menu renders labels and Chinese glyphs.
+- Supported translation targets: Simplified Chinese (`zh-CN`, default) and Traditional Chinese (`zh-TW`).
+- Use `schinese` under `game/tl/schinese/` for standalone Simplified Chinese patches and `tchinese` under `game/tl/tchinese/` for standalone Traditional Chinese patches (or preserve an existing compatible localization's language ID when exporting/supplementing). Display `简体中文` for `schinese` and `繁體中文` for `tchinese`. Check how the game's language menu renders labels and Chinese glyphs.
 - Use natural modern Chinese.
 - Avoid mechanical or overly literal translation.
 - Preserve the author's intended meaning.
@@ -56,7 +56,7 @@ Do not exaggerate character traits.
 
 After a parser fix, refresh analysis for the same release before validating an existing patch. Compare affected dialogue text and IDs against the refreshed evidence even if the source fingerprint is unchanged.
 
-- At the start of a translation session and before each new batch: (1) confirm the exact requested release and check that saved analysis matches that release and is current — reuse it if so (opening a new chat alone is not a reason to reanalyze); (2) if analysis is missing, stale, or for a different release, run `python -m scripts.workspace analysis GAME --version VERSION` first; (3) then run the read-only `python -m scripts.workspace handoff GAME` (adding `--file PATH --start LINE --end LINE` when the next batch is known). Do not treat an older release's checkpoint, `translation/review.zh-cn.json`, or patch manifest as current unless its `sourceFingerprint` matches the refreshed analysis. Use the matched review's `lastReviewedSource` and check for uncovered routes and replays associated with the next scene. This handoff works across models and providers.
+- At the start of a translation session and before each new batch: (1) confirm the exact requested release and target language (`zh-CN` or `zh-TW`) and check that saved analysis matches that release and is current — reuse it if so across target languages (opening a new chat alone is not a reason to reanalyze); (2) if analysis is missing, stale, or for a different release, run `python -m scripts.workspace analysis GAME --version VERSION` first; (3) then run the read-only `python -m scripts.workspace handoff GAME --target-language LANG` (adding `--file PATH --start LINE --end LINE` when the next batch is known). Do not treat an older release's checkpoint, `translation/review.<lang>.json`, or patch manifest as current unless its `sourceFingerprint` matches the refreshed analysis. Use the matched review's `lastReviewedSource` and check for uncovered routes and replays associated with the next scene. This handoff works across models and providers.
 - Record structured `characterVoices` entries (`displayName`, `scope`, `facts`, `voiceObservations`, `addressForms`, `exampleLines`) so any model continuing the game inherits the exact same character register and forms of address.
 - After building a batch, inspect any non-blocking glossary or Chinese punctuation lint warnings reported by `validate` and resolve unintended drift before moving to the next scene.
 - Use the reviewed translations as the primary reference for tone, terminology, and forms of address. Before a new scene, read its preceding dialogue and representative reviewed lines for the same speakers and relationships. Use `characterVoices` to track recurring choices and their source evidence, including changes in how characters address one another.

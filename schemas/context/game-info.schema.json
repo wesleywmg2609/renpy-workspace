@@ -2,6 +2,88 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "game-info",
   "type": "object",
+  "$defs": {
+    "localizationEntry": {
+      "type": "object",
+      "properties": {
+        "languageId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "variant": {
+          "type": ["string", "null"]
+        },
+        "sourcePaths": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "hasChineseContent": {
+          "type": "boolean"
+        },
+        "dialogueCovered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dialogueTotal": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stringsCovered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stringsTotal": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "coverageStatus": {
+          "enum": [
+            "unknown",
+            "complete",
+            "incomplete",
+            "outdated",
+            "interface-only",
+            "absent",
+            "native",
+            "inaccessible"
+          ]
+        },
+        "coveragePercentage": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "versionCompatibility": {
+          "enum": ["unknown", "compatible", "outdated", "incompatible"]
+        },
+        "accessible": {
+          "type": ["boolean", "null"]
+        },
+        "hasConflicts": {
+          "type": "boolean"
+        },
+        "conflicts": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "required": [
+        "languageId",
+        "variant",
+        "sourcePaths",
+        "hasChineseContent",
+        "dialogueCovered",
+        "dialogueTotal",
+        "stringsCovered",
+        "stringsTotal",
+        "coverageStatus",
+        "coveragePercentage",
+        "versionCompatibility",
+        "accessible",
+        "hasConflicts"
+      ]
+    }
+  },
   "properties": {
     "schemaVersion": {
       "const": "1.0.0"
@@ -11,10 +93,7 @@
       "minLength": 1
     },
     "gameVersion": {
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": ["string", "null"]
     },
     "title": {
       "type": "string"
@@ -24,26 +103,16 @@
       "minLength": 1
     },
     "engineVersion": {
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": ["string", "null"]
     },
     "originalRoot": {
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": ["string", "null"]
+    },
+    "sourceExport": {
+      "type": ["string", "null"]
     },
     "sourceLanguage": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "targetLanguage": {
-      "type": "string",
-      "minLength": 1
+      "type": ["string", "null"]
     },
     "analysisStatus": {
       "enum": [
@@ -98,35 +167,20 @@
       ]
     },
     "sourceFingerprint": {
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": ["string", "null"]
     },
     "lastUpdated": {
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": ["string", "null"]
     },
     "limitations": {
       "type": "array",
-      "items": {
-        "type": "string"
-      }
+      "items": { "type": "string" }
     },
     "localization": {
       "type": "object",
       "properties": {
         "sourceLanguage": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "targetLanguage": {
-          "type": "string",
-          "minLength": 1
+          "type": ["string", "null"]
         },
         "availableLanguages": {
           "type": "array",
@@ -136,111 +190,38 @@
           },
           "uniqueItems": true
         },
-        "existingChinese": {
+        "accessible": {
+          "type": ["boolean", "null"]
+        },
+        "detectedLocalizations": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/localizationEntry" }
+        },
+        "chineseVariants": {
           "type": "object",
           "properties": {
-            "detected": {
-              "type": [
-                "boolean",
-                "null"
+            "zh-CN": {
+              "oneOf": [
+                { "$ref": "#/$defs/localizationEntry" },
+                { "type": "null" }
               ]
             },
-            "variant": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "languageId": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "sourcePaths": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "coverageStatus": {
-              "enum": [
-                "unknown",
-                "complete",
-                "incomplete",
-                "outdated",
-                "interface-only",
-                "absent",
-                "native",
-                "inaccessible"
-              ]
-            },
-            "coveragePercentage": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "minimum": 0,
-              "maximum": 100
-            },
-            "versionCompatibility": {
-              "enum": [
-                "unknown",
-                "compatible",
-                "outdated"
-              ]
-            },
-            "accessible": {
-              "type": [
-                "boolean",
-                "null"
+            "zh-TW": {
+              "oneOf": [
+                { "$ref": "#/$defs/localizationEntry" },
+                { "type": "null" }
               ]
             }
           },
-          "required": [
-            "detected",
-            "variant",
-            "languageId",
-            "sourcePaths",
-            "coverageStatus",
-            "coveragePercentage",
-            "versionCompatibility",
-            "accessible"
-          ]
-        },
-        "translationRequired": {
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "translationDecision": {
-          "enum": [
-            "generate",
-            "skip-existing",
-            "skip-native",
-            "complete-existing",
-            "update-existing",
-            "requires-confirmation",
-            "blocked",
-            "pending"
-          ]
-        },
-        "decisionReason": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "required": ["zh-CN", "zh-TW"]
         }
       },
       "required": [
         "sourceLanguage",
-        "targetLanguage",
         "availableLanguages",
-        "existingChinese",
-        "translationRequired",
-        "translationDecision",
-        "decisionReason"
+        "accessible",
+        "detectedLocalizations",
+        "chineseVariants"
       ]
     }
   },
@@ -253,7 +234,6 @@
     "engineVersion",
     "originalRoot",
     "sourceLanguage",
-    "targetLanguage",
     "analysisStatus",
     "translationStatus",
     "validationStatus",

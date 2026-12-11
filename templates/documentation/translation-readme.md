@@ -1,4 +1,4 @@
-# {{GAME_TITLE}} — Simplified Chinese Translation
+# {{GAME_TITLE}} — {{TARGET_LANGUAGE_NAME}} Translation
 
 [Public patch catalogue on GitHub Pages](https://wesleywmg2609.github.io/renpy-workspace/)
 
@@ -6,7 +6,7 @@
 |---|---|
 | Game version | {{GAME_VERSION}} |
 | Translation version | {{TRANSLATION_VERSION}} |
-| Language | 简体中文 |
+| Language | {{TARGET_LANGUAGE_NATIVE}} |
 | Status | {{TRANSLATION_STATUS}} |
 | Last updated | {{LAST_UPDATED}} |
 
@@ -16,10 +16,10 @@ This patch was generated for `{{GAME_VERSION}}`.
 
 ## Installation
 
-1. **Back up your game** — make a copy of a clean `{{GAME_VERSION}}` installation (with no other Simplified Chinese patch installed).
+1. **Back up your game** — make a copy of a clean `{{GAME_VERSION}}` installation (with no other {{TARGET_LANGUAGE_NAME}} patch installed).
 2. **Copy the `game` folder** — extract the patch and copy its `game` folder into your game's root folder (the folder that already contains `game/`), merging when prompted.
 3. **Verify the patch files** — make sure {{PATCH_FILES}} are all inside `{{PATCH_DIRECTORY}}/`.
-4. **Enable Chinese in-game** — launch the game, open **Preferences / Settings**, and select **Simplified Chinese (简体中文)** under Language.
+4. **Enable Chinese in-game** — launch the game, open **Preferences / Settings**, and select **{{TARGET_LANGUAGE_NAME}} ({{TARGET_LANGUAGE_NATIVE}})** under Language.
 
 ## Removal
 

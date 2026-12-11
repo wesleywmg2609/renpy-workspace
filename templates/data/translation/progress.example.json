@@ -3,6 +3,17 @@
   "gameId": "example-game",
   "gameVersion": null,
   "task": "translation",
+  "targetLanguage": "zh-CN",
+  "requestedMode": "auto",
+  "selectedMode": null,
+  "reviewStatus": "pending",
+  "provenance": {
+    "exported": 0,
+    "converted": 0,
+    "reviewed": 0,
+    "reused": 0,
+    "sources": []
+  },
   "status": "pending",
   "sourceFingerprint": null,
   "summary": {
