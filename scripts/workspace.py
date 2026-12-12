@@ -5,11 +5,12 @@ import sys
 
 from .analysis import analysis_path, read_analysis_cache
 from .common import (CLI_SETTINGS, ROOT, cli_default, game_directory, game_lock, load_config,
-                     localized_target, read_json, resolve_cli_defaults, template, valid_example_count)
+                     read_json, resolve_cli_defaults, valid_example_count, validate_json)
 from .decompile import export_decompiled
 from .import_game import import_release
 from .source import attach_export, compare, discover, inventory, select
-from .translation import build_handoff, patch_progress
+from .translation import build_handoff
+from .tracking import load_progress, migrate_tracking, render_reports, status_view, sync_validation, write_changed
 from .validation import SCOPES
 from .workflow import process, validate_outputs
 
@@ -111,6 +112,8 @@ def arguments(argv=None, *, config=None):
     status_cmd = commands.add_parser("status", help="Show processing and translation progress for a local game.")
     status_cmd.add_argument("game", help="Game directory name directly under games/.")
     _add_configurable_argument(status_cmd, "target_language", "Target Chinese variant to inspect.", config)
+    reports = commands.add_parser("reports", help="Migrate legacy tracking and render the unified Markdown reports.")
+    reports.add_argument("game", help="Game directory name directly under games/.")
 
     translation_cmd = commands.add_parser("translation", help="Run translation workflow for a local game.")
     _add_source_arguments(translation_cmd, config)
@@ -174,31 +177,17 @@ def run(options, root=ROOT, *, config=None):
                              file_path=options.file_path, start=options.start,
                              end=options.end, examples=options.examples)
     if command == "status":
-        target_language = options.target_language
-        path = game / "context" / localized_target("processing-progress.json", target_language, language)
-        translation_status = None
-        try:
-            translation_status = patch_progress(game, target_language)
-        except FileNotFoundError:
-            pass
-        if not path.is_file():
-            result = {"status": "pending", "outputLanguage": language, "targetLanguage": target_language}
-            if translation_status is not None:
-                result["translationProgress"] = translation_status
-            return result
-        progress = read_json(path)
-        supported_stages = template("processing-progress", root)["stages"]
-        progress["stages"] = {key: stage for key, stage in progress["stages"].items()
-                              if key in supported_stages}
-        for field in ("currentStage", "lastCheckpoint"):
-            if progress.get(field) not in supported_stages:
-                progress[field] = None
-        progress.setdefault("targetLanguage", target_language)
-        if translation_status is not None:
-            progress["translationProgress"] = translation_status
-        return progress
-    with game_lock(game):
-        return run_game_command(command, options, game, language, root, config.translation_filename)
+        return status_view(game, options.target_language, language)
+    if command == "reports":
+        with game_lock(game):
+            migrate_tracking(game, language, root)
+            progress = load_progress(game)
+            validate_json("progress", progress, root)
+            write_changed(game / "progress.json", progress, game)
+            sync_validation(game, progress, root)
+            render_reports(game, language, root)
+        return {"progress": str(game / "progress.md"), "validation": str(game / "validation.md")}
+    return run_game_command(command, options, game, language, root, config.translation_filename)
 
 
 def run_game_command(command, options, game, language, root, translation_filename):
@@ -207,8 +196,9 @@ def run_game_command(command, options, game, language, root, translation_filenam
         return validate_outputs(game, language, scopes, root, target_language=options.target_language)
     entry = select(game, options.version)
     if command == "decompile":
-        files, _ = inventory(entry)
-        return export_decompiled(game, entry, files, include_all=options.include_all, output=options.output)
+        with game_lock(game):
+            files, _ = inventory(entry)
+            return export_decompiled(game, entry, files, include_all=options.include_all, output=options.output)
     exported = options.source_export
     info_path = game / "context/game-info.json"
     if exported is None:
@@ -246,7 +236,7 @@ def main(argv=None):
             print(error, file=sys.stderr)
         return 2
     print(json.dumps(result, ensure_ascii=True, indent=2))
-    if isinstance(result, dict) and result.get("status") in {"failed", "blocked"}:
+    if isinstance(result, dict) and result.get("status") == "failed":
         return 1
     if isinstance(result, list) and any(isinstance(item, dict) and item.get("status") == "FAIL" for item in result):
         return 1

@@ -56,6 +56,8 @@ Do not exaggerate character traits.
 
 Use the workspace defaults in `config.json` when the user leaves the source language, translation target, mode, or handoff example count unspecified. Use explicit CLI flags for one-time overrides. Documentation language is configured independently under `language`.
 
+Use `progress.json` for coverage and `validation.json` for scoped static results. For a review-required block, load a handoff, save the reviewed batch, then run `translation` and `validate`. Use `reports` to regenerate the human-readable reports.
+
 After a parser fix, refresh analysis for the same release before validating an existing patch. Compare affected dialogue text and IDs against the refreshed evidence even if the source fingerprint is unchanged.
 
 - At the start of a translation session and before each new batch: (1) confirm the exact requested release and target language (`zh-CN` or `zh-TW`) and check that saved analysis matches that release and is current — reuse it if so across target languages (opening a new chat alone is not a reason to reanalyze); (2) if analysis is missing, stale, or for a different release, run `python -m scripts.workspace analysis GAME --version VERSION` first; (3) then run the read-only `python -m scripts.workspace handoff GAME --target-language LANG` (adding `--file PATH --start LINE --end LINE` when the next batch is known). Do not treat an older release's checkpoint, `translation/review.<lang>.json`, or patch manifest as current unless its `sourceFingerprint` matches the refreshed analysis. Use the matched review's `lastReviewedSource` and check for uncovered routes and replays associated with the next scene. This handoff works across models and providers.

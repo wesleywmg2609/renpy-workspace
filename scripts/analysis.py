@@ -10,7 +10,8 @@ from .extraction import readable_sources
 from .localization import detect, source_script, translation_index
 from .renpy import displayed_fallback_evidence, parse_source
 from .routes import trace_named_flow
-from .source import compare, walk
+from .source import compare, source_signature, walk
+from .tracking import LEGACY_GAME_STATUS, load_progress, save_progress
 
 ANALYSIS_CACHE_VERSION = 34
 
@@ -48,17 +49,12 @@ def legacy_glossary_language(glossary):
     return LANGUAGES.get(language.lower()) if isinstance(language, str) else None
 
 
-def progress_units(files, parsed, old=None):
-    previous = {entry["source"]: entry for entry in (old or {}).get("units", [])}
+def progress_units(files, parsed):
     units = []
     for source, fingerprint in files.items():
-        status = "completed" if source in parsed else "partial"
-        before = previous.get(source)
-        if before and before["sourceHash"] == fingerprint and before["status"] == "completed" and status == "completed":
-            status = "reused"
+        status = "completed" if source in parsed else "in-progress"
         units.append({"id": stable_id(source), "source": source, "sourceHash": fingerprint,
-                      "status": status, "reviewStatus": "UNVERIFIED",
-                      "validationStatus": "PASS" if status in {"completed", "reused"} else "WARNING", "error": None})
+                      "status": status, "reviewStatus": "UNVERIFIED", "error": None})
     return units
 
 
@@ -83,7 +79,7 @@ def compatible_analysis(game, evidence, files, fingerprint):
             and all(source_snapshot(game, name).is_file() for name in evidence["lineCounts"]))
 
 
-def compatible_metadata(info, progress, entry, evidence, source_language, root):
+def compatible_metadata(info, progress, entry, evidence, source_language, signature, root):
     if not info or not progress:
         return False
     fingerprint = evidence["sourceFingerprint"]
@@ -93,18 +89,19 @@ def compatible_metadata(info, progress, entry, evidence, source_language, root):
             or info.get("sourceExport") != entry.get("exportSelection")
             or (source_language is not None and info.get("sourceLanguage") != source_language)
             or info.get("limitations") != evidence["limitations"]
-            or info.get("analysisStatus") != ("partial" if evidence["limitations"] else "completed")
-            or progress.get("status") != info["analysisStatus"] or progress.get("lastCheckpoint") != "static-analysis"
+            or progress.get("sourceSignature") != signature
+            or progress.get("status") != ("in-progress" if evidence["limitations"] else "completed")
+            or progress.get("lastCheckpoint") != "static-analysis"
+            or bool(LEGACY_GAME_STATUS & info.keys())
             or "writeups" in progress):
         return False
     try:
         validate_json("game-info", info, root)
-        validate_json("analysis-progress", progress, root)
     except ValueError:
         return False
     files = evidence["inventory"]
-    units = progress["units"]
-    return (progress["summary"]["total"] == len(files) == len(units)
+    units = progress.get("units", [])
+    return (progress.get("summary", {}).get("total") == len(files) == len(units)
             and {unit["source"]: unit["sourceHash"] for unit in units} == files)
 
 
@@ -126,19 +123,23 @@ def ensure_analysis(game, entry, files, fingerprint, source_language=None, root=
                     *, workflow="analysis"):
     context = game / "context"
     path = analysis_path(game)
-    progress_path = context / "analysis-progress.json"
     info_path = context / "game-info.json"
     previous = read_analysis_cache(path)
     old_info = read_analysis_cache(info_path)
-    old_progress = read_analysis_cache(progress_path)
+    old_progress = load_progress(game)["analysis"]
+    signature = source_signature(entry)
     changed = compare((previous or {}).get("inventory") or {}, files)
     if compatible_analysis(game, previous, files, fingerprint):
-        if compatible_metadata(old_info, old_progress, entry, previous, source_language, root):
+        if compatible_metadata(old_info, old_progress, entry, previous, source_language, signature, root):
             prune_source_snapshots(game, previous["lineCounts"])
             return old_info, previous, changed, True
         analysis = previous
         reused = True
     else:
+        save_progress(game, {
+            "sourceFingerprint": fingerprint, "originalRoot": entry["selection"], "gameVersion": entry["version"],
+            "sourceLanguage": source_language or (old_info or {}).get("sourceLanguage"),
+        }, "analysis", {"status": "in-progress", "lastUpdated": now()}, root)
         source_texts, limitations, compiled, source_digests = readable_sources(entry, files)
         if not source_texts:
             raise ValueError("No accessible Ren'Py source. " + "; ".join(limitations))
@@ -184,29 +185,27 @@ def ensure_analysis(game, entry, files, fingerprint, source_language=None, root=
                 engineVersion=entry.get("engineVersion"),
                 sourceLanguage=localization["sourceLanguage"],
                 sourceFingerprint=fingerprint, localization=localization, lastUpdated=now(),
-                limitations=analysis["limitations"],
-                analysisStatus="partial" if analysis["limitations"] else "completed")
+                limitations=analysis["limitations"])
     units = progress_units(files, set(analysis["scripts"]) | {
         filename for item in analysis["localizations"].values() for filename in item["paths"]
-    }, old_progress)
-    progress = template("analysis-progress", root)
-    progress.update(gameId=info["gameId"], gameVersion=entry["version"], sourceFingerprint=fingerprint,
-                    status=info["analysisStatus"], lastCheckpoint="static-analysis", lastUpdated=now(), units=units,
-                    validationStatus="WARNING" if analysis["limitations"] else "PASS")
-    progress["summary"].update(total=len(units), completed=sum(unit["status"] in {"completed", "reused"} for unit in units),
-                               pending=sum(unit["status"] == "partial" for unit in units))
+    })
+    status = "in-progress" if analysis["limitations"] else "completed"
+    updated = now()
+    progress = {"gameId": info["gameId"], "status": status, "lastUpdated": updated,
+                "completedAt": updated if status == "completed" else None, "lastCheckpoint": "static-analysis",
+                "units": units, "limitations": analysis["limitations"], "changes": changed,
+                "sourceSignature": signature}
+    progress["summary"] = {"total": len(units), "completed": sum(unit["status"] == "completed" for unit in units),
+                           "pending": sum(unit["status"] == "in-progress" for unit in units),
+                           "failed": 0, "reviewed": 0}
     validate_json("game-info", info, root)
-    if old_info and old_info.get("originalRoot") == entry["selection"] and prior:
-        for key in ("translationStatus", "validationStatus", "processingStatus"):
-            info[key] = old_info.get(key, info[key])
-    else:
+    if old_info and (old_info.get("originalRoot") != entry["selection"] or not prior):
         backup_existing(info_path, game, workflow=workflow,
                         release_version=(old_info or {}).get("gameVersion"))
-    validate_json("analysis-progress", progress, root)
     if not reused:
         write_json(path, analysis, game)
     write_json(info_path, info, game)
-    write_json(progress_path, progress, game)
+    save_progress(game, info, "analysis", progress, root)
     prune_source_snapshots(game, analysis["lineCounts"])
     if not reused:
         pending_path(game).unlink()

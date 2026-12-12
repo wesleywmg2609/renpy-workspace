@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "game": "ExampleGame",
+  "version": "1.0",
+  "release": "ExampleGame-1.0",
+  "sourceLanguage": "en",
+  "sourceFingerprint": "4177bc3c49f2afcd1a42",
+  "analysis": {
+    "status": "completed",
+    "sourceFingerprint": "4177bc3c49f2afcd1a42",
+    "completedAt": "2026-12-12T12:00:00Z",
+    "summary": {"total": 12, "completed": 12, "pending": 0, "failed": 0, "reviewed": 0}
+  },
+  "translation": {
+    "zh-CN": {
+      "status": "blocked",
+      "sourceFingerprint": "4177bc3c49f2afcd1a42",
+      "requestedMode": "auto",
+      "selectedMode": "generate",
+      "blockingReason": "reviewed-translations-required",
+      "lastReviewedSource": null
+    }
+  }
+}

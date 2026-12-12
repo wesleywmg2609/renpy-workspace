@@ -84,10 +84,10 @@
 
 1. 按场景或章节分批审核。覆盖不同分支、回放、菜单、说话者名称、提示及可编辑的画面叠加文字。
 2. 使用共享模板 `templates/data/translation/review.example.json`，将已审校条目保存到游戏的 `translation/review.zh-cn.json`。保留 `sourceFingerprint`，记录审校停在何处，以及哪些条目尚待确认。
-3. 每批结束后，运行 `python -m scripts.workspace translation ExampleGame --version 1.0`，再运行 `python -m scripts.workspace validate ExampleGame translation`。工作区会自动读取兼容的检查点。使用 `--translation-review PATH` 导入单独保存的审校批次。在 `translation/progress.zh-cn.json` 查看覆盖情况。
+3. 每批结束后，运行 `python -m scripts.workspace translation ExampleGame --version 1.0`，再运行 `python -m scripts.workspace validate ExampleGame translation`。工作区会自动读取兼容的检查点。使用 `--translation-review PATH` 导入单独保存的审校批次。在 `progress.json` 的目标语言区段查看覆盖情况。
 4. 从下一个尚未覆盖的片段继续。仍有覆盖缺口或原文有待核实的条目时，将补丁标为部分完成。静态验证用于检查生成的补丁。完整覆盖还需要审核所选版本的对话及其他可翻译字符串。
 
-简体中文补丁使用 `translation/patch-manifest.zh-cn.json` 和 `translation/progress.zh-cn.json`。术语存入与译文语言对应的 `context/glossary.<lang>.json`。同一游戏版本的各语言共用 `context/game-info.json`、`context/script-analysis.json` 和 `context/analysis-progress.json`。
+简体中文补丁使用 `translation/patch-manifest.zh-cn.json`。术语存入与译文语言对应的 `context/glossary.<lang>.json`。同一版本的各语言共用 `context/game-info.json` 和 `context/script-analysis.json`。
 
 ## 命令行参考
 
@@ -145,12 +145,21 @@
 
 此设置控制报告和术语表的语言。游戏原文语言和简体中文补丁的目标语言分别确定。文件名中的语言后缀使用小写。
 
-| 输出 | 英语 | 简体中文 | 繁体中文 |
-|---|---|---|---|
-| 处理报告 | `context/processing-report.en.md` | `context/processing-report.zh-cn.md` | `context/processing-report.zh-tw.md` |
-| 处理进度 | `context/processing-progress.en.json` | `context/processing-progress.zh-cn.json` | `context/processing-progress.zh-tw.json` |
+### 进度与验证
 
-更改设置后重新运行工作流程，即可生成或更新所选语言的文件。各语言版本可以并存。
+每个游戏的根目录包含四个跟踪文件。
+
+| 文件 | 内容 |
+|---|---|
+| `progress.json` | 发行版本、共享分析进度以及各目标语言的翻译进度 |
+| `validation.json` | 共享分析验证、各目标语言的静态检查、结果和文件指纹 |
+| `progress.md` | 自动生成的处理进度与总体状态 |
+| `validation.md` | 自动生成的静态验证报告 |
+
+Markdown 使用配置中的文档语言。运行 `python -m scripts.workspace reports ExampleGame` 可迁移旧记录或重新生成两个报告。写入型工作流也会迁移旧记录，并在移除旧文件前核实备份。无法确认指纹的历史报告作为存档保留。
+
+总体状态按目标语言推导。失败优先于阻塞，各阶段完成且验证结果仍有效时才显示完成。待验证或已过期的结果会使流程保持未完成。通过的检查仍可包含非阻断性警告。
+
 
 ### 独立命令
 
@@ -164,7 +173,7 @@
 
 仅更新某项产物时，先比较版本，再把新版号传给对应的独立命令。显式运行 `update` 会执行完整流程并生成变更日志。
 
-验证检查指定类别的输出与源文件指纹，并写入验证报告。`PASS` 表示所列静态检查通过，`WARNING` 和 `UNVERIFIED` 标记尚待核实的范围，`SKIPPED` 记录主动跳过的项目。用 `status` 查看当前语言的处理进度。要继续中断的任务，请使用相同的游戏、版本和审核输入重新运行 `process`。已核实的源文件清单和兼容的补丁数据可以复用。执行更新时，工具会重新检查本地化、比较源文件哈希，并在游戏的 `backups/` 下备份被替换的版本相关输出。
+验证检查指定类别的输出和指纹。`status` 和 `handoff` 只读取记录。`process` 因缺少翻译审校结果而阻塞时，通过 `handoff` 准备批次，再运行 `translation` 和 `validate`，即可更新总体状态。更新版本时，历史记录保存在游戏的 `backups/` 目录。
 
 ### 审核输入
 

@@ -85,10 +85,10 @@ A full translation of a large Ren'Py game may take several sessions. In Codex, r
 
 1. Review a manageable batch by scene or chapter. Include alternate branches and replays, plus menus, speaker labels, prompts, and editable overlays.
 2. Add reviewed entries to the game's `translation/review.zh-cn.json` using the shared `templates/data/translation/review.example.json` template. Keep its `sourceFingerprint`, record where review stopped, and note unresolved entries.
-3. At the end of each batch, run `python -m scripts.workspace translation ExampleGame --version 1.0`, then run `python -m scripts.workspace validate ExampleGame translation`. The workspace loads the compatible checkpoint automatically. Use `--translation-review PATH` to import a separate batch. Check `translation/progress.zh-cn.json` for coverage.
+3. At the end of each batch, run `python -m scripts.workspace translation ExampleGame --version 1.0`, then run `python -m scripts.workspace validate ExampleGame translation`. The workspace loads the compatible checkpoint automatically. Use `--translation-review PATH` to import a separate batch. Check the target section of `progress.json` for coverage.
 4. Continue from the next uncovered section. Keep the patch marked partial while coverage or source verification gaps remain. Static validation checks the generated patch. Full coverage also requires reviewing the dialogue and other translatable strings across the selected version.
 
-The Simplified Chinese patch uses `translation/patch-manifest.zh-cn.json` and `translation/progress.zh-cn.json`. Keep terminology in `context/glossary.<lang>.json` for the language of the terms. Each game version shares `context/game-info.json`, `context/script-analysis.json`, and `context/analysis-progress.json` across languages.
+The Simplified Chinese patch uses `translation/patch-manifest.zh-cn.json`. Keep terminology in `context/glossary.<lang>.json`. Both targets share `context/game-info.json` and `context/script-analysis.json` for the selected release.
 
 ## Command-line reference
 
@@ -146,12 +146,21 @@ Set `language.preferred` in `config.json` to `en` (or `eng`) for English, `zh-CN
 
 Reports and glossaries follow this setting. Game source language and the target of the Simplified Chinese patch are independent. The path suffix is lowercase.
 
-| Output | English | Simplified Chinese | Traditional Chinese |
-|---|---|---|---|
-| Pipeline report | context/processing-report.en.md | context/processing-report.zh-cn.md | context/processing-report.zh-tw.md |
-| Pipeline checkpoint | context/processing-progress.en.json | context/processing-progress.zh-cn.json | context/processing-progress.zh-tw.json |
+### Progress and validation
 
-Changing the setting and running the workflow creates or updates the selected language's variant. Language variants can coexist.
+Each game directory has four tracking files at its root.
+
+| File | Contents |
+|---|---|
+| `progress.json` | Release identity, shared analysis progress, and progress by translation target |
+| `validation.json` | Shared analysis validation and target-specific translation checks, findings, and fingerprints |
+| `progress.md` | Generated progress and overall status by target |
+| `validation.md` | Generated static validation report |
+
+The Markdown uses the configured documentation language. Run `python -m scripts.workspace reports ExampleGame` to migrate legacy tracking or regenerate both reports without rerunning checks. A writing workflow also migrates legacy tracking. It verifies backups before removing superseded active files. Historical reports with unverifiable fingerprints remain available as archived evidence.
+
+Status is derived per target. A failure takes precedence over a block. All required stages must be complete and have current passing validation for the overall status to be completed. Pending and stale verification keep the workflow open. A passing check can still report non-blocking warnings.
+
 
 ### Independent commands
 
@@ -165,12 +174,13 @@ Changing the setting and running the workflow creates or updates the selected la
     python -m scripts.workspace validate ExampleGame translation --target-language zh-TW
     python -m scripts.workspace validate ExampleGame
     python -m scripts.workspace status ExampleGame --target-language zh-TW
+    python -m scripts.workspace reports ExampleGame
     python -m scripts.workspace compare ExampleGame --version 1.1
     python -m scripts.workspace update ExampleGame --version 1.1 --target-language zh-CN
 
 The independent commands are also useful for scoped release updates. Pass the new version to the relevant command after reviewing the comparison. The explicit `update` command runs the full pipeline and writes a changelog.
 
-Validation checks scope-specific artifacts and source fingerprints. It writes validation reports without regenerating canonical data. PASS means the listed static checks passed. WARNING and UNVERIFIED identify coverage gaps. SKIPPED records an intentional decision. Run status to see the active language's process checkpoint. To resume, repeat process with the same game, version, and review inputs. Verified source inventory and compatible patch data can be reused. An update rechecks localization, compares source hashes, and backs up replaced version-dependent products under the game's backups directory.
+Validation checks scope-specific artifacts and source fingerprints. Use `status` and `handoff` for read-only inspection. When `process` blocks on translation review, prepare a batch from `handoff`, then run `translation` and `validate`. These commands advance the recorded status without repeating the full pipeline. If you ran analysis and translation independently, use `validate GAME` to record both scopes. Updates retain historical tracking in the game's `backups/` directory.
 
 ### Review inputs
 

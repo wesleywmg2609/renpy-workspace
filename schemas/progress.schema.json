@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Unified game progress",
+  "type": "object",
+  "required": ["schemaVersion", "game", "version", "release", "sourceLanguage", "sourceFingerprint", "analysis", "translation"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "game": {"type": "string"},
+    "version": {"type": ["string", "null"]},
+    "release": {"type": ["string", "null"]},
+    "sourceLanguage": {"type": ["string", "null"]},
+    "sourceFingerprint": {"type": ["string", "null"]},
+    "analysis": {"$ref": "#/$defs/stage"},
+    "legacyArchives": {"type": "object", "additionalProperties": {"type": "string"}},
+    "translation": {
+      "type": "object",
+      "propertyNames": {"enum": ["zh-CN", "zh-TW"]},
+      "additionalProperties": {"$ref": "#/$defs/stage"}
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "stage": {
+      "type": "object",
+      "anyOf": [{"maxProperties": 0}, {"required": ["status", "sourceFingerprint"]}],
+      "properties": {
+        "status": {"enum": ["pending", "in-progress", "blocked", "completed", "failed"]},
+        "sourceFingerprint": {"type": ["string", "null"]},
+        "lastUpdated": {"type": ["string", "null"]},
+        "completedAt": {"type": ["string", "null"]},
+        "summary": {
+          "type": "object",
+          "required": ["total", "completed", "pending", "failed", "reviewed"],
+          "additionalProperties": {"type": "integer", "minimum": 0}
+        },
+        "requestedMode": {"enum": ["auto", "export", "convert", "generate", null]},
+        "selectedMode": {"enum": ["export", "convert", "generate", null]},
+        "lastReviewedSource": {
+          "type": ["object", "null"],
+          "required": ["file", "line"],
+          "properties": {
+            "file": {"type": "string", "minLength": 1},
+            "line": {"type": "integer", "minimum": 1}
+          }
+        },
+        "coverage": {
+          "type": "object",
+          "required": ["dialogue", "strings"],
+          "additionalProperties": {
+            "type": "object",
+            "required": ["completed", "total"],
+            "properties": {
+              "completed": {"type": "integer", "minimum": 0},
+              "total": {"type": "integer", "minimum": 0}
+            }
+          }
+        },
+        "blockingReason": {"type": ["string", "null"]},
+        "units": {"type": "array", "items": {"type": "object"}},
+        "errors": {"type": "array", "items": {"type": "string"}},
+        "warnings": {"type": "array", "items": {"type": "string"}},
+        "validationStatus": false,
+        "validation": false
+      }
+    }
+  }
+}

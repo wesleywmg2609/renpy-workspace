@@ -53,7 +53,20 @@
     "inaccessible-scripts": "Some scripts are inaccessible",
     "reviewed-translations-required": "Reviewed translations are needed to continue",
     "verified-traditional-choice": "Verified Traditional Chinese requested",
-    "requested-simplified": "Simplified Chinese patch requested"
+    "requested-simplified": "Simplified Chinese patch requested",
+    "in-progress": "In progress",
+    "passed": "Passed",
+    "stale": "Stale",
+    "trackingCheckTable": "| Check | Result |",
+    "trackingErrors": "Errors",
+    "trackingWarnings": "Warnings",
+    "trackingArchived": "Archived validation",
+    "trackingSource": "Source fingerprints",
+    "trackingAnalysisArtifacts": "Analysis artifacts",
+    "trackingManifest": "Patch manifest",
+    "trackingPatch": "Ren'Py patch",
+    "trackingPackage": "ZIP package",
+    "trackingCoverage": "Coverage and lint"
   },
   "zh-CN": {
     "unverified": "未经核实",
@@ -109,7 +122,20 @@
     "inaccessible-scripts": "部分脚本无法访问",
     "reviewed-translations-required": "需要提供已审核的译文才能继续",
     "verified-traditional-choice": "已选择经过核实的繁体中文",
-    "requested-simplified": "已选择生成简体中文补丁"
+    "requested-simplified": "已选择生成简体中文补丁",
+    "in-progress": "进行中",
+    "passed": "通过",
+    "stale": "已过期",
+    "trackingCheckTable": "| 检查项 | 结果 |",
+    "trackingErrors": "错误",
+    "trackingWarnings": "警告",
+    "trackingArchived": "历史验证报告",
+    "trackingSource": "源文件指纹",
+    "trackingAnalysisArtifacts": "分析产物",
+    "trackingManifest": "补丁清单",
+    "trackingPatch": "Ren'Py 补丁",
+    "trackingPackage": "ZIP 压缩包",
+    "trackingCoverage": "覆盖率与文本检查"
   },
   "zh-TW": {
     "unverified": "尚未確認",
@@ -165,6 +191,19 @@
     "inaccessible-scripts": "部分腳本無法存取",
     "reviewed-translations-required": "需要提供已審閱的譯文才能繼續",
     "verified-traditional-choice": "已選擇經確認的繁體中文",
-    "requested-simplified": "已選擇產生簡體中文補丁"
+    "requested-simplified": "已選擇產生簡體中文補丁",
+    "in-progress": "進行中",
+    "passed": "通過",
+    "stale": "已過期",
+    "trackingCheckTable": "| 檢查項目 | 結果 |",
+    "trackingErrors": "錯誤",
+    "trackingWarnings": "警告",
+    "trackingArchived": "歷史驗證報告",
+    "trackingSource": "來源檔案指紋",
+    "trackingAnalysisArtifacts": "分析產物",
+    "trackingManifest": "補丁清單",
+    "trackingPatch": "Ren'Py 補丁",
+    "trackingPackage": "ZIP 壓縮檔",
+    "trackingCoverage": "涵蓋率與文字檢查"
   }
 }

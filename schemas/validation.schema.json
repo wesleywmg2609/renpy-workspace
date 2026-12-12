@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Unified game validation",
+  "type": "object",
+  "required": ["schemaVersion", "game", "version", "release", "sourceLanguage", "sourceFingerprint", "analysis", "translation"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "game": {"type": "string"},
+    "version": {"type": ["string", "null"]},
+    "release": {"type": ["string", "null"]},
+    "sourceLanguage": {"type": ["string", "null"]},
+    "sourceFingerprint": {"type": ["string", "null"]},
+    "analysis": {"$ref": "#/$defs/result"},
+    "translation": {
+      "type": "object",
+      "propertyNames": {"enum": ["zh-CN", "zh-TW"]},
+      "additionalProperties": {"$ref": "#/$defs/result"}
+    },
+    "legacyReports": {"type": "object"}
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "result": {
+      "type": "object",
+      "anyOf": [{"maxProperties": 0}, {
+        "required": ["status", "checks", "errors", "warnings", "sourceFingerprint", "artifactFingerprint", "validatedAt", "release"]
+      }],
+      "properties": {
+        "status": {"enum": ["pending", "passed", "failed", "stale"]},
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["check", "result"],
+            "properties": {
+              "check": {"type": "string"},
+              "result": {"enum": ["passed", "failed", "warning"]}
+            }
+          }
+        },
+        "errors": {"type": "array", "items": {"type": "string"}},
+        "warnings": {"type": "array", "items": {"type": "string"}},
+        "sourceFingerprint": {"type": ["string", "null"]},
+        "artifactFingerprint": {"type": ["string", "null"]},
+        "release": {"type": ["string", "null"]},
+        "validatedAt": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
+    }
+  }
+}

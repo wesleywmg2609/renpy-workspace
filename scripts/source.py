@@ -127,17 +127,28 @@ def attach_export(game, entry, source_export):
     raise ValueError("Source exports must be real directories under the game's context/source-exports.")
 
 
-def inventory(entry):
+def inventory_paths(entry):
     directory = entry["path"] / "game"
     excluded = entry.get("testPatchScripts", ())
-    entries = {name: digest(path) for path in script_paths(directory)
+    entries = {name: path for path in script_paths(directory)
                if (name := path.relative_to(directory).as_posix()).casefold() not in excluded}
     if entry.get("export"):
         export = entry["export"]
-        entries.update({SOURCE_EXPORT_PREFIX + path.relative_to(export).as_posix(): digest(path)
+        entries.update({SOURCE_EXPORT_PREFIX + path.relative_to(export).as_posix(): path
                         for path in script_paths(export) if path.suffix.lower() == ".rpy"})
     if not entries:
         raise ValueError("No readable Ren'Py script files or supported archive candidates found.")
+    return entries
+
+
+def source_signature(entry, paths=None):
+    paths = paths if paths is not None else inventory_paths(entry)
+    return stable_id([(name, stat.st_size, stat.st_mtime_ns)
+                      for name, path in sorted(paths.items()) for stat in [path.stat()]])
+
+
+def inventory(entry):
+    entries = {name: digest(path) for name, path in inventory_paths(entry).items()}
     return entries, stable_id(sorted(entries.items()))
 
 

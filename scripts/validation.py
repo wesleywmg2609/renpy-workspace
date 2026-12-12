@@ -3,15 +3,15 @@ import re
 from zipfile import BadZipFile, ZipFile
 
 from .analysis import analysis_path, pending_path, source_snapshot
-from .common import (DEFAULT_TARGET_LANGUAGE, LANGUAGES, ROOT, localized, localized_target,
-                     normalize_target_language, now, read_json, safe_target, validate_json)
-from .documents import messages, table_row, write_document
+from .common import (DEFAULT_TARGET_LANGUAGE, LANGUAGES, ROOT, localized, normalize_target_language,
+                     read_json, safe_target, validate_json)
+from .documents import messages
 from .localization import HAN, translation_index
 from .translation import (LEGACY_PATCH_HEADER, PATCH_HEADER, TOKENS, assert_translation, patch_info, patch_path,
                           patch_progress, render_patch, reviewed_dialogue, source_strings, translated_speaker)
+from .tracking import load_progress, save_validation
 
 SCOPES = ("analysis", "translation")
-
 
 STATE_ASSIGN = re.compile(r"\b(\w+)\s*=\s*__\(\s*\"([^\"\\]+)\"\s*\)")
 TEXT_EMOTICON = re.compile(r"(?:[:;=8B][-^']?[)(DPpOo/\\|3]|(?<![A-Za-z0-9])[)(][-^']?[:;=])")
@@ -112,10 +112,8 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
     checked = []
     errors = []
     warnings = []
-    display_scope = labels.get(scope, scope)
-    directory = "context" if scope == "analysis" else scope
     interrupted = pending_path(game).exists()
-    selected_mode = None
+    check = "trackingSource"
     try:
         if not source_matches:
             raise ValueError("Source inventory changed since the output was generated.")
@@ -124,11 +122,15 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
         evidence = read_json(analysis_path(game)) if evidence is None else evidence
         if info["sourceFingerprint"] != evidence["sourceFingerprint"]:
             raise ValueError("Analysis source fingerprints differ.")
+        checked.append({"check": check, "result": "passed"})
         if scope == "analysis":
+            check = "trackingAnalysisArtifacts"
             validate_json("game-info", info, root)
             validate_json("script-analysis", evidence, root)
             context = game / "context"
             for variant in LANGUAGES.values():
+                if variant in {"zh-CN", "zh-TW"}:
+                    continue
                 path = context / localized("glossary.json", variant)
                 if path.is_file():
                     glossary = read_json(path)
@@ -138,23 +140,31 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
             legacy_glossary = context / "glossary.json"
             if legacy_glossary.is_file():
                 validate_json("glossary", read_json(legacy_glossary), root)
-            progress = read_json(game / "context/analysis-progress.json")
-            validate_json("analysis-progress", progress, root)
-            if info["sourceFingerprint"] != progress["sourceFingerprint"]:
+            progress = load_progress(game)
+            validate_json("progress", progress, root)
+            if info["sourceFingerprint"] != progress["analysis"]["sourceFingerprint"]:
                 raise ValueError("Analysis source fingerprints differ.")
+            checked.append({"check": check, "result": "passed"})
             warnings.extend(info["limitations"])
         elif scope == "translation":
+            glossary_path = game / "context" / localized("glossary.json", target_language)
+            if glossary_path.is_file():
+                glossary = read_json(glossary_path)
+                validate_json("glossary", glossary, root)
+                if glossary.get("language", target_language) != target_language:
+                    raise ValueError(f"Glossary language does not match its filename: {glossary_path.name}")
+            check = "trackingManifest"
             manifest = patch_info(game, target_language)
             if manifest is None:
                 raise ValueError(f"No generated translation patch for {target_language}.")
             validate_json("translation-patch-manifest", manifest, root)
             if manifest.get("targetLanguage") != target_language:
                 raise ValueError(f"Patch manifest targetLanguage does not match {target_language}.")
-            selected_mode = manifest.get("selectedMode")
             progress = patch_progress(game, target_language)
-            validate_json("translation-progress", progress, root)
             if manifest["sourceFingerprint"] != info["sourceFingerprint"] or progress["sourceFingerprint"] != info["sourceFingerprint"]:
                 raise ValueError("Translation patch is stale.")
+            checked.append({"check": check, "result": "passed"})
+            check = "trackingPatch"
             target = manifest["target"]
             if not isinstance(manifest["path"], str):
                 raise ValueError("Invalid managed translation patch path.")
@@ -177,45 +187,48 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                         for identity, statements in verified}
             if index["conflicts"] or index["strings"] != manifest["strings"] or actual_dialogue != expected:
                 raise ValueError("Patch differs from manifest content or contains conflicting entries.")
+            checked.append({"check": check, "result": "passed"})
             zip_rel = manifest.get("zipPath")
             if zip_rel:
+                check = "trackingPackage"
                 zip_file = safe_target(game / zip_rel, game)
                 if not zip_file.is_file():
                     raise ValueError(f"Missing packaged translation ZIP: {zip_rel}")
                 try:
                     with ZipFile(zip_file) as archive:
                         names = set(archive.namelist())
+                        if archive.testzip() is not None:
+                            raise ValueError("Translation ZIP package has damaged contents.")
+                        member = f"game/tl/{target}/{path.name}"
+                        if "README.md" not in names or member not in names:
+                            raise ValueError("Translation ZIP package is missing README.md or patch script.")
+                        packaged_script = archive.read(member).decode("utf-8")
+                        if packaged_script.startswith(LEGACY_PATCH_HEADER + "\n"):
+                            packaged_script = PATCH_HEADER + packaged_script[len(LEGACY_PATCH_HEADER):]
+                        if packaged_script != expected_script:
+                            raise ValueError("Translation ZIP package contains a different patch script.")
+                        for companion in manifest.get("companions", []):
+                            member = f"game/tl/{target}/{companion}"
+                            companion_path = safe_target(path.with_name(companion), game)
+                            if member not in names or not companion_path.is_file():
+                                raise ValueError(f"Missing translation companion file: {companion}")
+                            if archive.read(member) != companion_path.read_bytes():
+                                raise ValueError(f"Packaged translation companion differs: {companion}")
                 except BadZipFile as error:
                     raise ValueError(f"Invalid translation ZIP package: {error}") from error
-                expected_patch_member = f"game/tl/{target}/{path.name}"
-                if "README.md" not in names or expected_patch_member not in names:
-                    raise ValueError("Translation ZIP package is missing README.md or patch script.")
-                for companion in manifest.get("companions", []):
-                    if f"game/tl/{target}/{companion}" not in names:
-                        raise ValueError(f"Translation ZIP package is missing companion file: {companion}")
+                checked.append({"check": check, "result": "passed"})
             if manifest["status"] != "completed":
                 warnings.append(labels["partialLocalization"])
             warnings.extend(lint_translations(game, manifest, target_language=target_language, evidence=evidence))
+            checked.append({"check": "trackingCoverage", "result": "warning" if warnings else "passed"})
     except (OSError, ValueError, TypeError, KeyError) as error:
         errors.append(str(error))
+        checked.append({"check": check, "result": "failed"})
     status = "FAIL" if errors else "WARNING" if warnings else "PASS"
-    checked.append(table_row(display_scope, status, labels["staticOnly"]))
-    if write_report:
-        loc_status = labels.get(selected_mode, labels["staticOnly"]) if selected_mode else labels["staticOnly"]
-        values = {"GAME_TITLE": info["title"], "GAME_VERSION": info["gameVersion"] or info["originalRoot"],
-                  "TASK": display_scope, "VALIDATION_DATE": now(), "STATUS": status,
-                  "PASSED": int(status == "PASS"), "FAILED": int(status == "FAIL"), "WARNINGS": len(warnings),
-                  "SKIPPED": 0, "UNRESOLVED": len(warnings), "CHECK_ROWS": "\n".join(checked),
-                  "ERRORS": "\n".join("- " + text for text in errors) or labels["none"],
-                  "WARNING_DETAILS": "\n".join("- " + text for text in warnings) or labels["none"],
-                  "VERIFICATION_SCOPE": labels["staticOnly"], "SKIP_REASONS": labels["none"],
-                  "LOCALIZATION_VERIFICATION": loc_status + " · " + labels["staticOnly"],
-                  "UNRESOLVED_FINDINGS": "\n".join("- " + text for text in warnings) or labels["none"]}
-        report_name = (localized("validation-report.md", language) if scope == "analysis"
-                       else localized_target("validation-report.md", target_language, language))
-        path = game / directory / report_name
-        write_document(path, "validation-report", language, values, game, root)
     result = {"scope": scope, "status": status, "errors": errors, "warnings": warnings}
     if scope == "translation":
         result["targetLanguage"] = target_language
+    if write_report:
+        save_validation(game, info, scope, result, root, target=target_language, checks=checked,
+                        status="stale" if not source_matches or interrupted else None)
     return result

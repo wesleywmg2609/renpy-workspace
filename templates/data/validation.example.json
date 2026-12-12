@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "game": "ExampleGame",
+  "version": "1.0",
+  "release": "ExampleGame-1.0",
+  "sourceLanguage": "en",
+  "sourceFingerprint": "4177bc3c49f2afcd1a42",
+  "analysis": {
+    "status": "passed",
+    "release": "ExampleGame-1.0",
+    "sourceFingerprint": "4177bc3c49f2afcd1a42",
+    "artifactFingerprint": "8346fddb2a32f4d00854",
+    "checks": [{"check": "analysis", "result": "passed"}],
+    "errors": [],
+    "warnings": [],
+    "validatedAt": "2026-12-12T12:00:01Z"
+  },
+  "translation": {}
+}

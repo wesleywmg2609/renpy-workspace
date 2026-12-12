@@ -1,7 +1,7 @@
 """Localized document templates and labels."""
 import re
 
-from .common import ROOT, read_json, atomic_write, safe_target
+from .common import DEFAULT_TARGET_LANGUAGE, ROOT, localized, read_json, atomic_write
 
 PLACEHOLDER = re.compile(r"\{\{([A-Z][A-Z_0-9]*)\}\}")
 
@@ -20,24 +20,6 @@ def document_text(name, language, values, root=ROOT):
     return PLACEHOLDER.sub(lambda match: str(values.get(match[1], empty)), text)
 
 
-def processing_report_version(path, game, language, root=ROOT):
-    path = safe_target(path, game)
-    if not path.is_file():
-        return None
-    marker = "{{GAME_VERSION}}"
-    template_text = document_text("processing-report", language, {"GAME_VERSION": marker}, root)
-    heading = next((line for line in template_text.splitlines() if marker in line), "")
-    if not heading:
-        return None
-    prefix, suffix = heading.split(marker, 1)
-    with path.open(encoding="utf-8", errors="replace") as report:
-        for line in report:
-            line = line.rstrip("\n")
-            if line.startswith(prefix) and line.endswith(suffix):
-                return line[len(prefix):].removesuffix(suffix).strip() or None
-    return None
-
-
 def write_document(path, name, language, values, base, root=ROOT):
     atomic_write(path, document_text(name, language, values, root), base)
 
@@ -48,6 +30,16 @@ def cell(value):
 
 def table_row(*values):
     return "| " + " | ".join(cell(value) for value in values) + " |"
+
+
+def review_paths(game, target):
+    directory = game / "translation"
+    legacy = ()
+    if target == DEFAULT_TARGET_LANGUAGE:
+        legacy = (directory / localized("checkpoint.json", target),
+                  directory / localized("translation-checkpoint.json", target),
+                  game / "context" / localized("translation-review.json", target))
+    return directory / localized("review.json", target), legacy
 
 
 def saved_review(path, incoming, fingerprint, language=None, *, legacy=()):

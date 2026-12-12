@@ -315,8 +315,8 @@ class TranslationModesAndCLITests(unittest.TestCase):
         self.assertEqual(res["status"], "partial")
         self.assertEqual(res["selectedMode"], "export")
         self.assertEqual(res["validation"]["status"], "WARNING")
-        progress = read_json(self.game / "translation/progress.zh-cn.json")
-        self.assertEqual(progress["status"], "partial")
+        progress = read_json(self.game / "progress.json")["translation"]["zh-CN"]
+        self.assertEqual(progress["status"], "in-progress")
         self.assertGreater(progress["summary"]["pending"], 0)
         self.assertEqual(progress["summary"]["reviewed"], 0)
 
@@ -354,7 +354,7 @@ class TranslationModesAndCLITests(unittest.TestCase):
         ]), self.workspace)
         self.assertEqual(res["targetLanguage"], "zh-TW")
         self.assertEqual(res["selectedMode"], "generate")
-        self.assertTrue((self.game / "context/processing-progress.zh-tw.en.json").is_file())
+        self.assertIn("zh-TW", read_json(self.game / "progress.json")["translation"])
         self.assertTrue((self.game / "translation/review.zh-tw.json").is_file())
         self.assertFalse((self.game / "translation/review.zh-cn.json").exists())
 
@@ -366,8 +366,9 @@ class TranslationModesAndCLITests(unittest.TestCase):
         status_tw = run(arguments(["status", self.game.name, "--target-language", "zh-TW"]), self.workspace)
         status_cn = run(arguments(["status", self.game.name, "--target-language", "zh-CN"]), self.workspace)
         self.assertEqual(status_tw["targetLanguage"], "zh-TW")
-        self.assertIn("translationProgress", status_tw)
-        self.assertEqual(status_cn["status"], "pending")
+        self.assertEqual(status_tw["translation"]["selectedMode"], "generate")
+        self.assertEqual(status_cn["translation"]["status"], "pending")
+        self.assertEqual(status_cn["status"], "in-progress")
 
     def test_update_workflow_with_target_language(self):
         res = run(arguments(["update", self.game.name, "--target-language", "zh-TW", "--mode", "convert"]), self.workspace)
