@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "releases": {
+    "ExampleGame-1.0": {
+      "exclusions": [
+        {
+          "path": "tl/schinese/examplegame_schinese.rpy",
+          "reason": "installed-translation-patch"
+        }
+      ]
+    }
+  }
+}

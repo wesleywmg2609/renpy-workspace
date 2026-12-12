@@ -3,7 +3,7 @@
 ## Source and checkpoints
 
 - Use the configured source language, target language, mode, and handoff example count unless the request needs a one-time CLI override. Inspect the subcommand's `--help` for the effective defaults.
-- Read coverage and review checkpoints from the target section of `progress.json`. If a target is blocked on review, use `handoff`, then `translation` and `validate` to advance it. Python generates both Markdown reports from `progress.json` and `validation.json`.
+- Read coverage and review checkpoints from the target section of `progress.json`. If a target is blocked on review, use `handoff`, then `translate` and `validate` to advance it. Python generates both Markdown reports from `progress.json` and `validation.json`.
 
 - Review the raw scene around each batch, including transitions, alternate branches, and replays. Match source text and dialogue IDs to verified current evidence. For unsupported dialogue, record the source location and missing evidence and continue with other entries.
 - After a parser fix, an unchanged source fingerprint can still accompany corrected dialogue text or recovered IDs. Run `python -m scripts.workspace validate GAME translation` after refreshing analysis to check an existing patch against the refreshed evidence.

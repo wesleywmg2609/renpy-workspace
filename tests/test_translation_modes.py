@@ -68,17 +68,17 @@ class TranslationModesAndCLITests(unittest.TestCase):
             ["analysis", "Eclipsis", "--target-language", "zh-TW"],
             ["analysis", "Eclipsis", "--mode", "export"],
             ["analysis", "Eclipsis", "--traditional-chinese", "reuse"],
-            ["translation", "Eclipsis", "--traditional-chinese", "generate"],
+            ["translate", "Eclipsis", "--traditional-chinese", "generate"],
             ["process", "Eclipsis", "--traditional-chinese", "reuse"],
             ["update", "Eclipsis", "--traditional-chinese", "generate"],
-            ["translation", "Eclipsis", "--mode", "reuse"],
-            ["translation", "Eclipsis", "--from-localization", "schinese"],
+            ["translate", "Eclipsis", "--mode", "reuse"],
+            ["translate", "Eclipsis", "--from-localization", "schinese"],
         ):
             with self.subTest(bad_args=bad_args), self.assertRaises(SystemExit):
                 arguments(bad_args)
 
         # Translation, process, update defaults
-        for cmd in ("translation", "process", "update"):
+        for cmd in ("translate", "process", "update"):
             opts = arguments([cmd, "Eclipsis"])
             self.assertIsNone(opts.target_language)
             self.assertIsNone(opts.mode)
@@ -97,6 +97,15 @@ class TranslationModesAndCLITests(unittest.TestCase):
             self.assertEqual(opts_tw.target_language, "zh-TW")
         handoff = arguments(["handoff", "Eclipsis"])
         self.assertEqual(resolve_cli_defaults(vars(handoff), config)["examples"], 5)
+
+    def test_translation_subcommand_has_been_replaced_by_translate(self):
+        flags = [self.game.name, "--target-language", "zh-CN", "--mode", "export"]
+        canonical = arguments(["translate", *flags])
+        self.assertEqual(canonical.command, "translate")
+        self.assertEqual(run(canonical, self.workspace)["selectedMode"], "export")
+        with self.assertRaises(SystemExit) as error:
+            arguments(["translation", *flags])
+        self.assertEqual(error.exception.code, 2)
 
     def test_configured_defaults_precedence_across_commands(self):
         config_path = self.workspace / "config.json"
@@ -121,7 +130,7 @@ class TranslationModesAndCLITests(unittest.TestCase):
         self.assertNotIn("targetLanguage", read_json(info_path))
         opts = arguments(["analysis", self.game.name, "--source-language", "en"])
         self.assertEqual(resolve_cli_defaults(vars(opts), config)["source_language"], "en")
-        for command in ("translation", "process", "update"):
+        for command in ("translate", "process", "update"):
             with self.subTest(command=command):
                 opts = arguments([command, self.game.name, "--target-language", "zh-CN"])
                 resolved = resolve_cli_defaults(vars(opts), config)
@@ -142,7 +151,7 @@ class TranslationModesAndCLITests(unittest.TestCase):
         self.assertEqual(resolve_cli_defaults(vars(opts), config)["examples"], 0)
         opts = arguments(["handoff", self.game.name, "--examples", "2"])
         self.assertEqual(resolve_cli_defaults(vars(opts), config)["examples"], 2)
-        self.assertEqual(invoke("translation", "--target-language", "zh-CN", "--mode", "export")["selectedMode"], "export")
+        self.assertEqual(invoke("translate", "--target-language", "zh-CN", "--mode", "export")["selectedMode"], "export")
         self.assertEqual(read_json(info_path)["sourceLanguage"], "zh-TW")
         self.assertEqual(config_path.read_bytes(), before)
 
@@ -154,7 +163,7 @@ class TranslationModesAndCLITests(unittest.TestCase):
         self.assertEqual((status["targetLanguage"], status["outputLanguage"]), ("zh-TW", "en"))
         captured = io.StringIO()
         with redirect_stdout(captured), self.assertRaises(SystemExit) as help_exit:
-            arguments(["translation", "--help"], config=config)
+            arguments(["translate", "--help"], config=config)
         self.assertEqual(help_exit.exception.code, 0)
         help_text = " ".join(captured.getvalue().split())
         self.assertIn("Default: zh-TW (config.json: translation.targetLanguage)", help_text)
@@ -198,7 +207,7 @@ class TranslationModesAndCLITests(unittest.TestCase):
         review_file = self.workspace / "review.json"
         review_file.write_text(json.dumps({"schemaVersion": "1.0.0", "sourceFingerprint": "0" * 20, "strings": {}, "dialogue": []}), encoding="utf-8")
         for mode in ("export", "convert"):
-            opts = arguments(["translation", self.game.name, "--mode", mode, "--translation-review", str(review_file)])
+            opts = arguments(["translate", self.game.name, "--mode", mode, "--translation-review", str(review_file)])
             with self.assertRaisesRegex(ValueError, "--translation-review cannot be used"):
                 run(opts, self.workspace)
 
@@ -214,8 +223,8 @@ class TranslationModesAndCLITests(unittest.TestCase):
 
         # Both zh-CN (export) and zh-TW (convert) reuse the exact same analysis without re-extracting.
         with patch("scripts.analysis.readable_sources", side_effect=AssertionError("re-extracted")):
-            res_cn = run(arguments(["translation", self.game.name, "--target-language", "zh-CN"]), self.workspace)
-            res_tw = run(arguments(["translation", self.game.name, "--target-language", "zh-TW"]), self.workspace)
+            res_cn = run(arguments(["translate", self.game.name, "--target-language", "zh-CN"]), self.workspace)
+            res_tw = run(arguments(["translate", self.game.name, "--target-language", "zh-TW"]), self.workspace)
         self.assertEqual(res_cn["selectedMode"], "export")
         self.assertEqual(res_tw["selectedMode"], "convert")
         self.assertEqual(res_cn["status"], "completed")
@@ -227,7 +236,7 @@ class TranslationModesAndCLITests(unittest.TestCase):
         support.write_text("Localization credits\n", encoding="utf-8")
         before_original = inventory(select(self.game))
 
-        res_cn = run(arguments(["translation", self.game.name, "--target-language", "zh-CN", "--mode", "export"]), self.workspace)
+        res_cn = run(arguments(["translate", self.game.name, "--target-language", "zh-CN", "--mode", "export"]), self.workspace)
         self.assertEqual(res_cn["selectedMode"], "export")
         self.assertEqual(res_cn["provenance"]["sources"], ["exported"])
         self.assertEqual(res_cn["reviewStatus"], "unreviewed")
@@ -235,7 +244,7 @@ class TranslationModesAndCLITests(unittest.TestCase):
         self.assertTrue((self.game / "translation/game/tl/schinese/credits.txt").is_file())
         self.assertTrue((self.game / "translation/zh-cn.zip").is_file())
 
-        res_tw = run(arguments(["translation", self.game.name, "--target-language", "zh-TW", "--mode", "convert"]), self.workspace)
+        res_tw = run(arguments(["translate", self.game.name, "--target-language", "zh-TW", "--mode", "convert"]), self.workspace)
         self.assertEqual(res_tw["selectedMode"], "convert")
         self.assertEqual(res_tw["provenance"]["sources"], ["converted"])
         self.assertEqual(res_tw["reviewStatus"], "unreviewed")
@@ -275,11 +284,11 @@ class TranslationModesAndCLITests(unittest.TestCase):
         self._add_tchinese_from_fixture()
         shutil.rmtree(self.original / "game/tl/schinese")
 
-        res_tw = run(arguments(["translation", self.game.name, "--target-language", "zh-TW", "--mode", "export"]), self.workspace)
+        res_tw = run(arguments(["translate", self.game.name, "--target-language", "zh-TW", "--mode", "export"]), self.workspace)
         self.assertEqual(res_tw["selectedMode"], "export")
         self.assertEqual(res_tw["status"], "completed")
 
-        res_cn = run(arguments(["translation", self.game.name, "--target-language", "zh-CN", "--mode", "convert"]), self.workspace)
+        res_cn = run(arguments(["translate", self.game.name, "--target-language", "zh-CN", "--mode", "convert"]), self.workspace)
         self.assertEqual(res_cn["selectedMode"], "convert")
         self.assertEqual(res_cn["status"], "completed")
         manifest_cn = read_json(self.game / "translation/patch-manifest.zh-cn.json")
@@ -289,19 +298,19 @@ class TranslationModesAndCLITests(unittest.TestCase):
 
     def test_both_chinese_localizations_prefer_export_in_auto_mode(self):
         self._add_tchinese_from_fixture()
-        res_cn = run(arguments(["translation", self.game.name, "--target-language", "zh-CN"]), self.workspace)
-        res_tw = run(arguments(["translation", self.game.name, "--target-language", "zh-TW"]), self.workspace)
+        res_cn = run(arguments(["translate", self.game.name, "--target-language", "zh-CN"]), self.workspace)
+        res_tw = run(arguments(["translate", self.game.name, "--target-language", "zh-TW"]), self.workspace)
         self.assertEqual(res_cn["selectedMode"], "export")
         self.assertEqual(res_tw["selectedMode"], "export")
 
     def test_strict_modes_raise_clear_errors_when_unavailable(self):
         shutil.rmtree(self.original / "game/tl")
         with self.assertRaisesRegex(ValueError, "Cannot export zh-CN"):
-            run(arguments(["translation", self.game.name, "--target-language", "zh-CN", "--mode", "export"]), self.workspace)
+            run(arguments(["translate", self.game.name, "--target-language", "zh-CN", "--mode", "export"]), self.workspace)
         with self.assertRaisesRegex(ValueError, "Cannot convert to zh-CN"):
-            run(arguments(["translation", self.game.name, "--target-language", "zh-CN", "--mode", "convert"]), self.workspace)
+            run(arguments(["translate", self.game.name, "--target-language", "zh-CN", "--mode", "convert"]), self.workspace)
         # Auto mode falls back to generate and blocks cleanly without fabricating review data.
-        res = run(arguments(["translation", self.game.name, "--target-language", "zh-CN", "--mode", "auto"]), self.workspace)
+        res = run(arguments(["translate", self.game.name, "--target-language", "zh-CN", "--mode", "auto"]), self.workspace)
         self.assertEqual(res["status"], "blocked")
         self.assertEqual(res["selectedMode"], "generate")
 
@@ -311,7 +320,7 @@ class TranslationModesAndCLITests(unittest.TestCase):
             'translate schinese strings:\n    old "Answer the signal"\n    new "回应信号"\n',
             encoding="utf-8",
         )
-        res = run(arguments(["translation", self.game.name, "--target-language", "zh-CN", "--mode", "export"]), self.workspace)
+        res = run(arguments(["translate", self.game.name, "--target-language", "zh-CN", "--mode", "export"]), self.workspace)
         self.assertEqual(res["status"], "partial")
         self.assertEqual(res["selectedMode"], "export")
         self.assertEqual(res["validation"]["status"], "WARNING")
@@ -409,7 +418,7 @@ class TranslationModesAndCLITests(unittest.TestCase):
         commands = [
             [],
             ["analysis"], ["compare"], ["decompile"], ["handoff"], ["import"],
-            ["list"], ["process"], ["status"], ["translation"], ["update"],
+            ["list"], ["process"], ["status"], ["translate"], ["update"],
             ["validate"], ["versions"],
         ]
         for sub in commands:
@@ -423,7 +432,7 @@ class TranslationModesAndCLITests(unittest.TestCase):
                 self.assertNotIn("--target-language", proc.stdout)
                 self.assertNotIn("--mode", proc.stdout)
                 self.assertNotIn("--translation-review", proc.stdout)
-            if sub in (["translation"], ["process"], ["update"]):
+            if sub in (["translate"], ["process"], ["update"]):
                 self.assertIn("--target-language", proc.stdout)
                 self.assertIn("--mode", proc.stdout)
                 self.assertIn("--translation-review", proc.stdout)

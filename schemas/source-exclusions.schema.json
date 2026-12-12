@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ren'Py release source exclusions",
+  "type": "object",
+  "$defs": {
+    "relativePath": {
+      "type": "string",
+      "pattern": "^[^/\\\\:*?\"<>|\\u0000-\\u001f]+(?:/[^/\\\\:*?\"<>|\\u0000-\\u001f]+)*$",
+      "not": {"pattern": "[ .](?:/|$)"}
+    }
+  },
+  "required": ["schemaVersion", "releases"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "releases": {
+      "type": "object",
+      "description": "Keys are exact release paths relative to original/.",
+      "propertyNames": {"anyOf": [{"const": "."}, {"$ref": "#/$defs/relativePath"}]},
+      "additionalProperties": {
+        "type": "object",
+        "required": ["exclusions"],
+        "properties": {
+          "exclusions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["path", "reason"],
+              "properties": {
+                "path": {
+                  "$ref": "#/$defs/relativePath",
+                  "pattern": "\\.[rR][pP](?:[yY][cC]?|[aA])$",
+                  "description": "Exact source file path using forward slashes, relative to the selected release's game/ directory."
+                },
+                "reason": {"type": "string", "pattern": "\\S"}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

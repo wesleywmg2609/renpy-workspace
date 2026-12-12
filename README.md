@@ -85,7 +85,7 @@ A full translation of a large Ren'Py game may take several sessions. In Codex, r
 
 1. Review a manageable batch by scene or chapter. Include alternate branches and replays, plus menus, speaker labels, prompts, and editable overlays.
 2. Add reviewed entries to the game's `translation/review.zh-cn.json` using the shared `templates/data/translation/review.example.json` template. Keep its `sourceFingerprint`, record where review stopped, and note unresolved entries.
-3. At the end of each batch, run `python -m scripts.workspace translation ExampleGame --version 1.0`, then run `python -m scripts.workspace validate ExampleGame translation`. The workspace loads the compatible checkpoint automatically. Use `--translation-review PATH` to import a separate batch. Check the target section of `progress.json` for coverage.
+3. At the end of each batch, run `python -m scripts.workspace translate ExampleGame --version 1.0`, then run `python -m scripts.workspace validate ExampleGame translation`. The workspace loads the compatible checkpoint automatically. Use `--translation-review PATH` to import a separate batch. Check the target section of `progress.json` for coverage.
 4. Continue from the next uncovered section. Keep the patch marked partial while coverage or source verification gaps remain. Static validation checks the generated patch. Full coverage also requires reviewing the dialogue and other translatable strings across the selected version.
 
 The Simplified Chinese patch uses `translation/patch-manifest.zh-cn.json`. Keep terminology in `context/glossary.<lang>.json`. Both targets share `context/game-info.json` and `context/script-analysis.json` for the selected release.
@@ -125,7 +125,7 @@ The CLI reads `config.json` next to the workspace source, even when invoked from
 | `translation.mode` | `--mode` | `auto`, `export`, `convert`, `generate` | `auto` |
 | `handoff.examples` | `--examples` | Non-negative integer, where `0` omits examples | `5` |
 
-Source language applies to `analysis`, `translation`, `process`, and `update`. The translation target applies to `translation`, `process`, `update`, `handoff`, `status`, and translation validation. Mode applies to `translation`, `process`, and `update`. `analysis` is independent of translation settings. Keep game and release selection, file paths, line ranges, validation scope, and flags for a specific operation on the command line.
+Source language applies to `analysis`, `translate`, `process`, and `update`. The translation target applies to `translate`, `process`, `update`, `handoff`, `status`, and translation validation. Mode applies to `translate`, `process`, and `update`. `analysis` is independent of translation settings. Keep game and release selection, file paths, line ranges, validation scope, and flags for a specific operation on the command line.
 
 See the [configuration example](templates/data/config.example.json) and [schema](schemas/config.schema.json).
 
@@ -157,7 +157,7 @@ Each game directory has four tracking files at its root.
 | `progress.md` | Generated progress and overall status by target |
 | `validation.md` | Generated static validation report |
 
-The Markdown uses the configured documentation language. Run `python -m scripts.workspace reports ExampleGame` to migrate legacy tracking or regenerate both reports without rerunning checks. A writing workflow also migrates legacy tracking. It verifies backups before removing superseded active files. Historical reports with unverifiable fingerprints remain available as archived evidence.
+The Markdown uses the configured documentation language. Analysis, translation, and validation regenerate both reports and migrate legacy tracking as needed. Migration verifies backups before removing superseded active files. Historical reports with unverifiable fingerprints remain available as archived evidence.
 
 Status is derived per target. A failure takes precedence over a block. All required stages must be complete and have current passing validation for the overall status to be completed. Pending and stale verification keep the workflow open. A passing check can still report non-blocking warnings.
 
@@ -166,21 +166,20 @@ Status is derived per target. A failure takes precedence over a block. All requi
 
     python -m scripts.workspace import "D:\Downloads\ExampleGame-1.0-pc.zip"
     python -m scripts.workspace analysis ExampleGame --version 1.0 --source-language en
-    python -m scripts.workspace translation ExampleGame --target-language zh-CN --mode auto
-    python -m scripts.workspace translation ExampleGame --target-language zh-TW --mode convert
-    python -m scripts.workspace translation ExampleGame --target-language zh-CN --mode generate --translation-review PATH
+    python -m scripts.workspace translate ExampleGame --target-language zh-CN --mode auto
+    python -m scripts.workspace translate ExampleGame --target-language zh-TW --mode convert
+    python -m scripts.workspace translate ExampleGame --target-language zh-CN --mode generate --translation-review PATH
     python -m scripts.workspace handoff ExampleGame --target-language zh-CN
     python -m scripts.workspace validate ExampleGame analysis
     python -m scripts.workspace validate ExampleGame translation --target-language zh-TW
     python -m scripts.workspace validate ExampleGame
     python -m scripts.workspace status ExampleGame --target-language zh-TW
-    python -m scripts.workspace reports ExampleGame
     python -m scripts.workspace compare ExampleGame --version 1.1
     python -m scripts.workspace update ExampleGame --version 1.1 --target-language zh-CN
 
 The independent commands are also useful for scoped release updates. Pass the new version to the relevant command after reviewing the comparison. The explicit `update` command runs the full pipeline and writes a changelog.
 
-Validation checks scope-specific artifacts and source fingerprints. Use `status` and `handoff` for read-only inspection. When `process` blocks on translation review, prepare a batch from `handoff`, then run `translation` and `validate`. These commands advance the recorded status without repeating the full pipeline. If you ran analysis and translation independently, use `validate GAME` to record both scopes. Updates retain historical tracking in the game's `backups/` directory.
+Validation checks scope-specific artifacts and source fingerprints. Use `status` and `handoff` for read-only inspection. When `process` blocks on translation review, prepare a batch from `handoff`, then run `translate` and `validate`. These commands advance the recorded status without repeating the full pipeline. If you ran analysis and translation independently, use `validate GAME` to record both scopes. Updates retain historical tracking in the game's `backups/` directory.
 
 ### Review inputs
 
@@ -259,6 +258,14 @@ Legacy hash-named backups stay in place and require no migration. They have no m
 Run `python -m unittest discover -s tests` for the workspace suite.
 
 ### Verification scope and limits
+
+#### Release source exclusions
+
+Place `source-exclusions.json` at the game directory root when an exact file should be omitted from discovery. Key each entry by the release path relative to `original/`. Give each file a reason and use a path relative to that release's `game/` directory. Use `installed-translation-patch` for a patch confirmed to have been copied in for testing. An excluded `.rpy` also excludes its `.rpyc` counterpart. Use exact `.rpy`, `.rpyc`, or `.rpa` paths. An archive exclusion applies to the whole archive. Official localizations are included unless explicitly excluded.
+
+Read-only commands recognize legacy `test-patches.json` entries. Analysis, translation workflows, validation, and decompilation migrate the selected game's entries automatically under its lock. Migration merges the release entries, verifies a backup, and removes the legacy file after verifying the new configuration. Use the [schema](schemas/source-exclusions.schema.json) and [example](templates/data/source-exclusions.example.json) when recording exclusions.
+
+#### Static verification
 
 The parser supports readable Ren'Py source, readable script members in standard RPA-3.0 archives, and safe static decompilation of standard RPYC2 compiled scripts without executing game code (automatically during analysis, or explicitly via `python -m scripts.workspace decompile GAME`). When a matching RPYC2 companion contains transformed script data, analysis recovers dialogue IDs for simple statements whose file, line, speaker, and text match the readable source. Unsupported or encrypted RPYC formats, dynamic Python logic, complex menus and screens, and some nonliteral Ren'Py statements still require a trusted source export or manual investigation. For an unsupported compiled-only game, place a trusted readable export for the selected version under the game's context/source-exports directory. Mirror paths relative to the Ren'Py game directory, then pass --source-export context/source-exports/VERSION. The workspace checks and fingerprints those files with the originals. Keep source extracts and reviews private. The archive reader and decompiler do not execute scripts, and the CLI does not invoke a Ren'Py runtime.
 

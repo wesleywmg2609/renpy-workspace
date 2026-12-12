@@ -11,6 +11,8 @@ Use for source inventories, static script evidence, or existing localization che
 2. Read the outcome and `context/game-info.json` for source identity, fingerprint, detected localizations (`detectedLocalizations` and `chineseVariants`), coverage, and limitations. Query only relevant records in `context/script-analysis.json`. Read nearby lines from the corresponding file under `context/extracted-scripts/` when needed.
 3. Check the analysis section of `progress.json` for source coverage and the analysis section of `validation.json` for current verification. Run `python -m scripts.workspace validate GAME analysis` to record validation. Repeat analysis with the same release to recover an interrupted run.
 
+Check `source-exclusions.json` for exact file exclusions on the selected release. Read-only commands recognize legacy `test-patches.json` entries. Analysis migrates legacy entries automatically after verifying the backup.
+
 Analysis cache version 34 recognizes literal fallback labels from Python helpers together with the screen argument and separator needed to localize them. Analysis follows positional call arguments through translated branches with a raw fallback, then checks whether a named screen displays the fallback as text. Unresolved calls and dynamic screen names still need manual review. Rerun analysis for the selected release to refresh saved evidence even when the source fingerprint is unchanged.
 
 The deliverable is analysis evidence and its static validation. Leave patch generation and semantic translation review to their own workflows.

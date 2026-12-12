@@ -84,7 +84,7 @@
 
 1. 按场景或章节分批审核。覆盖不同分支、回放、菜单、说话者名称、提示及可编辑的画面叠加文字。
 2. 使用共享模板 `templates/data/translation/review.example.json`，将已审校条目保存到游戏的 `translation/review.zh-cn.json`。保留 `sourceFingerprint`，记录审校停在何处，以及哪些条目尚待确认。
-3. 每批结束后，运行 `python -m scripts.workspace translation ExampleGame --version 1.0`，再运行 `python -m scripts.workspace validate ExampleGame translation`。工作区会自动读取兼容的检查点。使用 `--translation-review PATH` 导入单独保存的审校批次。在 `progress.json` 的目标语言区段查看覆盖情况。
+3. 每批结束后，运行 `python -m scripts.workspace translate ExampleGame --version 1.0`，再运行 `python -m scripts.workspace validate ExampleGame translation`。工作区会自动读取兼容的检查点。使用 `--translation-review PATH` 导入单独保存的审校批次。在 `progress.json` 的目标语言区段查看覆盖情况。
 4. 从下一个尚未覆盖的片段继续。仍有覆盖缺口或原文有待核实的条目时，将补丁标为部分完成。静态验证用于检查生成的补丁。完整覆盖还需要审核所选版本的对话及其他可翻译字符串。
 
 简体中文补丁使用 `translation/patch-manifest.zh-cn.json`。术语存入与译文语言对应的 `context/glossary.<lang>.json`。同一版本的各语言共用 `context/game-info.json` 和 `context/script-analysis.json`。
@@ -124,7 +124,7 @@
 | `translation.mode` | `--mode` | `auto`、`export`、`convert`、`generate` | `auto` |
 | `handoff.examples` | `--examples` | 非负整数，`0` 表示省略示例 | `5` |
 
-原文语言适用于 `analysis`、`translation`、`process` 和 `update`。翻译目标适用于 `translation`、`process`、`update`、`handoff`、`status` 和翻译验证。翻译模式适用于 `translation`、`process` 和 `update`。`analysis` 独立于翻译设置。游戏、版本、路径、行范围、验证范围及单次操作的开关仍由命令行指定。
+原文语言适用于 `analysis`、`translate`、`process` 和 `update`。翻译目标适用于 `translate`、`process`、`update`、`handoff`、`status` 和翻译验证。翻译模式适用于 `translate`、`process` 和 `update`。`analysis` 独立于翻译设置。游戏、版本、路径、行范围、验证范围及单次操作的开关仍由命令行指定。
 
 参见[配置示例](templates/data/config.example.json)和[配置架构](schemas/config.schema.json)。
 
@@ -156,7 +156,7 @@
 | `progress.md` | 自动生成的处理进度与总体状态 |
 | `validation.md` | 自动生成的静态验证报告 |
 
-Markdown 使用配置中的文档语言。运行 `python -m scripts.workspace reports ExampleGame` 可迁移旧记录或重新生成两个报告。写入型工作流也会迁移旧记录，并在移除旧文件前核实备份。无法确认指纹的历史报告作为存档保留。
+Markdown 使用配置中的文档语言。分析、翻译和验证会重新生成两个报告，并根据需要迁移旧记录。迁移会在移除旧文件前核实备份。无法确认指纹的历史报告作为存档保留。
 
 总体状态按目标语言推导。失败优先于阻塞，各阶段完成且验证结果仍有效时才显示完成。待验证或已过期的结果会使流程保持未完成。通过的检查仍可包含非阻断性警告。
 
@@ -164,7 +164,7 @@ Markdown 使用配置中的文档语言。运行 `python -m scripts.workspace re
 ### 独立命令
 
     python -m scripts.workspace import "D:\Downloads\ExampleGame-1.0-pc.zip"
-    python -m scripts.workspace translation ExampleGame --version 1.0 --translation-review PATH
+    python -m scripts.workspace translate ExampleGame --version 1.0 --translation-review PATH
     python -m scripts.workspace validate ExampleGame analysis
     python -m scripts.workspace validate ExampleGame translation
     python -m scripts.workspace validate ExampleGame
@@ -173,7 +173,7 @@ Markdown 使用配置中的文档语言。运行 `python -m scripts.workspace re
 
 仅更新某项产物时，先比较版本，再把新版号传给对应的独立命令。显式运行 `update` 会执行完整流程并生成变更日志。
 
-验证检查指定类别的输出和指纹。`status` 和 `handoff` 只读取记录。`process` 因缺少翻译审校结果而阻塞时，通过 `handoff` 准备批次，再运行 `translation` 和 `validate`，即可更新总体状态。更新版本时，历史记录保存在游戏的 `backups/` 目录。
+验证检查指定类别的输出和指纹。`status` 和 `handoff` 只读取记录。`process` 因缺少翻译审校结果而阻塞时，通过 `handoff` 准备批次，再运行 `translate` 和 `validate`，即可更新总体状态。更新版本时，历史记录保存在游戏的 `backups/` 目录。
 
 ### 审核输入
 
@@ -244,6 +244,14 @@ Git 会忽略具体游戏的文件。加入忽略规则前已跟踪的文件仍�
 运行 `python -m unittest discover -s tests` 执行工作区测试。
 
 ### 验证范围与限制
+
+#### 发行版本的源文件排除规则
+
+如需排除某个文件，在游戏根目录的 `source-exclusions.json` 中记录。使用相对于 `original/` 的发行版本路径作为键，并填写相对于该版本 `game/` 目录的准确文件路径和原因。只有确认补丁已复制到原版中进行测试时，才使用 `installed-translation-patch`。排除 `.rpy` 时，工作区也会排除对应的 `.rpyc`。可指定 `.rpy`、`.rpyc` 和 `.rpa` 的准确路径。排除归档文件时会跳过整个归档。官方本地化默认纳入分析。
+
+只读命令仍识别旧版 `test-patches.json`。分析、翻译工作流、验证和反编译会自动迁移所选游戏的旧配置。工具会合并条目并核实备份和新配置，然后移除旧文件。参见[配置架构](schemas/source-exclusions.schema.json)和[示例](templates/data/source-exclusions.example.json)。
+
+#### 静态验证
 
 解析器支持可读的 Ren'Py 源文件和标准 RPA-3.0 归档中可读的脚本。仅有编译后的 RPYC 文件、加密或未知格式、动态 Python 逻辑、复杂菜单和界面，以及某些包含非字面量的 Ren'Py 语句，需要可信的源文件导出或人工核查。对于只有编译文件的版本，请将可信的可读导出放在游戏的 `context/source-exports/` 下，并保留相对于 Ren'Py 游戏目录的路径结构，然后传入 `--source-export context/source-exports/VERSION`。工作区会一起检查导出文件和原始文件并计算指纹。请将提取的源文件和审核记录保持私有。归档读取器只读取脚本，命令行工具无需启动 Ren'Py 运行时。
 

@@ -38,6 +38,7 @@ TARGET_LANGUAGE_NATIVE_NAMES = {"zh-CN": "简体中文", "zh-TW": "繁體中文"
 SCHEMA_VERSION = "1.0.0"
 ARTIFACT_PATHS = {
     "workspace-config": "config",
+    "source-exclusions": "source-exclusions",
     "game-info": "context/game-info",
     "glossary": "context/glossary",
     "analysis-cache": "context/analysis-cache",

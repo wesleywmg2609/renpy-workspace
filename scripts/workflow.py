@@ -7,6 +7,7 @@ from .common import (DEFAULT_TARGET_LANGUAGE, DEFAULT_TRANSLATION_FILENAME, DEFA
 from .documents import document_text, messages, review_paths, saved_review
 from .localization import select_translation_mode
 from .source import attach_export, inventory, select
+from .source_exclusions import migrate_source_exclusions
 from .tracking import (current_section, load_progress, migrate_tracking, render_reports, save_progress,
                        save_validation, status_view, sync_validation, write_changed)
 from .translation import create_patch, patch_info
@@ -80,6 +81,7 @@ def process(game, entry, language, scope="process", *, source_language=None,
         raise ValueError(f"--translation-review cannot be used with --mode {mode}.")
 
     with game_lock(game):
+        migrate_source_exclusions(game)
         migrate_tracking(game, language, root)
         files, fingerprint = inventory(entry)
         prior_info = read_analysis_cache(game / "context/game-info.json")
@@ -198,6 +200,7 @@ def write_changelog(game, info, changes, view, outcomes, language, root):
 
 def validate_outputs(game, language, scopes=SCOPES, root=ROOT, *, target_language=DEFAULT_TARGET_LANGUAGE):
     with game_lock(game):
+        migrate_source_exclusions(game)
         migrate_tracking(game, language, root)
         info = read_json(game / "context/game-info.json")
         progress = load_progress(game)

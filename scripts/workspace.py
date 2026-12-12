@@ -5,12 +5,13 @@ import sys
 
 from .analysis import analysis_path, read_analysis_cache
 from .common import (CLI_SETTINGS, ROOT, cli_default, game_directory, game_lock, load_config,
-                     read_json, resolve_cli_defaults, valid_example_count, validate_json)
+                     read_json, resolve_cli_defaults, valid_example_count)
 from .decompile import export_decompiled
 from .import_game import import_release
 from .source import attach_export, compare, discover, inventory, select
+from .source_exclusions import migrate_source_exclusions
 from .translation import build_handoff
-from .tracking import load_progress, migrate_tracking, render_reports, status_view, sync_validation, write_changed
+from .tracking import status_view
 from .validation import SCOPES
 from .workflow import process, validate_outputs
 
@@ -112,10 +113,8 @@ def arguments(argv=None, *, config=None):
     status_cmd = commands.add_parser("status", help="Show processing and translation progress for a local game.")
     status_cmd.add_argument("game", help="Game directory name directly under games/.")
     _add_configurable_argument(status_cmd, "target_language", "Target Chinese variant to inspect.", config)
-    reports = commands.add_parser("reports", help="Migrate legacy tracking and render the unified Markdown reports.")
-    reports.add_argument("game", help="Game directory name directly under games/.")
 
-    translation_cmd = commands.add_parser("translation", help="Run translation workflow for a local game.")
+    translation_cmd = commands.add_parser("translate", help="Run translation workflow for a local game.")
     _add_source_arguments(translation_cmd, config)
     _add_translation_arguments(translation_cmd, config)
 
@@ -178,15 +177,6 @@ def run(options, root=ROOT, *, config=None):
                              end=options.end, examples=options.examples)
     if command == "status":
         return status_view(game, options.target_language, language)
-    if command == "reports":
-        with game_lock(game):
-            migrate_tracking(game, language, root)
-            progress = load_progress(game)
-            validate_json("progress", progress, root)
-            write_changed(game / "progress.json", progress, game)
-            sync_validation(game, progress, root)
-            render_reports(game, language, root)
-        return {"progress": str(game / "progress.md"), "validation": str(game / "validation.md")}
     return run_game_command(command, options, game, language, root, config.translation_filename)
 
 
@@ -197,6 +187,7 @@ def run_game_command(command, options, game, language, root, translation_filenam
     entry = select(game, options.version)
     if command == "decompile":
         with game_lock(game):
+            migrate_source_exclusions(game)
             files, _ = inventory(entry)
             return export_decompiled(game, entry, files, include_all=options.include_all, output=options.output)
     exported = options.source_export
@@ -209,7 +200,7 @@ def run_game_command(command, options, game, language, root, translation_filenam
     if command == "analysis":
         return process(game, entry, language, command, source_language=options.source_language, root=root)
     return process(
-        game, entry, language, command,
+        game, entry, language, "translation" if command == "translate" else command,
         source_language=options.source_language,
         target_language=options.target_language,
         mode=options.mode,

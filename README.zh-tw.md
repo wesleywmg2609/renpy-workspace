@@ -83,7 +83,7 @@
 
 1. 依場景或章節分批審閱。涵蓋不同分支、回放、選單、說話者名稱、提示及可編輯的畫面疊加文字。
 2. 使用共用範本 `templates/data/translation/review.example.json`，將已審閱的項目儲存到遊戲的 `translation/review.zh-cn.json`。保留 `sourceFingerprint`，記錄審閱停在哪裡，以及哪些項目仍待確認。
-3. 每批結束後，執行 `python -m scripts.workspace translation ExampleGame --version 1.0`，再執行 `python -m scripts.workspace validate ExampleGame translation`。工作區會自動讀取相容的檢查點。使用 `--translation-review PATH` 匯入另外儲存的審閱批次。在 `progress.json` 的目標語言區段查看涵蓋情形。
+3. 每批結束後，執行 `python -m scripts.workspace translate ExampleGame --version 1.0`，再執行 `python -m scripts.workspace validate ExampleGame translation`。工作區會自動讀取相容的檢查點。使用 `--translation-review PATH` 匯入另外儲存的審閱批次。在 `progress.json` 的目標語言區段查看涵蓋情形。
 4. 從下一個尚未涵蓋的片段繼續。仍有涵蓋缺口或原文有待核實的項目時，將補丁標為部分完成。靜態驗證用來檢查產生的補丁。完整涵蓋還需要審閱所選版本的對話及其他可翻譯字串。
 
 簡體中文補丁使用 `translation/patch-manifest.zh-cn.json`。術語存入與譯文語言對應的 `context/glossary.<lang>.json`。同一版本的各語言共用 `context/game-info.json` 和 `context/script-analysis.json`。
@@ -123,7 +123,7 @@
 | `translation.mode` | `--mode` | `auto`、`export`、`convert`、`generate` | `auto` |
 | `handoff.examples` | `--examples` | 非負整數，`0` 表示省略範例 | `5` |
 
-原文語言適用於 `analysis`、`translation`、`process` 和 `update`。翻譯目標適用於 `translation`、`process`、`update`、`handoff`、`status` 及翻譯驗證。翻譯模式適用於 `translation`、`process` 和 `update`。`analysis` 獨立於翻譯設定。遊戲、版本、路徑、行號範圍、驗證範圍和單次操作的選項仍由命令列指定。
+原文語言適用於 `analysis`、`translate`、`process` 和 `update`。翻譯目標適用於 `translate`、`process`、`update`、`handoff`、`status` 及翻譯驗證。翻譯模式適用於 `translate`、`process` 和 `update`。`analysis` 獨立於翻譯設定。遊戲、版本、路徑、行號範圍、驗證範圍和單次操作的選項仍由命令列指定。
 
 可參閱[設定範例](templates/data/config.example.json)和[設定結構描述](schemas/config.schema.json)。
 
@@ -157,7 +157,7 @@
 | `progress.md` | 自動產生的處理進度與總體狀態 |
 | `validation.md` | 自動產生的靜態驗證報告 |
 
-Markdown 採用設定的文件語言。執行 `python -m scripts.workspace reports ExampleGame` 可遷移舊紀錄或重新產生兩份報告。寫入型工作流程也會遷移舊紀錄，並在移除舊檔前核對備份。無法確認指紋的歷史報告會保留為封存紀錄。
+Markdown 採用設定的文件語言。分析、翻譯及驗證會重新產生兩份報告，並在需要時遷移舊紀錄。遷移會在移除舊檔前核對備份。無法確認指紋的歷史報告會保留為封存紀錄。
 
 總體狀態依目標語言推導。失敗優先於阻塞，所有必要階段完成且驗證仍有效時，狀態才會顯示完成。待驗證或過期的結果會使流程維持未完成。通過的檢查仍可包含非阻斷性警告。
 
@@ -165,7 +165,7 @@ Markdown 採用設定的文件語言。執行 `python -m scripts.workspace repor
 ### 獨立命令
 
     python -m scripts.workspace import "D:\Downloads\ExampleGame-1.0-pc.zip"
-    python -m scripts.workspace translation ExampleGame --version 1.0 --translation-review PATH
+    python -m scripts.workspace translate ExampleGame --version 1.0 --translation-review PATH
     python -m scripts.workspace validate ExampleGame analysis
     python -m scripts.workspace validate ExampleGame translation
     python -m scripts.workspace validate ExampleGame
@@ -174,7 +174,7 @@ Markdown 採用設定的文件語言。執行 `python -m scripts.workspace repor
 
 僅更新特定產物時，先比較版本，再將新版號傳給相應的獨立命令。明確執行 `update` 會執行完整流程並產生變更記錄。
 
-驗證會檢查所選類別的輸出及指紋。`status` 與 `handoff` 唯讀。`process` 因缺少審閱結果而阻塞時，用 `handoff` 準備批次後，執行 `translation` 和 `validate` 即可更新總體狀態。更新版本時，舊紀錄會保存在遊戲的 `backups/` 目錄。
+驗證會檢查所選類別的輸出及指紋。`status` 與 `handoff` 唯讀。`process` 因缺少審閱結果而阻塞時，用 `handoff` 準備批次後，執行 `translate` 和 `validate` 即可更新總體狀態。更新版本時，舊紀錄會保存在遊戲的 `backups/` 目錄。
 
 ### 審閱輸入
 
@@ -245,6 +245,14 @@ Git 會忽略個別遊戲的檔案。加入忽略規則前已追蹤的檔案仍�
 執行 `python -m unittest discover -s tests` 以執行工作區測試。
 
 ### 驗證範圍與限制
+
+#### 發行版本的來源檔案排除規則
+
+如需排除特定檔案，請在遊戲根目錄的 `source-exclusions.json` 中記錄。以相對於 `original/` 的發行版本路徑為鍵，並填寫相對於該版本 `game/` 資料夾的確切檔案路徑與原因。確認補丁已複製到原版中進行測試時，可用 `installed-translation-patch`。排除 `.rpy` 時，工作區也會排除對應的 `.rpyc`。可以指定 `.rpy`、`.rpyc` 或 `.rpa` 的確切路徑。排除封存檔時會略過整個封存檔。官方在地化預設納入分析。
+
+唯讀命令仍支援舊版 `test-patches.json`。分析、翻譯工作流程、驗證和反編譯會自動遷移所選遊戲的舊設定。工具會合併項目並核對備份與新設定，之後才移除舊檔。可參閱[設定結構描述](schemas/source-exclusions.schema.json)與[範例](templates/data/source-exclusions.example.json)。
+
+#### 靜態驗證
 
 解析器支援可讀的 Ren'Py 來源檔案和標準 RPA-3.0 封存檔中可讀的腳本。僅有編譯後的 RPYC 檔案、加密或未知格式、動態 Python 邏輯、複雜選單和介面，以及某些包含非字面值的 Ren'Py 語句，需要可信的來源檔案匯出或人工查核。對於只有編譯檔的版本，請將可信的可讀匯出放在遊戲的 `context/source-exports/` 下，並保留相對於 Ren'Py 遊戲資料夾的路徑結構，然後加上 `--source-export context/source-exports/VERSION`。工作區會一起檢查匯出檔案和原始檔案並計算指紋。請將擷取的來源檔案和審閱記錄保持私密。封存檔讀取器只讀取腳本，命令列工具不會啟動 Ren'Py 執行環境。
 

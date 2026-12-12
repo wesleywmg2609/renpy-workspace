@@ -56,7 +56,9 @@ Do not exaggerate character traits.
 
 Use the workspace defaults in `config.json` when the user leaves the source language, translation target, mode, or handoff example count unspecified. Use explicit CLI flags for one-time overrides. Documentation language is configured independently under `language`.
 
-Use `progress.json` for coverage and `validation.json` for scoped static results. For a review-required block, load a handoff, save the reviewed batch, then run `translation` and `validate`. Use `reports` to regenerate the human-readable reports.
+Use `progress.json` for coverage and `validation.json` for scoped static results. For a review-required block, load a handoff, save the reviewed batch, then run `translate` and `validate`. The workflow regenerates the human-readable reports from the JSON records.
+
+Record confirmed test patch scripts in `source-exclusions.json` under the exact release path, with paths relative to its `game/` directory and reason `installed-translation-patch`. Keep the original release read-only.
 
 After a parser fix, refresh analysis for the same release before validating an existing patch. Compare affected dialogue text and IDs against the refreshed evidence even if the source fingerprint is unchanged.
 

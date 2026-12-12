@@ -1,13 +1,13 @@
 """Read-only Ren'Py discovery and script inventory."""
 import os
 import re
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from .common import digest, read_json, safe_target, stable_id
+from .source_exclusions import SCRIPT_SUFFIXES, excluded_scripts, load_source_exclusions
 
 VERSION = re.compile(r"""^\s*define\s+config\.version\s*=\s*(["'])([^"']+)\1\s*(?:\#.*)?$""", re.M)
 IMPORT_RECEIPT = ".workspace-import.json"
-SCRIPT_SUFFIXES = {".rpy", ".rpyc", ".rpa"}
 SOURCE_EXPORT_PREFIX = "@source-export:"
 ENGINE_VERSION = re.compile(r"""(?m)^\s*version_tuple\s*=\s*\(\s*(\d+(?:\s*,\s*\d+){1,3})\s*,?\s*\)""")
 
@@ -38,14 +38,16 @@ def script_paths(directory):
                 yield path
 
 
-def discover(game):
+def discover(game, *, exclusions=None):
     original = game / "original"
     if original.is_symlink() or original.is_junction() or not original.is_dir():
         raise ValueError(f"Add a local game under {original}")
-    return discover_releases(original)
+    if exclusions is None:
+        exclusions = load_source_exclusions(game)
+    return discover_releases(original, exclusions=exclusions)
 
 
-def discover_releases(base, *, imported_metadata=True):
+def discover_releases(base, *, imported_metadata=True, exclusions=None):
     results = []
     for directory, dirs, _ in walk(base):
         if "game" not in dirs:
@@ -54,7 +56,10 @@ def discover_releases(base, *, imported_metadata=True):
         if "renpy" not in dirs and not scripts:
             continue
         dirs[:] = []
-        versions = options_values(directory, scripts, VERSION)
+        selection = directory.relative_to(base).as_posix()
+        omitted = excluded_scripts(exclusions or {}, selection)
+        visible = (path for path in scripts if path.relative_to(directory / "game").as_posix().casefold() not in omitted)
+        versions = options_values(directory, visible, VERSION)
         version = next(iter(versions)) if len(versions) == 1 else None
         conflicts = sorted(versions) if len(versions) > 1 else []
         receipt = directory / IMPORT_RECEIPT
@@ -67,7 +72,7 @@ def discover_releases(base, *, imported_metadata=True):
             except (ValueError, OSError):
                 pass
         results.append({"path": directory, "version": version, "engine": "renpy",
-                        "selection": directory.relative_to(base).as_posix(), "engineVersion": engine_version(directory),
+                        "selection": selection, "engineVersion": engine_version(directory),
                         "versionConflict": conflicts})
     return results
 
@@ -82,7 +87,8 @@ def options_values(directory, scripts, pattern, value_group=2):
 
 
 def select(game, selection=None):
-    entries = discover(game)
+    exclusions = load_source_exclusions(game)
+    entries = discover(game, exclusions=exclusions)
     if selection:
         matches = [entry for entry in entries if selection in (entry["version"], entry["selection"])]
     else:
@@ -93,27 +99,7 @@ def select(game, selection=None):
     entry = matches[0]
     if entry["version"] is None and not selection:
         raise ValueError(f"Version metadata unavailable. Confirm with --version {entry['selection']}")
-    return {**entry, "testPatchScripts": test_patch_scripts(game, entry["selection"])}
-
-
-def test_patch_scripts(game, selection):
-    """Identify the exact scripts the user copied into this release for testing."""
-    path = safe_target(game / "test-patches.json", game)
-    if not path.is_file():
-        return set()
-    releases = read_json(path)
-    if not isinstance(releases, dict) or not isinstance(scripts := releases.get(selection, []), list):
-        raise ValueError("Test patches must be listed by release.")
-    excluded = set()
-    for name in scripts:
-        if not isinstance(name, str):
-            raise ValueError("Test patch paths must be relative .rpy files under game/tl.")
-        path = PurePosixPath(name)
-        if (len(path.parts) < 3 or path.parts[0] != "tl" or path.suffix.lower() != ".rpy"
-                or ".." in path.parts or path.as_posix() != name or any(char in name for char in "\\:\0")):
-            raise ValueError("Test patch paths must be relative .rpy files under game/tl.")
-        excluded.update((name.casefold(), path.with_suffix(".rpyc").as_posix().casefold()))
-    return excluded
+    return {**entry, "excludedSourcePaths": excluded_scripts(exclusions, entry["selection"])}
 
 
 def attach_export(game, entry, source_export):
@@ -129,7 +115,7 @@ def attach_export(game, entry, source_export):
 
 def inventory_paths(entry):
     directory = entry["path"] / "game"
-    excluded = entry.get("testPatchScripts", ())
+    excluded = entry.get("excludedSourcePaths", ())
     entries = {name: path for path in script_paths(directory)
                if (name := path.relative_to(directory).as_posix()).casefold() not in excluded}
     if entry.get("export"):

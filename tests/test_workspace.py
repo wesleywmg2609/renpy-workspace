@@ -243,12 +243,12 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertFalse((self.game / "progress.json").exists())
         self.assertTrue(all(path.exists() for path in legacy_paths))
 
-        reports = arguments(["reports", self.game.name])
+        analysis = arguments(["analysis", self.game.name])
         with patch("scripts.tracking.atomic_write", side_effect=OSError("cannot render")):
             with self.assertRaisesRegex(OSError, "cannot render"):
-                run(reports, self.workspace)
+                run(analysis, self.workspace)
         self.assertTrue(all(path.read_bytes() == content for path, content in bytes_before.items()))
-        run(reports, self.workspace)
+        run(analysis, self.workspace)
         for path, original in bytes_before.items():
             self.assertFalse(path.exists())
             relative = path.relative_to(self.game)
@@ -263,11 +263,11 @@ class FixtureWorkspace(unittest.TestCase):
         report = self.game / "progress.md"
         expected = report.read_bytes()
         report.unlink()
-        run(reports, self.workspace)
+        run(analysis, self.workspace)
         self.assertEqual(report.read_bytes(), expected)
         settings = self.workspace / "config.json"
         settings.write_text('{"language":{"preferred":"zh-TW"}}', encoding="utf-8")
-        run(reports, self.workspace)
+        run(analysis, self.workspace)
         self.assertIn("處理進度", report.read_text(encoding="utf-8"))
         self.assertIn("驗證報告", (self.game / "validation.md").read_text(encoding="utf-8"))
         self.assertEqual(read_json(self.game / "progress.json"), migrated)
@@ -279,7 +279,7 @@ class FixtureWorkspace(unittest.TestCase):
         report = legacy.with_name("validation-report.en.md")
         report.write_text("Existing evidence", encoding="utf-8")
         with self.assertRaises(ValueError):
-            run(arguments(["reports", self.game.name]), self.workspace)
+            run(arguments(["analysis", self.game.name]), self.workspace)
         self.assertEqual(legacy.read_text(encoding="utf-8"), "{malformed")
         self.assertEqual(report.read_text(encoding="utf-8"), "Existing evidence")
         self.assertFalse((self.game / "progress.json").exists())
