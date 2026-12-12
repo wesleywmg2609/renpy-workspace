@@ -1,16 +1,19 @@
 """Comprehensive tests for the refactored translation CLI, modes, OpenCC conversion, and coexistence."""
+import io
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
 
 from scripts.analysis import analysis_path
-from scripts.common import ROOT, read_json
+from scripts.common import ROOT, load_config, read_json, resolve_cli_defaults, validate_json
 from scripts.localization import convert_chinese_text, detect, select_translation_mode, translation_index
 from scripts.source import inventory, select
 from scripts.workflow import process, validate_outputs
@@ -49,10 +52,11 @@ class TranslationModesAndCLITests(unittest.TestCase):
         self.entry = select(self.game)
 
     def test_cli_defaults_and_argument_distribution(self):
-        # Analysis defaults and allowed flags
+        config = load_config(self.workspace)
         opts = arguments(["analysis", "Eclipsis"])
         self.assertEqual(opts.command, "analysis")
-        self.assertEqual(opts.source_language, "en")
+        self.assertIsNone(opts.source_language)
+        self.assertEqual(resolve_cli_defaults(vars(opts), config)["source_language"], "en")
         self.assertIsNone(opts.version)
         self.assertIsNone(opts.source_export)
         self.assertFalse(hasattr(opts, "target_language"))
@@ -76,17 +80,119 @@ class TranslationModesAndCLITests(unittest.TestCase):
         # Translation, process, update defaults
         for cmd in ("translation", "process", "update"):
             opts = arguments([cmd, "Eclipsis"])
-            self.assertEqual(opts.source_language, "en")
-            self.assertEqual(opts.target_language, "zh-CN")
-            self.assertEqual(opts.mode, "auto")
+            self.assertIsNone(opts.target_language)
+            self.assertIsNone(opts.mode)
+            resolved = resolve_cli_defaults(vars(opts), config)
+            self.assertEqual(resolved["source_language"], "en")
+            self.assertEqual(resolved["target_language"], "zh-CN")
+            self.assertEqual(resolved["mode"], "auto")
             self.assertIsNone(opts.translation_review)
 
         # Handoff, status, validate accept --target-language defaulting to zh-CN
         for cmd in ("handoff", "status", "validate"):
             opts = arguments([cmd, "Eclipsis"])
-            self.assertEqual(opts.target_language, "zh-CN")
+            self.assertIsNone(opts.target_language)
+            self.assertEqual(resolve_cli_defaults(vars(opts), config)["target_language"], "zh-CN")
             opts_tw = arguments([cmd, "Eclipsis", "--target-language", "zh-TW"])
             self.assertEqual(opts_tw.target_language, "zh-TW")
+        handoff = arguments(["handoff", "Eclipsis"])
+        self.assertEqual(resolve_cli_defaults(vars(handoff), config)["examples"], 5)
+
+    def test_configured_defaults_precedence_across_commands(self):
+        config_path = self.workspace / "config.json"
+        settings = {
+            "analysis": {"sourceLanguage": "zh-TW"},
+            "translation": {"targetLanguage": "zh-TW", "mode": "convert"},
+            "handoff": {"examples": 0},
+            "outputLanguage": "eng",
+            "translationFilename": "localized_{language}.rpy",
+        }
+        config_path.write_text(json.dumps(settings), encoding="utf-8")
+        before = config_path.read_bytes()
+        validate_json("workspace-config", settings)
+        config = load_config(self.workspace)
+
+        def invoke(command, *args):
+            return run(arguments([command, self.game.name, *args]), self.workspace)
+
+        self.assertEqual(invoke("analysis")["status"], "completed")
+        info_path = self.game / "context/game-info.json"
+        self.assertEqual(read_json(info_path)["sourceLanguage"], "zh-TW")
+        self.assertNotIn("targetLanguage", read_json(info_path))
+        opts = arguments(["analysis", self.game.name, "--source-language", "en"])
+        self.assertEqual(resolve_cli_defaults(vars(opts), config)["source_language"], "en")
+        for command in ("translation", "process", "update"):
+            with self.subTest(command=command):
+                opts = arguments([command, self.game.name, "--target-language", "zh-CN"])
+                resolved = resolve_cli_defaults(vars(opts), config)
+                self.assertEqual((resolved["source_language"], resolved["target_language"], resolved["mode"]),
+                                 ("zh-TW", "zh-CN", "convert"))
+                result = invoke(command)
+                self.assertEqual(result["targetLanguage"], "zh-TW")
+                self.assertEqual(result["selectedMode"], "convert")
+        translated = self.game / "translation/game/tl/tchinese/localized_tchinese.rpy"
+        self.assertTrue(translated.is_file())
+        self.assertEqual(invoke("validate", "translation")[0]["targetLanguage"], "zh-TW")
+        self.assertEqual(invoke("status")["targetLanguage"], "zh-TW")
+        self.assertEqual(invoke("status")["outputLanguage"], "en")
+        handoff = invoke("handoff", "--file", "script.rpy")
+        self.assertEqual(handoff["targetLanguage"], "zh-TW")
+        self.assertEqual(handoff["speakerExamples"], {})
+        opts = arguments(["handoff", self.game.name])
+        self.assertEqual(resolve_cli_defaults(vars(opts), config)["examples"], 0)
+        opts = arguments(["handoff", self.game.name, "--examples", "2"])
+        self.assertEqual(resolve_cli_defaults(vars(opts), config)["examples"], 2)
+        self.assertEqual(invoke("translation", "--target-language", "zh-CN", "--mode", "export")["selectedMode"], "export")
+        self.assertEqual(read_json(info_path)["sourceLanguage"], "zh-TW")
+        self.assertEqual(config_path.read_bytes(), before)
+
+    def test_partial_config_help_and_validation(self):
+        config_path = self.workspace / "config.json"
+        config_path.write_text('{"translation":{"targetLanguage":"zh-TW"}}', encoding="utf-8")
+        config = load_config(self.workspace)
+        status = run(arguments(["status", self.game.name]), self.workspace)
+        self.assertEqual((status["targetLanguage"], status["outputLanguage"]), ("zh-TW", "en"))
+        captured = io.StringIO()
+        with redirect_stdout(captured), self.assertRaises(SystemExit) as help_exit:
+            arguments(["translation", "--help"], config=config)
+        self.assertEqual(help_exit.exception.code, 0)
+        help_text = " ".join(captured.getvalue().split())
+        self.assertIn("Default: zh-TW (config.json: translation.targetLanguage)", help_text)
+        self.assertIn("Default: auto (built-in fallback, configurable via translation.mode in config.json)", help_text)
+
+        for settings, message in (
+            ('{"analysis":[]}', r"analysis must be an object"),
+            ('{"analysis":{"sourceLanguage":"jp"}}', r"analysis.sourceLanguage.*en, zh-CN, zh-TW"),
+            ('{"translation":{"targetLanguage":"en"}}', r"translation.targetLanguage.*zh-CN, zh-TW"),
+            ('{"translation":{"mode":"reuse"}}', r"translation.mode.*auto, export, convert, generate"),
+            ('{"handoff":{"examples":-1}}', r"handoff.examples.*non-negative integer"),
+            ('{"handoff":{"examples":2.0}}', r"handoff.examples.*non-negative integer"),
+            ('{"handoff":{"examples":false}}', r"handoff.examples.*non-negative integer"),
+            ('{"handoff":{"examples":null}}', r"handoff.examples.*non-negative integer"),
+            ('{"unused":NaN}', r"Cannot read .*config.json.*NaN"),
+            ('{"handoff":', r"Cannot read .*config.json"),
+        ):
+            with self.subTest(settings=settings), self.assertRaisesRegex(ValueError, message):
+                config_path.write_text(settings, encoding="utf-8")
+                load_config(self.workspace)
+        with self.assertRaises(SystemExit):
+            arguments(["handoff", self.game.name, "--examples", "-1"])
+
+    def test_module_uses_its_workspace_config_from_another_directory(self):
+        shutil.copytree(ROOT / "scripts", self.workspace / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+        config_path = self.workspace / "config.json"
+        config_path.write_text('{"translation":{"targetLanguage":"zh-TW"},"outputLanguage":"eng"}', encoding="utf-8")
+        other = self.workspace / "other"
+        other.mkdir()
+        (other / "config.json").write_text("{ this config has invalid JSON", encoding="utf-8")
+        invocation = [sys.executable, "-m", "scripts.workspace", "status", self.game.name]
+        env = {**os.environ, "PYTHONPATH": str(self.workspace)}
+        result = subprocess.run(invocation, cwd=other, env=env, capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(result.stdout)["targetLanguage"], "zh-TW")
+        config_path.write_text("{ malformed", encoding="utf-8")
+        failed = subprocess.run(invocation, cwd=other, env=env, capture_output=True, text=True)
+        self.assertEqual(failed.returncode, 2)
+        self.assertIn(str(config_path), failed.stderr)
 
     def test_incompatible_cli_argument_combinations(self):
         review_file = self.workspace / "review.json"

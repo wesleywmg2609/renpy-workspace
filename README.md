@@ -112,11 +112,26 @@ If you use a virtual environment, activate it or use its Python executable for t
     python -m scripts.workspace process ExampleGame --version 1.0
     python -m scripts.workspace status ExampleGame
 
-The version selector accepts detected version metadata or the exact path relative to original. When more than one release matches, choose the specific path from the versions command. Supply --source-language en, zh-CN, or zh-TW if the original language is known and automatic inference is inconclusive.
+The version selector accepts detected version metadata or the exact path relative to original. When more than one release matches, choose the specific path from the versions command. Use `--source-language` when a release needs a source language different from your workspace default.
+
+### Workspace configuration
+
+The CLI reads `config.json` next to the workspace source, even when invoked from another directory. Explicit CLI arguments override the file for that invocation. Missing keys or a missing file use the built-in defaults. Existing config files need no migration, and commands leave the file intact. Subcommand `--help` shows the effective defaults.
+
+| Setting | CLI override | Accepted values | Built-in fallback |
+|---|---|---|---|
+| `analysis.sourceLanguage` | `--source-language` | `en`, `zh-CN`, `zh-TW` | `en` |
+| `translation.targetLanguage` | `--target-language` | `zh-CN`, `zh-TW` | `zh-CN` |
+| `translation.mode` | `--mode` | `auto`, `export`, `convert`, `generate` | `auto` |
+| `handoff.examples` | `--examples` | Non-negative integer, where `0` omits examples | `5` |
+
+Source language applies to `analysis`, `translation`, `process`, and `update`. The translation target applies to `translation`, `process`, `update`, `handoff`, `status`, and translation validation. Mode applies to `translation`, `process`, and `update`. `analysis` is independent of translation settings. Keep game and release selection, file paths, line ranges, validation scope, and flags for a specific operation on the command line.
+
+See the [configuration example](templates/data/config.example.json) and [schema](schemas/config.schema.json).
 
 ### Output language and paths
 
-Set `language.preferred` in `config.json` to `en` (or `eng`) for English, `zh-CN` for Simplified Chinese, or `zh-TW` for Traditional Chinese. The workspace uses `language.fallback` when the preferred language is missing or unsupported. The fallback defaults to `en` and must be supported. Config files with the older `outputLanguage` setting still work.
+Set `language.preferred` in `config.json` to `en` (or `eng`) for English, `zh-CN` for Simplified Chinese, or `zh-TW` for Traditional Chinese. The workspace uses `language.fallback` when the preferred language is missing or unsupported. The fallback defaults to `en` and must be supported. The older `outputLanguage` setting accepts the same supported languages and is used when `language` is absent. Documentation language codes are case-insensitive.
 
 ```json
 {
@@ -193,7 +208,7 @@ This example shows a dialogue translation record.
 | Path | Contents |
 |---|---|
 | .agents/skills/ | Seven workflow skills for AI agents |
-| AGENTS.md and config.json | Permanent working rules and output language |
+| AGENTS.md and config.json | Workspace rules, CLI defaults, and output settings |
 | assets/ | One shared stylesheet and one shared script |
 | scripts/ | CLI, source discovery, extraction, parser, localization, schema checks, and orchestration |
 | templates/ and schemas/ | Rendering templates, schema-backed examples, and versioned schemas |
@@ -207,7 +222,7 @@ Git ignores game-specific files. An existing tracked file stays tracked after an
 
 #### Template layout
 
-Data examples live in `templates/data/context/` and `templates/data/translation/`. Each uses the artifact basename without a language suffix. Markdown and patch templates live in `templates/documentation/` and `templates/translation/`.
+The workspace configuration example is `templates/data/config.example.json`. Game artifact examples live in `templates/data/context/` and `templates/data/translation/` and use the artifact basename without a language suffix. Markdown and patch templates live in `templates/documentation/` and `templates/translation/`.
 
 Run the catalogue test suite with `node --test tests/catalogue.test.mjs` (Node.js 22 or newer). The Python suite also checks schema examples, fixture imports, and deployment isolation.
 

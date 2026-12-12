@@ -1,4 +1,14 @@
 {
+  "analysis": {
+    "sourceLanguage": "en"
+  },
+  "translation": {
+    "targetLanguage": "zh-CN",
+    "mode": "auto"
+  },
+  "handoff": {
+    "examples": 5
+  },
   "language": {
     "preferred": "zh-CN",
     "fallback": "en"

@@ -4,9 +4,8 @@ import json
 import sys
 
 from .analysis import analysis_path, read_analysis_cache
-from .common import (DEFAULT_SOURCE_LANGUAGE, DEFAULT_TARGET_LANGUAGE, DEFAULT_TRANSLATION_MODE,
-                     ROOT, SOURCE_LANGUAGES, TARGET_LANGUAGES, TRANSLATION_MODES, game_directory,
-                     game_lock, localized_target, output_language, read_json, template)
+from .common import (CLI_SETTINGS, ROOT, cli_default, game_directory, game_lock, load_config,
+                     localized_target, read_json, resolve_cli_defaults, template, valid_example_count)
 from .decompile import export_decompiled
 from .import_game import import_release
 from .source import attach_export, compare, discover, inventory, select
@@ -15,7 +14,28 @@ from .validation import SCOPES
 from .workflow import process, validate_outputs
 
 
-def _add_source_arguments(cmd):
+def _example_count(value):
+    try:
+        count = int(value)
+    except ValueError:
+        count = None
+    if not valid_example_count(count):
+        raise argparse.ArgumentTypeError("must be a non-negative integer")
+    return count
+
+
+def _add_configurable_argument(cmd, name, description, config):
+    default, origin = cli_default(name, config)
+    choices = CLI_SETTINGS[name][3]
+    cmd.add_argument(
+        "--" + name.replace("_", "-"),
+        choices=choices,
+        type=_example_count if name == "examples" else None,
+        help=f"{description} Default: {default} ({origin}).",
+    )
+
+
+def _add_source_arguments(cmd, config):
     cmd.add_argument(
         "game",
         help="Game directory name directly under games/.",
@@ -24,12 +44,7 @@ def _add_source_arguments(cmd):
         "--version",
         help="Release version metadata or path relative to original/. Automatically selected if only one release exists.",
     )
-    cmd.add_argument(
-        "--source-language",
-        choices=SOURCE_LANGUAGES,
-        default=DEFAULT_SOURCE_LANGUAGE,
-        help="Source script language (en, zh-CN, zh-TW). Default: en.",
-    )
+    _add_configurable_argument(cmd, "source_language", "Source script language.", config)
     cmd.add_argument(
         "--source-export",
         help="Game-relative path under context/source-exports/ for a trusted source export. Defaults to original readable scripts or a compatible recorded source export.",
@@ -37,18 +52,12 @@ def _add_source_arguments(cmd):
     return cmd
 
 
-def _add_translation_arguments(cmd):
-    cmd.add_argument(
-        "--target-language",
-        choices=TARGET_LANGUAGES,
-        default=DEFAULT_TARGET_LANGUAGE,
-        help="Target Chinese variant for translation outputs (zh-CN, zh-TW). Default: zh-CN.",
-    )
-    cmd.add_argument(
-        "--mode",
-        choices=TRANSLATION_MODES,
-        default=DEFAULT_TRANSLATION_MODE,
-        help="Translation workflow mode: auto (export target, convert opposite variant, or generate), export (package existing target localization), convert (OpenCC-convert opposite Chinese variant), or generate (build from reviewed translations). Default: auto.",
+def _add_translation_arguments(cmd, config):
+    _add_configurable_argument(cmd, "target_language", "Target Chinese variant for translation outputs.", config)
+    _add_configurable_argument(
+        cmd, "mode",
+        "Translation workflow mode. Auto selects export, OpenCC conversion, or generation from a review.",
+        config,
     )
     cmd.add_argument(
         "--translation-review",
@@ -58,12 +67,12 @@ def _add_translation_arguments(cmd):
     return cmd
 
 
-def arguments(argv=None):
+def arguments(argv=None, *, config=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
     analysis_cmd = commands.add_parser("analysis", help="Run source analysis and localization detection for a local game.")
-    _add_source_arguments(analysis_cmd)
+    _add_source_arguments(analysis_cmd, config)
 
     comparison = commands.add_parser("compare", help="Compare a candidate release with the recorded source inventory.")
     comparison.add_argument("game", help="Game directory name directly under games/.")
@@ -79,16 +88,13 @@ def arguments(argv=None):
 
     handoff = commands.add_parser("handoff", help="Export a read-only translation context pack for a scene.")
     handoff.add_argument("game", help="Game directory name directly under games/.")
-    handoff.add_argument(
-        "--target-language",
-        choices=TARGET_LANGUAGES,
-        default=DEFAULT_TARGET_LANGUAGE,
-        help="Target Chinese variant (zh-CN, zh-TW) for glossary, review checkpoint, and coverage. Default: zh-CN.",
+    _add_configurable_argument(
+        handoff, "target_language", "Target Chinese variant for glossary, review checkpoint, and coverage.", config,
     )
     handoff.add_argument("--file", dest="file_path", help="Script path relative to game/ (defaults to lastReviewedSource).")
     handoff.add_argument("--start", type=int, help="Start line number (inclusive).")
     handoff.add_argument("--end", type=int, help="End line number (inclusive).")
-    handoff.add_argument("--examples", type=int, default=5, help="Recent reviewed examples per speaker. Default: 5.")
+    _add_configurable_argument(handoff, "examples", "Recent reviewed examples per speaker.", config)
 
     importer = commands.add_parser("import", help="Import a local Ren'Py ZIP or extracted directory.")
     importer.add_argument("path", help="Absolute or relative path to the local release.")
@@ -99,36 +105,26 @@ def arguments(argv=None):
     commands.add_parser("list", help="List local game directories.")
 
     process_cmd = commands.add_parser("process", help="Run end-to-end analysis, translation, and validation for a local game.")
-    _add_source_arguments(process_cmd)
-    _add_translation_arguments(process_cmd)
+    _add_source_arguments(process_cmd, config)
+    _add_translation_arguments(process_cmd, config)
 
     status_cmd = commands.add_parser("status", help="Show processing and translation progress for a local game.")
     status_cmd.add_argument("game", help="Game directory name directly under games/.")
-    status_cmd.add_argument(
-        "--target-language",
-        choices=TARGET_LANGUAGES,
-        default=DEFAULT_TARGET_LANGUAGE,
-        help="Target Chinese variant (zh-CN, zh-TW) to inspect. Default: zh-CN.",
-    )
+    _add_configurable_argument(status_cmd, "target_language", "Target Chinese variant to inspect.", config)
 
     translation_cmd = commands.add_parser("translation", help="Run translation workflow for a local game.")
-    _add_source_arguments(translation_cmd)
-    _add_translation_arguments(translation_cmd)
+    _add_source_arguments(translation_cmd, config)
+    _add_translation_arguments(translation_cmd, config)
 
     update_cmd = commands.add_parser("update", help="Update analysis, translation, and changelog for a local game release.")
-    _add_source_arguments(update_cmd)
-    _add_translation_arguments(update_cmd)
+    _add_source_arguments(update_cmd, config)
+    _add_translation_arguments(update_cmd, config)
 
     validate = commands.add_parser("validate", help="Validate existing output without regenerating it.")
     validate.add_argument("game", help="Game directory name directly under games/.")
     validate.add_argument("scope", nargs="?", choices=("all", *SCOPES), default="all",
                           help="Validation scope (all, analysis, translation). Default: all.")
-    validate.add_argument(
-        "--target-language",
-        choices=TARGET_LANGUAGES,
-        default=DEFAULT_TARGET_LANGUAGE,
-        help="Target Chinese variant (zh-CN, zh-TW) for translation validation. Default: zh-CN.",
-    )
+    _add_configurable_argument(validate, "target_language", "Target Chinese variant for translation validation.", config)
 
     versions_cmd = commands.add_parser("versions", help="Show available local releases for a game.")
     versions_cmd.add_argument("game", help="Game directory name directly under games/.")
@@ -152,7 +148,10 @@ def local_games(root):
                   and not (path.is_symlink() or path.is_junction()))
 
 
-def run(options, root=ROOT):
+def run(options, root=ROOT, *, config=None):
+    if config is None:
+        config = load_config(root)
+    options = argparse.Namespace(**resolve_cli_defaults(vars(options), config))
     command = options.command
     if command == "import":
         return import_release(options.path, root=root, name=options.name,
@@ -162,7 +161,7 @@ def run(options, root=ROOT):
     if command == "versions":
         return [{key: value for key, value in entry.items() if key != "path"}
                 for entry in discover(game_directory(options.game, root))]
-    language = output_language(root)
+    language = config.documentation_language
     game = game_directory(options.game, root)
     if command == "compare":
         baseline_path = analysis_path(game)
@@ -199,10 +198,10 @@ def run(options, root=ROOT):
             progress["translationProgress"] = translation_status
         return progress
     with game_lock(game):
-        return run_game_command(command, options, game, language, root)
+        return run_game_command(command, options, game, language, root, config.translation_filename)
 
 
-def run_game_command(command, options, game, language, root):
+def run_game_command(command, options, game, language, root, translation_filename):
     if command == "validate":
         scopes = SCOPES if options.scope == "all" else (options.scope,)
         return validate_outputs(game, language, scopes, root, target_language=options.target_language)
@@ -217,25 +216,30 @@ def run_game_command(command, options, game, language, root):
         if prior.get("originalRoot") == entry["selection"]:
             exported = prior.get("sourceExport")
     entry = attach_export(game, entry, exported)
+    if command == "analysis":
+        return process(game, entry, language, command, source_language=options.source_language, root=root)
     return process(
         game, entry, language, command,
         source_language=options.source_language,
-        target_language=getattr(options, "target_language", DEFAULT_TARGET_LANGUAGE),
-        mode=getattr(options, "mode", DEFAULT_TRANSLATION_MODE),
-        translation_review=getattr(options, "translation_review", None),
+        target_language=options.target_language,
+        mode=options.mode,
+        translation_review=options.translation_review,
+        translation_filename=translation_filename,
         root=root,
     )
 
 
 def main(argv=None):
-    options = arguments(argv)
+    options = None
     try:
-        result = run(options)
+        config = load_config()
+        options = arguments(argv, config=config)
+        result = run(options, config=config)
     except ModuleNotFoundError as error:
         print(f"{error}. Install dependencies with python -m pip install -r requirements.txt.", file=sys.stderr)
         return 2
     except (ValueError, OSError, TypeError, KeyError) as error:
-        if options.command == "import":
+        if options is not None and options.command == "import":
             print(json.dumps({"source": options.path, "status": "failed", "errors": [str(error)]},
                              ensure_ascii=True, indent=2), file=sys.stderr)
         else:

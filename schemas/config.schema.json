@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ren'Py Workspace configuration",
+  "type": "object",
+  "$defs": {
+    "documentationLanguage": {
+      "type": "string",
+      "pattern": "^(?:[eE][nN][gG]?|[zZ][hH]-(?:[cC][nN]|[tT][wW]))$"
+    }
+  },
+  "properties": {
+    "analysis": {
+      "type": "object",
+      "properties": {
+        "sourceLanguage": { "enum": ["en", "zh-CN", "zh-TW"] }
+      }
+    },
+    "translation": {
+      "type": "object",
+      "properties": {
+        "targetLanguage": { "enum": ["zh-CN", "zh-TW"] },
+        "mode": { "enum": ["auto", "export", "convert", "generate"] }
+      }
+    },
+    "handoff": {
+      "type": "object",
+      "properties": {
+        "examples": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "language": {
+      "type": "object",
+      "properties": {
+        "preferred": { "type": "string", "pattern": "\\S" },
+        "fallback": { "$ref": "#/$defs/documentationLanguage" }
+      }
+    },
+    "outputLanguage": {
+      "description": "Legacy setting used when the language section is absent."
+    },
+    "translationFilename": {
+      "description": "A .rpy filename or a basename template with {game} and {language}.",
+      "type": "string",
+      "pattern": "\\S"
+    }
+  },
+  "if": { "not": { "required": ["language"] } },
+  "then": {
+    "properties": {
+      "outputLanguage": { "$ref": "#/$defs/documentationLanguage" }
+    }
+  }
+}

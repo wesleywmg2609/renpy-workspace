@@ -110,11 +110,26 @@
     python -m scripts.workspace process ExampleGame --version 1.0
     python -m scripts.workspace status ExampleGame
 
-`--version` 接受偵測到的版本號，也接受相對於 `original/` 的準確路徑。若有多個版本符合，請根據 `versions` 命令的輸出選擇具體路徑。如果已知遊戲原文語言，而自動偵測無法確認，可透過 `--source-language` 指定 `en`、`zh-CN` 或 `zh-TW`。
+`--version` 接受偵測到的版本號，也接受相對於 `original/` 的準確路徑。若有多個版本符合，請根據 `versions` 命令的輸出選擇具體路徑。若某個版本的原文語言與工作區預設值不同，可用 `--source-language` 覆寫。
+
+### 工作區設定
+
+命令列會讀取工作區原始碼旁的 `config.json`，從其他目錄呼叫時也使用同一份設定。明確提供的參數只覆寫本次命令的設定值，缺少設定檔或欄位時使用內建預設值。既有設定無須遷移，命令也不會改寫設定檔。透過子命令的 `--help` 可查看目前的預設值。
+
+| 設定 | 覆寫參數 | 支援的值 | 內建預設值 |
+|---|---|---|---|
+| `analysis.sourceLanguage` | `--source-language` | `en`、`zh-CN`、`zh-TW` | `en` |
+| `translation.targetLanguage` | `--target-language` | `zh-CN`、`zh-TW` | `zh-CN` |
+| `translation.mode` | `--mode` | `auto`、`export`、`convert`、`generate` | `auto` |
+| `handoff.examples` | `--examples` | 非負整數，`0` 表示省略範例 | `5` |
+
+原文語言適用於 `analysis`、`translation`、`process` 和 `update`。翻譯目標適用於 `translation`、`process`、`update`、`handoff`、`status` 及翻譯驗證。翻譯模式適用於 `translation`、`process` 和 `update`。`analysis` 獨立於翻譯設定。遊戲、版本、路徑、行號範圍、驗證範圍和單次操作的選項仍由命令列指定。
+
+可參閱[設定範例](templates/data/config.example.json)和[設定結構描述](schemas/config.schema.json)。
 
 ### 輸出語言和檔案路徑
 
-在 `config.json` 中將 `language.preferred` 設為 `en` 或 `eng`（英語）、`zh-CN`（簡體中文）或 `zh-TW`（繁體中文）。若未設定偏好語言，或該語言不受支援，工作區會使用 `language.fallback`。備用語言預設為 `en`，且必須是受支援的語言。舊版 `outputLanguage` 設定仍可使用。
+在 `config.json` 中將 `language.preferred` 設為 `en` 或 `eng`（英語）、`zh-CN`（簡體中文）或 `zh-TW`（繁體中文）。若未設定偏好語言，或該語言不受支援，工作區會使用 `language.fallback`。備用語言預設為 `en`，且必須是受支援的語言。未設定 `language` 時，工作區仍會讀取舊版 `outputLanguage`。文件語言代碼不區分大小寫。
 
 如要改用繁體中文，請將欄位設為以下值。
 
@@ -188,7 +203,7 @@
 | 路徑 | 內容 |
 |---|---|
 | `.agents/skills/` | 供 AI 助手使用的七項工作流程技能 |
-| `AGENTS.md` 和 `config.json` | 工作規則與輸出語言設定 |
+| `AGENTS.md` 和 `config.json` | 工作規則、命令列預設值與輸出設定 |
 | `assets/` | 共享樣式表和腳本 |
 | `scripts/` | 命令列工具、來源檔案查找與擷取、解析、在地化、架構驗證和流程協調 |
 | `templates/` 和 `schemas/` | 渲染範本、資料範例和帶版本的架構 |
@@ -202,7 +217,7 @@ Git 會忽略個別遊戲的檔案。加入忽略規則前已追蹤的檔案仍�
 
 #### 範本結構
 
-資料範例位於 `templates/data/context/` 和 `templates/data/translation/`，以去除語言後綴的產物名稱命名。文件和補丁範本位於 `templates/documentation/` 和 `templates/translation/`。
+工作區設定範例是 `templates/data/config.example.json`。遊戲產物的資料範例位於 `templates/data/context/` 和 `templates/data/translation/`，以去除語言後綴的產物名稱命名。文件和補丁範本位於 `templates/documentation/` 和 `templates/translation/`。
 
 使用 Node.js 22 或更新版本執行 `node --test tests/catalogue.test.mjs`。Python 測試也會檢查範例架構、匯入及部署檔案隔離。
 

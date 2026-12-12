@@ -2,11 +2,15 @@
 
 ## Source and checkpoints
 
+- Use the configured source language, target language, mode, and handoff example count unless the request needs a one-time CLI override. Inspect the subcommand's `--help` for the effective defaults.
+
 - Review the raw scene around each batch, including transitions, alternate branches, and replays. Match source text and dialogue IDs to verified current evidence. For unsupported dialogue, record the source location and missing evidence and continue with other entries.
 - After a parser fix, an unchanged source fingerprint can still accompany corrected dialogue text or recovered IDs. Run `python -m scripts.workspace validate GAME translation` after refreshing analysis to check an existing patch against the refreshed evidence.
 - Check for quoted dialogue visible in the source or in a user-provided screenshot that is absent from the static index. If a supported Ren'Py syntax variant caused a reproducible parser miss, fix the parser, add or extend a regression test, and invalidate the stale analysis cache. For example, a numeric transition call can contain whitespace before its opening parenthesis in `with Dissolve (.75)`. Rebuild analysis for the selected release and check previously reviewed scenes for the same pattern. Add the recovered lines once their IDs are verified and clear resolved entries from the private review.
 - Follow `show screen`, `call screen`, nested `use`, and inline display text before advancing `lastReviewedSource`. Patch generation checks marked literal display strings in directly named and nested screens reached through the checkpoint. Review dynamically chosen screens, dynamic text, and lettering in artwork manually. Record unresolved coverage and font issues in the private review.
 - When a verified missed line, choice, interface string, or overlay is found, inspect nearby entries for the same cause. Update the review, rebuild the patch, and validate it in the current run.
+- Follow named label calls through to their display statements. Literal single-token arguments are extracted when another call in the same script marks the same positional slot with `_()` or `__()`. The companion translates these arguments when the matching text token is rendered.
+- Review extracted fallback labels in the normal string table. Analysis can recover literal helper arguments that are shown when a translated branch does not match. The generated companion can send those labels and reversed dictionary keys through the normal Ren'Py lookup. It can also reuse a ratio unit when a screen and another display use the same prefix and value expressions.
 
 ## Fonts
 

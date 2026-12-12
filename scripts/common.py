@@ -5,6 +5,7 @@ import os
 import re
 import tempfile
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -17,6 +18,15 @@ DEFAULT_TARGET_LANGUAGE = "zh-CN"
 TRANSLATION_LANGUAGE = DEFAULT_TARGET_LANGUAGE
 TRANSLATION_MODES = ("auto", "export", "convert", "generate")
 DEFAULT_TRANSLATION_MODE = "auto"
+DEFAULT_HANDOFF_EXAMPLES = 5
+DEFAULT_DOCUMENTATION_LANGUAGE = "en"
+DEFAULT_TRANSLATION_FILENAME = "{game}_{language}.rpy"
+CLI_SETTINGS = {
+    "source_language": ("analysis", "sourceLanguage", DEFAULT_SOURCE_LANGUAGE, SOURCE_LANGUAGES),
+    "target_language": ("translation", "targetLanguage", DEFAULT_TARGET_LANGUAGE, TARGET_LANGUAGES),
+    "mode": ("translation", "mode", DEFAULT_TRANSLATION_MODE, TRANSLATION_MODES),
+    "examples": ("handoff", "examples", DEFAULT_HANDOFF_EXAMPLES, None),
+}
 TARGET_LANGUAGE_IDS = {"zh-CN": "schinese", "zh-TW": "tchinese"}
 OPPOSITE_CHINESE = {"zh-CN": "zh-TW", "zh-TW": "zh-CN"}
 TARGET_LANGUAGE_LABELS = {
@@ -27,6 +37,7 @@ TARGET_LANGUAGE_LABELS = {
 TARGET_LANGUAGE_NATIVE_NAMES = {"zh-CN": "简体中文", "zh-TW": "繁體中文"}
 SCHEMA_VERSION = "1.0.0"
 ARTIFACT_PATHS = {
+    "workspace-config": "config",
     "game-info": "context/game-info",
     "glossary": "context/glossary",
     "analysis-cache": "context/analysis-cache",
@@ -48,22 +59,78 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
+@dataclass(frozen=True)
+class WorkspaceConfig:
+    cli_defaults: dict
+    documentation_language: str
+    translation_filename: str
+
+
+def valid_example_count(value):
+    return type(value) is int and value >= 0
+
+
+def reject_json_constant(value):
+    raise ValueError(f"{value} is not a valid JSON value.")
+
+
 def load_config(root=ROOT):
     path = root / "config.json"
-    values = read_json(path) if path.is_file() else {}
+    try:
+        values = json.loads(path.read_text(encoding="utf-8-sig"), parse_constant=reject_json_constant)
+    except FileNotFoundError:
+        values = {}
+    except (ValueError, OSError) as error:
+        raise ValueError(f"Cannot read {path}: {error}") from error
     if not isinstance(values, dict):
         raise ValueError("config.json must contain a JSON object.")
-    return values
+
+    defaults = {}
+    for argument, (section, key, _, choices) in CLI_SETTINGS.items():
+        settings = values.get(section, {})
+        if not isinstance(settings, dict):
+            raise ValueError(f"config.json: {section} must be an object.")
+        if key not in settings:
+            continue
+        value = settings[key]
+        valid = value in choices if choices is not None else valid_example_count(value)
+        if not valid:
+            accepted = ", ".join(choices) if choices is not None else "a non-negative integer"
+            raise ValueError(f"config.json: {section}.{key} must be {accepted}. Got {value!r}.")
+        defaults[argument] = value
+
+    filename = values.get("translationFilename", DEFAULT_TRANSLATION_FILENAME)
+    if not isinstance(filename, str) or not filename.strip():
+        raise ValueError("config.json: translationFilename must be a filename or a filename pattern.")
+    return WorkspaceConfig(defaults, documentation_language(values), filename)
+
+
+def cli_default(argument, config=None):
+    """Return the effective default together with its origin for CLI help."""
+    section, key, fallback, _ = CLI_SETTINGS[argument]
+    if config is not None and argument in config.cli_defaults:
+        return config.cli_defaults[argument], f"config.json: {section}.{key}"
+    return fallback, f"built-in fallback, configurable via {section}.{key} in config.json"
+
+
+def resolve_cli_defaults(values, config):
+    return {
+        key: cli_default(key, config)[0] if value is None and key in CLI_SETTINGS else value
+        for key, value in values.items()
+    }
 
 
 def output_language(root=ROOT):
-    values = load_config(root)
+    return load_config(root).documentation_language
+
+
+def documentation_language(values):
     supported = {**LANGUAGES, "eng": "en"}
     if "language" in values:
         settings = values["language"]
         if not isinstance(settings, dict):
             raise ValueError("language must be an object.")
-        fallback = settings.get("fallback", "en")
+        fallback = settings.get("fallback", DEFAULT_DOCUMENTATION_LANGUAGE)
         if not isinstance(fallback, str) or fallback.lower() not in supported:
             raise ValueError(f"Unsupported language.fallback. Supported languages: {', '.join(LANGUAGES.values())}, eng.")
         preferred = settings.get("preferred", fallback)
@@ -71,7 +138,7 @@ def output_language(root=ROOT):
             raise ValueError("language.preferred must be a non-empty string.")
         return supported.get(preferred.lower(), supported[fallback.lower()])
 
-    language = values.get("outputLanguage", "en")
+    language = values.get("outputLanguage", DEFAULT_DOCUMENTATION_LANGUAGE)
     if not isinstance(language, str) or language.lower() not in supported:
         raise ValueError(f"Unsupported outputLanguage. Supported languages: {', '.join(LANGUAGES.values())}, eng.")
     return supported[language.lower()]

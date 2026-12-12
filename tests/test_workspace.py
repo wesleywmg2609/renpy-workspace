@@ -614,6 +614,60 @@ class FixtureWorkspace(unittest.TestCase):
                                   for p in translation.rglob("*") if p.is_file()})
         self.assertFalse((self.game / "walkthrough").exists())
 
+    def test_generate_ignores_legacy_authored_runtime_source(self):
+        from zipfile import ZipFile
+
+        directory = self.game / "translation"
+        directory.mkdir()
+        source = directory / "runtime.zh-cn.rpy"
+        source.write_text("# Legacy companion source\n", encoding="utf-8")
+        manifest_path = directory / "patch-manifest.zh-cn.json"
+
+        (self.original / "game/tl/schinese/story.rpy").unlink()
+        _, fingerprint = inventory(self.entry)
+        self.process(scope="translation", translation_review={
+            "sourceFingerprint": fingerprint, "strings": {"Answer the signal": "回应信号"},
+        })
+        manifest = read_json(manifest_path)
+        patch_file = self.game / manifest["path"]
+        name = f"{patch_file.stem}_runtime.rpy"
+        self.assertNotIn(name, manifest["companions"])
+        self.assertFalse(patch_file.with_name(name).exists())
+        with ZipFile(self.game / manifest["zipPath"]) as archive:
+            self.assertNotIn(f"game/tl/schinese/{name}", archive.namelist())
+            self.assertNotIn(name, archive.read("README.md").decode())
+
+    def test_generate_accepts_recovered_fallback_label_as_regular_string(self):
+        original = self.original / "game"
+        (original / "tl/schinese/story.rpy").unlink()
+        (original / "hud.rpy").write_text(
+            'screen notice(message):\n'
+            '    text message\n'
+            'init python:\n'
+            '    def show_stat(key):\n'
+            '        if key == "Losses":\n'
+            '            label = __("Lost matches")\n'
+            '        else:\n'
+            '            label = key\n'
+            '        renpy.show_screen("notice", label)\n',
+            encoding="utf-8",
+        )
+        (original / "stats.rpy").write_text(
+            'label stats:\n'
+            '    $ show_stat("Wins")\n'
+            '    return\n',
+            encoding="utf-8",
+        )
+        _, fingerprint = inventory(self.entry)
+        self.process(scope="translation", translation_review={
+            "sourceFingerprint": fingerprint, "strings": {"Wins": "胜场"},
+        })
+        evidence = read_json(analysis_path(self.game))
+        self.assertIn("Wins", evidence["scripts"]["stats.rpy"]["strings"])
+        manifest = read_json(self.game / "translation/patch-manifest.zh-cn.json")
+        self.assertEqual(manifest["strings"]["Wins"], "胜场")
+        self.assertIn('old "Wins"\n    new "胜场"', (self.game / manifest["path"]).read_text(encoding="utf-8"))
+
     def test_downstream_workflows_reuse_current_analysis(self):
         self.process(scope="analysis")
         context = self.game / "context"
@@ -1452,6 +1506,146 @@ label start:
         prefs.language = None
         namespace["StreamAdd"]("pm", "Mila", "Pvt only")
         self.assertEqual(seen, [("pm", "Mila", "仅限私密秀"), ("pm", "Mila", "Pvt only")])
+
+    def test_unwrapped_label_arguments_and_concatenated_tip_text(self):
+        import textwrap
+        import types
+        from scripts.translation import (
+            concatenated_tl_fragments, render_font_companion, unwrapped_show_text_strings,
+        )
+
+        sample = (
+            'label scene:\n'
+            '    call transition(__("Later..."), "internal") from return_a\n'
+            '    call transition("Two hours later...", "camera") from return_b\n'
+            '    call transition("") from return_c\n'
+            '    call unrelated("Unmarked") from return_d\n'
+            '    $ emit(__("{i}Paid ") + str(amount) + __(" coins!{/i}"))\n'
+        )
+        self.assertEqual(set(parse_source("story.rpy", sample)["strings"]), {
+            "Later...", "Two hours later...", "{i}Paid ", " coins!{/i}",
+        })
+        with tempfile.TemporaryDirectory() as directory:
+            game = Path(directory)
+            snap = game / "context" / "extracted-scripts" / "story.rpy"
+            snap.parent.mkdir(parents=True)
+            snap.write_text(sample, encoding="utf-8")
+            analysis = {"scripts": {"story.rpy": {}}}
+            overlays = unwrapped_show_text_strings(game, analysis)
+            prefixes, suffixes = concatenated_tl_fragments(game, analysis)
+
+        companion = render_font_companion(
+            "schinese", "font.otf", (), include_font_remap=False,
+            replace_text_exact=overlays, replace_text_tl_prefixes=prefixes, replace_text_tl_suffixes=suffixes,
+        )
+        translations = {
+            "Two hours later...": "两小时后……",
+            "{i}Paid ": "{i}已支付 ",
+            " coins!{/i}": " 枚金币！{/i}",
+        }
+        preferences = types.SimpleNamespace(language="schinese")
+        config = types.SimpleNamespace(replace_text=None, custom_text_tags={})
+        namespace = {
+            "_preferences": preferences,
+            "config": config,
+            "renpy": types.SimpleNamespace(translate_string=lambda value, _: translations.get(value, value)),
+        }
+        init_body = textwrap.dedent(companion.split("init 999 python:\n", 1)[1])
+        exec(compile(init_body, "<companion>", "exec"), namespace)
+        self.assertEqual(config.replace_text("Two hours later..."), "两小时后……")
+        self.assertEqual(config.replace_text("Paid 23 coins!"), "已支付 23 枚金币！")
+        preferences.language = None
+        self.assertEqual(config.replace_text("Paid 23 coins!"), "Paid 23 coins!")
+
+    def test_extracts_rendered_fallback_labels_across_scripts(self):
+        from scripts.renpy import displayed_fallback_evidence
+
+        sources = {
+            "hud.rpy": (
+                'screen notice(count, message):\n'
+                '    text "{size=20}[message!tq] = {/size}"\n'
+                'init python:\n'
+                '    def update_stat(character, key, count):\n'
+                '        if key == "Losses":\n'
+                '            label = __("Lost matches")\n'
+                '            unit = "matches"\n'
+                '        elif key == "Draws":\n'
+                '            label = _("Tied matches")\n'
+                '        else:\n'
+                '            label = key\n'
+                '        if persistent.show_stats:\n'
+                '            renpy.show_screen("notice", count, str(character + ": " + label))\n'
+                '    def update_hidden(key):\n'
+                '        if key == "Losses":\n'
+                '            label = __("Lost matches")\n'
+                '        else:\n'
+                '            label = key\n'
+                '        renpy.show_screen("notice", label, "Tally")\n'
+            ),
+            "story.rpy": (
+                'label start:\n'
+                '    $ update_stat("Mira", "Wins", 1) # displayed\n'
+                '    $ update_stat("Mira", "Losses", 1)\n'
+                '    $ update_stat("Mira", "Draws", 1)\n'
+                '    $ update_stat("Mira", dynamic_key, 1)\n'
+                '    $ update_hidden("InternalOnly")\n'
+            ),
+        }
+        strings, screens = displayed_fallback_evidence(sources)
+        self.assertEqual(strings, {"story.rpy": {"Wins"}})
+        self.assertEqual(screens, {("notice", 1, ": "): {"Wins"}})
+
+    def test_generated_companion_applies_source_derived_display_fixes(self):
+        import textwrap
+        from scripts.translation import progress_display_units, render_font_companion, translated_lookup_functions
+
+        source = {
+            "stream.rpy": (
+                'define actions = {\n'
+                '    __("Wave"): 3,\n'
+                '}\n'
+                'init python:\n'
+                '    def lookup(amount):\n'
+                '        by_amount = {price: label for label, price in actions.items()}\n'
+                '        return by_amount.get(amount)\n'
+                '    def message():\n'
+                '        emit("{b}Goal: " + goal + " " + str(done) + "/" + str(total) + "tk{/b}")\n'
+                'screen progress():\n'
+                '    text "{i}Goal: " + goal + " " + str(done) + "/" + str(total) + "{/i}" yalign 0.5\n'
+                '    text "{i}Score: " + goal + " " + str(done) + "/" + str(total) + "{/i}" yalign 0.5\n'
+            ),
+        }
+        lookups = translated_lookup_functions(source)
+        self.assertEqual(lookups, {"lookup": {"Wave"}})
+        units = progress_display_units(source)
+        self.assertEqual(units, [("Goal: ", "tk")])
+        companion = render_font_companion(
+            "schinese", "font.otf", (), include_font_remap=False,
+            screen_label_rules={"notice": [(1, ": ", ("Wins",))]},
+            lookup_labels=("Wave",),
+            replace_text_prefixes=("Goal: ",), progress_units=units,
+        )
+        translations = {"Wins": "胜场", "Wave": "挥手", "Goal: ": "目标："}
+        prefs = types.SimpleNamespace(language="schinese")
+        config = types.SimpleNamespace(replace_text=None, custom_text_tags={})
+        renpy = types.SimpleNamespace(
+            show_screen=lambda name, *args, **kwargs: (name, args, kwargs),
+            translate_string=lambda value, language: translations.get(value, value),
+        )
+        namespace = {"_preferences": prefs, "config": config, "renpy": renpy}
+        code = textwrap.dedent(companion.split("init 999 python:\n", 1)[1])
+        exec(compile(code, "<companion>", "exec"), namespace)
+        self.assertEqual(renpy.show_screen("notice", 7, "米拉: Wins", _tag="stat"),
+                         ("notice", (7, "米拉: 胜场"), {"_tag": "stat"}))
+        self.assertEqual(renpy.show_screen("other", 7, "米拉: Wins")[1][1], "米拉: Wins")
+        self.assertEqual(config.replace_text("(Wave)\n"), "(挥手)\n")
+        self.assertEqual(config.replace_text("Goal: Challenge 0/1250"), "目标：Challenge 0/1250tk")
+        self.assertEqual(config.replace_text("目标：Challenge 0/1250tk"), "目标：Challenge 0/1250tk")
+        self.assertEqual(config.replace_text("Score: Challenge 0/1250"), "Score: Challenge 0/1250")
+        prefs.language = None
+        self.assertEqual(renpy.show_screen("notice", 7, "Mira: Wins")[1][1], "Mira: Wins")
+        self.assertEqual(config.replace_text("(Wave)"), "(Wave)")
+        self.assertEqual(config.replace_text("Goal: Challenge 0/1250"), "Goal: Challenge 0/1250")
 
     def test_gitignore(self):
         files = ["games/Example/original/game/script.rpy", "games/Example/context/game-info.json",

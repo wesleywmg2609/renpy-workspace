@@ -1,6 +1,7 @@
 """Orchestrate independent stages and per-language checkpoints."""
 from .analysis import ensure_analysis, ensure_glossary, read_analysis_cache
-from .common import (DEFAULT_TARGET_LANGUAGE, DEFAULT_TRANSLATION_MODE, ROOT, backup_existing, localized,
+from .common import (DEFAULT_TARGET_LANGUAGE, DEFAULT_TRANSLATION_FILENAME, DEFAULT_TRANSLATION_MODE, ROOT,
+                     backup_existing, load_config, localized,
                      localized_target, normalize_source_language, normalize_target_language,
                      normalize_translation_mode, now, read_json, template, validate_json,
                      version_for_fingerprint, write_json)
@@ -20,7 +21,8 @@ def backup_review(path, game, language, workflow, info, prior_info):
 
 def generate_translation(game, info, evidence, language, review=None, root=ROOT, *,
                          target_language=DEFAULT_TARGET_LANGUAGE, mode=DEFAULT_TRANSLATION_MODE,
-                         workflow="translation", prior_info=None, entry=None):
+                         workflow="translation", prior_info=None, entry=None,
+                         translation_filename=DEFAULT_TRANSLATION_FILENAME):
     target_language = normalize_target_language(target_language)
     mode = normalize_translation_mode(mode)
     resolution = select_translation_mode(info["localization"], target_language, mode)
@@ -33,6 +35,7 @@ def generate_translation(game, info, evidence, language, review=None, root=ROOT,
         return create_patch(
             game, info, evidence, language, None, root,
             target_language=target_language, mode=mode, workflow=workflow, entry=entry,
+            translation_filename=translation_filename,
         )
 
     context = game / "context"
@@ -63,6 +66,7 @@ def generate_translation(game, info, evidence, language, review=None, root=ROOT,
     status, details = create_patch(
         game, info, evidence, language, merged, root,
         target_language=target_language, mode=mode, workflow=workflow, entry=entry,
+        translation_filename=translation_filename,
     )
     if status != "blocked" and merged and (merged != previous or not review_path.is_file()):
         backup_review(review_path, game, target_language, workflow, info, prior_info)
@@ -72,7 +76,7 @@ def generate_translation(game, info, evidence, language, review=None, root=ROOT,
 
 def process(game, entry, language, scope="process", *, source_language=None,
             target_language=DEFAULT_TARGET_LANGUAGE, mode=DEFAULT_TRANSLATION_MODE,
-            translation_review=None, root=ROOT):
+            translation_review=None, translation_filename=None, root=ROOT):
     if scope not in {*SCOPES, "process", "update"}:
         raise ValueError(f"Unknown processing scope: {scope}")
     source_language = normalize_source_language(source_language)
@@ -95,6 +99,9 @@ def process(game, entry, language, scope="process", *, source_language=None,
             result["status"] = "partial"
         return result
 
+    if translation_filename is None:
+        translation_filename = load_config(root).translation_filename
+
     if scope == "translation":
         info, evidence, changes, reused = ensure_analysis(
             game, entry, files, fingerprint, source_language, root, workflow="translation",
@@ -102,7 +109,7 @@ def process(game, entry, language, scope="process", *, source_language=None,
         status, details = generate_translation(
             game, info, evidence, language, translation_review, root,
             target_language=target_language, mode=mode, workflow="translation",
-            prior_info=prior_info, entry=entry,
+            prior_info=prior_info, entry=entry, translation_filename=translation_filename,
         )
         result = {
             "status": status,
@@ -183,7 +190,7 @@ def process(game, entry, language, scope="process", *, source_language=None,
         translation_status, translation_details = generate_translation(
             game, info, evidence, language, translation_review, root,
             target_language=target_language, mode=mode, workflow=scope,
-            prior_info=prior_info, entry=entry,
+            prior_info=prior_info, entry=entry, translation_filename=translation_filename,
         )
         progress["selectedMode"] = translation_details.get("selectedMode")
         translation_stage = progress["stages"][stage]

@@ -82,6 +82,177 @@ def block_end(rows, index):
     return next((j for j in range(index + 1, len(rows)) if rows[j][1] <= indent), len(rows))
 
 
+LABEL_CALL = re.compile(r"^call\s+(\w+)\s*(\(.*\))(?:\s+from\s+\w+)?$")
+
+
+def unwrapped_label_text(rows):
+    """Find literal call arguments whose slot is explicitly marked at another call site."""
+    marked = set()
+    raw = []
+    for _, _, line in rows:
+        if not (match := LABEL_CALL.fullmatch(line)):
+            continue
+        try:
+            call = ast.parse(match[1] + match[2], mode="eval").body
+        except SyntaxError:
+            continue
+        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name):
+            continue
+        for index, arg in enumerate(call.args):
+            slot = (call.func.id, index)
+            if (isinstance(arg, ast.Call) and isinstance(arg.func, ast.Name)
+                    and arg.func.id in {"_", "__"} and arg.args
+                    and isinstance(arg.args[0], ast.Constant) and isinstance(arg.args[0].value, str)
+                    and arg.args[0].value.strip()):
+                marked.add(slot)
+            elif isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                if not re.search(r"[{\[\n]", arg.value) and any(char.isalpha() for char in arg.value):
+                    raw.append((slot, arg.value))
+    return {value for slot, value in raw if slot in marked}
+
+
+SCREEN_PARAMETERS = re.compile(r"^screen\s+(\w+)\s*(\(.*\))\s*:$")
+TEXT_VALUE = re.compile(rf"^text\s+({STRING}|[A-Za-z_]\w*)(?=\s|:|$)")
+TEXT_PARAMETER = re.compile(r"(?<!\[)\[([A-Za-z_]\w*)(?:![^\]\n]+)?\]")
+
+
+def displayed_screen_parameters(rows):
+    """Identify screen parameters displayed directly by text or text interpolation."""
+    screens = {}
+    for index, (_, _, line) in enumerate(rows):
+        if not (match := SCREEN_PARAMETERS.fullmatch(line)):
+            continue
+        try:
+            args = ast.parse(f"def {match[1]}{match[2]}: pass").body[0].args
+        except SyntaxError:
+            continue
+        displayed = set()
+        for _, _, child in rows[index + 1:block_end(rows, index)]:
+            if value := TEXT_VALUE.match(child):
+                expression = value[1]
+                if expression.isidentifier():
+                    displayed.add(expression)
+                elif isinstance(text := literal(expression), str):
+                    displayed.update(TEXT_PARAMETER.findall(text))
+        screens[match[1]] = [
+            position for position, arg in enumerate(args.posonlyargs + args.args) if arg.arg in displayed
+        ]
+    return screens
+
+
+def fallback_label(branch):
+    """Match a lookup with translated branches and a raw default from the same key."""
+    parameter = label = None
+    matched = set()
+    while isinstance(branch, ast.If):
+        match branch.test, branch.body[0]:
+            case (ast.Compare(left=ast.Name(id=key), ops=[ast.Eq()], comparators=[ast.Constant(value=str(value))]),
+                  ast.Assign(targets=[ast.Name(id=name)],
+                             value=ast.Call(func=ast.Name(id=marker), args=[ast.Constant(value=str()), *_]))):
+                if marker not in {"_", "__"} or parameter not in {None, key} or label not in {None, name}:
+                    return None
+                parameter, label = key, name
+                matched.add(value)
+            case _:
+                return None
+        if len(branch.orelse) != 1:
+            return None
+        branch = branch.orelse[0]
+    match branch:
+        case ast.Assign(targets=[ast.Name(id=name)], value=ast.Name(id=key)) if (name, key) == (label, parameter):
+            return parameter, label, matched
+    return None
+
+
+def display_label_separator(expression, label):
+    """Find the separator immediately before a fallback label at the end of a value."""
+    match expression:
+        case ast.Name(id=name) if name == label:
+            return ""
+        case ast.BinOp(left=ast.BinOp(op=ast.Add(), right=ast.Constant(value=str(separator))),
+                       op=ast.Add(), right=ast.Name(id=name)) if name == label and separator:
+            return separator
+        case ast.Call(func=ast.Name(id="str"), args=[value], keywords=[]):
+            return display_label_separator(value, label)
+    return None
+
+
+def python_functions(rows, required_text):
+    """Read matching Python function blocks in a Ren'Py script without executing them."""
+    for index, (_, indent, line) in enumerate(rows):
+        if not line.startswith("def "):
+            continue
+        body = "\n".join(" " * (level - indent) + code for _, level, code in rows[index:block_end(rows, index)])
+        if required_text not in body:
+            continue
+        try:
+            yield ast.parse(body).body[0]
+        except SyntaxError:
+            continue
+
+
+def displayed_fallback_slots(rows, screens):
+    """Find positional helper arguments that reach a named screen as a fallback label."""
+    for function in python_functions(rows, "renpy.show_screen("):
+        parameters = [arg.arg for arg in function.args.posonlyargs + function.args.args]
+        for offset, statement in enumerate(function.body):
+            if not isinstance(statement, ast.If) or not (fallback := fallback_label(statement)):
+                continue
+            parameter, label, handled = fallback
+            subsequent = [node for item in function.body[offset + 1:] for node in ast.walk(item)]
+            if parameter not in parameters or any(
+                isinstance(node, ast.Name) and node.id == label and isinstance(node.ctx, ast.Store)
+                for node in subsequent
+            ):
+                continue
+            destinations = set()
+            for node in subsequent:
+                match node:
+                    case ast.Call(func=ast.Attribute(value=ast.Name(id="renpy"), attr="show_screen"),
+                                  args=[ast.Constant(value=str(screen)), *arguments]):
+                        for position in screens.get(screen, ()):
+                            if position < len(arguments):
+                                separator = display_label_separator(arguments[position], label)
+                                if separator is not None:
+                                    destinations.add((screen, position, separator))
+            if destinations:
+                yield function.name, parameters.index(parameter), handled, destinations
+
+
+def displayed_fallback_evidence(sources):
+    """Resolve literal fallback labels across original scripts using only static evidence."""
+    rows_by_source = {name: script_lines(text) for name, text in sources.items()}
+    screens = {}
+    for rows in rows_by_source.values():
+        screens.update(displayed_screen_parameters(rows))
+    slots = {}
+    for rows in rows_by_source.values():
+        for name, index, handled, destinations in displayed_fallback_slots(rows, screens):
+            slots.setdefault(name, {})[index] = handled, destinations
+    result = {}
+    screen_labels = {}
+    if not slots:
+        return result, screen_labels
+    for filename, rows in rows_by_source.items():
+        for _, _, line in rows:
+            if not (match := re.match(r"^\$\s*(\w+)\s*\(", line)) or match[1] not in slots:
+                continue
+            try:
+                call = ast.parse(line[1:].strip(), mode="eval").body
+            except SyntaxError:
+                continue
+            if not isinstance(call, ast.Call) or any(isinstance(arg, ast.Starred) for arg in call.args):
+                continue
+            for index, (handled, destinations) in slots[match[1]].items():
+                if index < len(call.args):
+                    match call.args[index]:
+                        case ast.Constant(value=str(value)) if value not in handled and any(c.isalpha() for c in value):
+                            result.setdefault(filename, set()).add(value)
+                            for destination in destinations:
+                                screen_labels.setdefault(destination, set()).add(value)
+    return result, screen_labels
+
+
 def parse_source(filename, text):
     result = {"choices": [], "dialogue": [], "characters": {}, "variables": {},
               "flow": [], "unresolved": [], "labels": [], "strings": [], "assignments": []}
@@ -101,6 +272,7 @@ def parse_source(filename, text):
     tagged_text = re.compile(r'("(?:\\.|[^"\\])*\{color=[^}]+\}(?:\\.|[^"\\])*")')
     strings = {value for _, _, line in rows for pattern in (translatable, input_prompt, screen_label, tagged_text)
                for match in pattern.finditer(line) if isinstance(value := literal(match[1]), str) and value}
+    strings.update(unwrapped_label_text(rows))
     for idx, (_, _, line) in enumerate(rows):
         for pattern in (concat_text, concat_suffix, show_text):
             if (match := pattern.match(line)) and isinstance(value := literal(match[1]), str):

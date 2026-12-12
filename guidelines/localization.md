@@ -54,6 +54,8 @@ Do not exaggerate character traits.
 
 ### Cross-model Translation Consistency
 
+Use the workspace defaults in `config.json` when the user leaves the source language, translation target, mode, or handoff example count unspecified. Use explicit CLI flags for one-time overrides. Documentation language is configured independently under `language`.
+
 After a parser fix, refresh analysis for the same release before validating an existing patch. Compare affected dialogue text and IDs against the refreshed evidence even if the source fingerprint is unchanged.
 
 - At the start of a translation session and before each new batch: (1) confirm the exact requested release and target language (`zh-CN` or `zh-TW`) and check that saved analysis matches that release and is current — reuse it if so across target languages (opening a new chat alone is not a reason to reanalyze); (2) if analysis is missing, stale, or for a different release, run `python -m scripts.workspace analysis GAME --version VERSION` first; (3) then run the read-only `python -m scripts.workspace handoff GAME --target-language LANG` (adding `--file PATH --start LINE --end LINE` when the next batch is known). Do not treat an older release's checkpoint, `translation/review.<lang>.json`, or patch manifest as current unless its `sourceFingerprint` matches the refreshed analysis. Use the matched review's `lastReviewedSource` and check for uncovered routes and replays associated with the next scene. This handoff works across models and providers.
@@ -119,6 +121,7 @@ Context determines appropriate wording.
 - Review translatable overlay text when reviewing its scene, including title cards, time skips, chapter and location labels, and on-screen notices. Follow the screen or text displayable to verify the exact source string.
 - Check the effective font and any style or inline font override for the translated overlay. Record layout and timing as pending until verified in-game.
 - Record overlays baked into images as separate localization gaps when the current patch has no editable text source.
+- For label-driven overlays, trace each argument to the display statement and compare marked and unmarked call sites. For assembled display text, follow literal keys through fallback branches to confirm which labels reach a screen. Review recovered labels as normal strings and verify the generated display lookup. Preserve the source data and test matching and nonmatching text.
 
 ### Technical Preservation
 

@@ -111,11 +111,26 @@
     python -m scripts.workspace process ExampleGame --version 1.0
     python -m scripts.workspace status ExampleGame
 
-`--version` 接受检测到的版本号，也接受相对于 `original/` 的准确路径。若有多个版本匹配，请根据 `versions` 命令的输出选择具体路径。如果已知游戏原文语言，而自动检测无法确认，可通过 `--source-language` 指定 `en`、`zh-CN` 或 `zh-TW`。
+`--version` 接受检测到的版本号，也接受相对于 `original/` 的准确路径。若有多个版本匹配，请根据 `versions` 命令的输出选择具体路径。若某个版本的原文语言与工作区默认值不同，可用 `--source-language` 覆盖。
+
+### 工作区配置
+
+命令行读取工作区源代码旁的 `config.json`，在其他目录调用时也使用同一份配置。显式参数只覆盖本次命令的配置值，缺少配置文件或配置项时使用内置默认值。旧配置无需迁移，命令也不会改写配置文件。通过子命令的 `--help` 可以查看当前默认值。
+
+| 配置项 | 覆盖参数 | 支持的值 | 内置默认值 |
+|---|---|---|---|
+| `analysis.sourceLanguage` | `--source-language` | `en`、`zh-CN`、`zh-TW` | `en` |
+| `translation.targetLanguage` | `--target-language` | `zh-CN`、`zh-TW` | `zh-CN` |
+| `translation.mode` | `--mode` | `auto`、`export`、`convert`、`generate` | `auto` |
+| `handoff.examples` | `--examples` | 非负整数，`0` 表示省略示例 | `5` |
+
+原文语言适用于 `analysis`、`translation`、`process` 和 `update`。翻译目标适用于 `translation`、`process`、`update`、`handoff`、`status` 和翻译验证。翻译模式适用于 `translation`、`process` 和 `update`。`analysis` 独立于翻译设置。游戏、版本、路径、行范围、验证范围及单次操作的开关仍由命令行指定。
+
+参见[配置示例](templates/data/config.example.json)和[配置架构](schemas/config.schema.json)。
 
 ### 输出语言和文件路径
 
-在 `config.json` 中将 `language.preferred` 设为 `en` 或 `eng`（英语）、`zh-CN`（简体中文）或 `zh-TW`（繁体中文）。首选语言未设置或不受支持时，工作区使用 `language.fallback`。备用语言默认为 `en`，且必须是受支持的语言。旧版 `outputLanguage` 设置仍可使用。
+在 `config.json` 中将 `language.preferred` 设为 `en` 或 `eng`（英语）、`zh-CN`（简体中文）或 `zh-TW`（繁体中文）。首选语言未设置或不受支持时，工作区使用 `language.fallback`。备用语言默认为 `en`，且必须是受支持的语言。未设置 `language` 时，工作区仍会读取旧版 `outputLanguage`。文档语言代码不区分大小写。
 
 ```json
 {
@@ -187,7 +202,7 @@
 | 路径 | 内容 |
 |---|---|
 | `.agents/skills/` | 供 AI 助手使用的七项工作流程技能 |
-| `AGENTS.md` 和 `config.json` | 工作规则与输出语言设置 |
+| `AGENTS.md` 和 `config.json` | 工作规则、命令行默认值和输出设置 |
 | `assets/` | 共享样式表和脚本 |
 | `scripts/` | 命令行工具、源文件查找与提取、解析、本地化、架构验证和流程协调 |
 | `templates/` 和 `schemas/` | 渲染模板、数据示例和带版本的架构 |
@@ -201,7 +216,7 @@ Git 会忽略具体游戏的文件。加入忽略规则前已跟踪的文件仍�
 
 #### 模板结构
 
-数据示例位于 `templates/data/context/` 和 `templates/data/translation/`，按去除语言后缀的产物名称命名。文档和补丁模板位于 `templates/documentation/` 和 `templates/translation/`。
+工作区配置示例是 `templates/data/config.example.json`。游戏产物的数据示例位于 `templates/data/context/` 和 `templates/data/translation/`，按去除语言后缀的产物名称命名。文档和补丁模板位于 `templates/documentation/` 和 `templates/translation/`。
 
 使用 Node.js 22 或更新版本运行 `node --test tests/catalogue.test.mjs`。Python 测试也检查示例架构、导入及部署文件隔离。
 

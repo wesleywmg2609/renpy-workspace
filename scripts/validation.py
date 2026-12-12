@@ -158,7 +158,7 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
             target = manifest["target"]
             if not isinstance(manifest["path"], str):
                 raise ValueError("Invalid managed translation patch path.")
-            path = patch_path(game, target, recorded=manifest["path"], root=root)
+            path = patch_path(game, target, recorded=manifest["path"])
             safe_target(path, game)
             script = path.read_text(encoding="utf-8")
             index = translation_index({str(path): script})[target]

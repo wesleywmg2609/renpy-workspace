@@ -8,11 +8,11 @@ from .common import (DEFAULT_TARGET_LANGUAGE, LANGUAGES, ROOT, atomic_write, bac
 from .compiled import recover_dialogue_ids
 from .extraction import readable_sources
 from .localization import detect, source_script, translation_index
-from .renpy import parse_source
+from .renpy import displayed_fallback_evidence, parse_source
 from .routes import trace_named_flow
 from .source import compare, walk
 
-ANALYSIS_CACHE_VERSION = 31
+ANALYSIS_CACHE_VERSION = 34
 
 
 def analysis_path(game):
@@ -160,6 +160,10 @@ def ensure_analysis(game, entry, files, fingerprint, source_language=None, root=
                 atomic_write(snapshot, text, game)
         if not parsed:
             raise ValueError("Found no readable base game scripts.")
+        base_sources = {name: source_texts[name] for name in parsed}
+        fallback_strings, _ = displayed_fallback_evidence(base_sources)
+        for name, strings in fallback_strings.items():
+            parsed[name]["strings"] = sorted(set(parsed[name]["strings"]) | strings)
         recovery = recover_dialogue_ids(parsed, compiled, source_digests)
         analysis = {"formatVersion": ANALYSIS_CACHE_VERSION, "sourceFingerprint": fingerprint, "inventory": files,
                     "scripts": parsed, "controlFlow": trace_named_flow(parsed),
