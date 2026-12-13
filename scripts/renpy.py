@@ -1,6 +1,8 @@
 """Static Ren'Py analysis. Unsupported syntax is carried forward as uncertainty."""
 import ast
+import io
 import re
+import tokenize
 from collections import Counter
 
 from .common import stable_id
@@ -80,6 +82,79 @@ def script_lines(text):
 def block_end(rows, index):
     indent = rows[index][1]
     return next((j for j in range(index + 1, len(rows)) if rows[j][1] <= indent), len(rows))
+
+
+REPLAY_ACTION = re.compile(
+    rf"^[ \t]*(?:action|\$|textbutton[ \t]+{STRING}[ \t]+action)[ \t]+"
+    r"(?=[^\n]*\bReplay\s*\(|\[\s*\n)", re.M,
+)
+PERSISTENT_DEFAULT = re.compile(
+    rf"^[ \t]*default[ \t]+persistent\.(\w+)[ \t]*=[ \t]*"
+    rf"(?:(?:_|__)\(\s*({STRING})\s*\)|({STRING}))[ \t]*(?:\#.*)?\r?$", re.M,
+)
+PERSISTENT_INPUT = re.compile(r"""\bVariableInputValue\(\s*["']persistent\.(\w+)["']""")
+MARKED_PRESET = re.compile(
+    rf"^[ \t]*\$\s*(\w+)\s*=\s*__?\(\s*({STRING})\s*\)[ \t]*(?:\#.*)?\r?$", re.M,
+)
+COMPARED_PRESET = re.compile(rf"^[ \t]*(?:if|elif)\s+(\w+)\s*==\s*({STRING})\s*:", re.M)
+
+
+def replay_name_values(sources):
+    """Find literal character names and editable replay defaults and presets."""
+    names = set()
+    aliases = {}
+    editable = {field for text in sources.values() for field in PERSISTENT_INPUT.findall(text)}
+    for text in sources.values():
+        if "Replay" not in text:
+            continue
+        for action in REPLAY_ACTION.finditer(text):
+            remaining = text[action.end():]
+            try:
+                tokens = tokenize.generate_tokens(io.StringIO(remaining).readline)
+                parts = []
+                for token in tokens:
+                    if token.type == tokenize.NEWLINE:
+                        break
+                    parts.append((token.type, token.string))
+                expression = ast.parse(tokenize.untokenize(parts).strip(), mode="eval").body
+            except (SyntaxError, tokenize.TokenError):
+                continue
+            for call in ast.walk(expression):
+                if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.func.id != "Replay":
+                    continue
+                for keyword in call.keywords:
+                    if keyword.arg != "scope" or not isinstance(keyword.value, ast.Dict):
+                        continue
+                    for key, character in zip(keyword.value.keys, keyword.value.values):
+                        match key, character:
+                            case (ast.Constant(value=str(alias)),
+                                  ast.Attribute(value=ast.Name(id="persistent"), attr=field)) if field in editable:
+                                names.add(field)
+                                aliases.setdefault(alias, set()).add(field)
+                        if not (isinstance(character, ast.Call) and isinstance(character.func, ast.Name)
+                                and character.func.id == "Character"):
+                            continue
+                        name = character.args[0] if character.args else next(
+                            (arg.value for arg in character.keywords if arg.arg == "name"), None,
+                        )
+                        match name:
+                            case ast.Attribute(value=ast.Name(id="persistent"), attr=field):
+                                names.add(field)
+    presets = {}
+    for text in sources.values():
+        for pattern in (MARKED_PRESET, COMPARED_PRESET):
+            for alias, value in pattern.findall(text):
+                if alias in aliases and isinstance(value := literal(value), str) and value.strip():
+                    for field in aliases[alias]:
+                        presets.setdefault(field, set()).add(value)
+    return {
+        filename: defaults for filename, text in sources.items()
+        if (defaults := {
+            (field, preset) for field, marked, raw in PERSISTENT_DEFAULT.findall(text)
+            if field in names and isinstance(default := literal(marked or raw), str) and default.strip()
+            for preset in {default} | presets.get(field, set())
+        })
+    }
 
 
 LABEL_CALL = re.compile(r"^call\s+(\w+)\s*(\(.*\))(?:\s+from\s+\w+)?$")

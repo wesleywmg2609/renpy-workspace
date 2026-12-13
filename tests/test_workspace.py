@@ -768,6 +768,68 @@ class FixtureWorkspace(unittest.TestCase):
         self.assertEqual(manifest["strings"]["Wins"], "胜场")
         self.assertIn('old "Wins"\n    new "胜场"', (self.game / manifest["path"]).read_text(encoding="utf-8"))
 
+    def test_generate_localizes_extracted_replay_name_defaults(self):
+        import textwrap
+
+        original = self.original / "game"
+        (original / "tl/schinese/story.rpy").unlink()
+        (original / "defaults.rpy").write_text(
+            'default persistent.hero_name = "Mark"\n'
+            'default persistent.friend_name = __("Mila")\n'
+            'default persistent.replay_title = "Master"\n'
+            'default persistent.user_name = "Mila"\n',
+            encoding="utf-8",
+            newline="\r\n",
+        )
+        (original / "gallery.rpy").write_text(
+            'screen gallery():\n'
+            '    textbutton "Replay" action Replay(\n'
+            '        "sample", scope={"hero": Character(persistent.hero_name),\n'
+            '                         "friend": Character(name=persistent.friend_name),\n'
+            '                         "nickname": persistent.replay_title, "user": persistent.user_name})\n'
+            '    input value VariableInputValue("persistent.replay_title")\n'
+            '    text "[persistent.friend_name] replay"\n'
+            'label story:\n'
+            '    $ nickname = __("Title prefix ") + hero_name\n'
+            '    if nickname == "Daddy":\n'
+            '        return\n',
+            encoding="utf-8",
+        )
+        _, fingerprint = inventory(self.entry)
+        self.process(scope="translation", translation_review={
+            "sourceFingerprint": fingerprint, "strings": {"Mark": "马克", "Mila": "米拉", "Master": "主人", "Daddy": "爸爸"},
+        })
+        evidence = read_json(analysis_path(self.game))
+        self.assertEqual(evidence["scripts"]["defaults.rpy"]["strings"], ["Daddy", "Mark", "Master", "Mila"])
+        manifest = read_json(self.game / "translation/patch-manifest.zh-cn.json")
+        self.assertEqual(manifest["strings"]["Mark"], "马克")
+        self.assertEqual(manifest["strings"]["Mila"], "米拉")
+        patch_path = self.game / manifest["path"]
+        companion = patch_path.with_name(f"{patch_path.stem}_fonts.rpy").read_text(encoding="utf-8")
+        code = re.split(r"\n(?=\S)", companion.split("init 999 python:\n", 1)[1], maxsplit=1)[0]
+        prefs = types.SimpleNamespace(language="schinese")
+        substitutions = types.SimpleNamespace(interpolate=lambda text, scope: text)
+        config = types.SimpleNamespace(font_name_map={}, always_shown_screens=[], replace_text=None, custom_text_tags={})
+        exec(textwrap.dedent(code), {
+            "renpy": types.SimpleNamespace(substitutions=substitutions),
+            "_preferences": prefs,
+            "config": config,
+            "FontGroup": lambda: types.SimpleNamespace(add=lambda *args: None),
+        })
+        values = types.SimpleNamespace(hero_name="Mark", friend_name="Mila", replay_title="Daddy", user_name="Mila")
+        scope = {"persistent": values}
+        gallery = "[persistent.hero_name] / {b}[persistent.friend_name]{/b} / [persistent.user_name]"
+        self.assertEqual(substitutions.interpolate(gallery, scope),
+                         "[persistent.hero_name!t] / {b}[persistent.friend_name!t]{/b} / [persistent.user_name]")
+        self.assertEqual(substitutions.interpolate("[[persistent.friend_name]", scope), "[[persistent.friend_name]")
+        self.assertEqual(substitutions.interpolate("[persistent.replay_title]", scope), "[persistent.replay_title!t]")
+        self.assertEqual(values.replay_title, "Daddy")
+        self.assertEqual(values.friend_name, "Mila")
+        values.friend_name = "Custom"
+        self.assertEqual(substitutions.interpolate("[persistent.friend_name]", scope), "[persistent.friend_name]")
+        prefs.language = None
+        self.assertEqual(substitutions.interpolate(gallery, scope), gallery)
+
     def test_downstream_workflows_reuse_current_analysis(self):
         self.process(scope="analysis")
         context = self.game / "context"
@@ -1750,6 +1812,36 @@ label start:
         self.assertEqual(renpy.show_screen("notice", 7, "Mira: Wins")[1][1], "Mira: Wins")
         self.assertEqual(config.replace_text("(Wave)"), "(Wave)")
         self.assertEqual(config.replace_text("Goal: Challenge 0/1250"), "Goal: Challenge 0/1250")
+
+    def test_generated_language_switcher_hides_when_preferences_are_covered(self):
+        import textwrap
+        from scripts.translation import render_font_companion
+
+        companion = render_font_companion(
+            "schinese", "font.otf", (), include_font_remap=False, include_language_switcher=True,
+        )
+        code = re.split(r"\n(?=\S)", companion.split("init 999 python:\n", 1)[1], maxsplit=1)[0]
+        prefs = types.SimpleNamespace(layer="screens", modal=False)
+        active = {}
+        renpy = types.SimpleNamespace(
+            get_screen=lambda name, **kwargs: active.get("menu" if name == "preferences" else name),
+            get_zorder_list=lambda layer: [(tag, 0) for tag in active],
+        )
+        namespace = {"renpy": renpy, "config": types.SimpleNamespace(always_shown_screens=[])}
+        exec(textwrap.dedent(code), namespace)
+        visible = namespace["_ws_show_language_switcher"]
+        self.assertFalse(visible())
+        active["menu"] = prefs
+        self.assertTrue(visible())
+        active["decorations"] = types.SimpleNamespace(modal=False)
+        self.assertTrue(visible())
+        active["gallery"] = types.SimpleNamespace(modal=True)
+        self.assertFalse(visible())
+        active["gallery_settings"] = types.SimpleNamespace(modal=True)
+        del active["gallery"]
+        self.assertFalse(visible())
+        del active["gallery_settings"]
+        self.assertTrue(visible())
 
     def test_gitignore(self):
         files = ["games/Example/original/game/script.rpy", "games/Example/context/game-info.json",

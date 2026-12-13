@@ -13,7 +13,7 @@ Use for source inventories, static script evidence, or existing localization che
 
 Check `source-exclusions.json` for exact file exclusions on the selected release. Read-only commands recognize legacy `test-patches.json` entries. Analysis migrates legacy entries automatically after verifying the backup.
 
-Analysis cache version 34 recognizes literal fallback labels from Python helpers together with the screen argument and separator needed to localize them. Analysis follows positional call arguments through translated branches with a raw fallback, then checks whether a named screen displays the fallback as text. Unresolved calls and dynamic screen names still need manual review. Rerun analysis for the selected release to refresh saved evidence even when the source fingerprint is unchanged.
+Analysis cache version 38 extracts literal persistent defaults used as Character names or editable string values in Replay scope dictionaries, including defaults without a translation marker. It also collects marked literal assignments and exact literal comparisons for the corresponding replay variables. Analysis follows positional call arguments through translated branches with a raw fallback and checks whether a named screen displays the fallback as text. Unresolved calls, computed replay names, and dynamic screen names still need manual review. Rerun analysis for the selected release to refresh saved evidence even when the source fingerprint is unchanged.
 
 The deliverable is analysis evidence and its static validation. Leave patch generation and semantic translation review to their own workflows.
 
