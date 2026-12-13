@@ -13,6 +13,8 @@
 - Follow named label calls through to their display statements. Literal single-token arguments are extracted when another call in the same script marks the same positional slot with `_()` or `__()`. The companion translates these arguments when the matching text token is rendered.
 - Review extracted fallback labels in the normal string table. Analysis can recover literal helper arguments that are shown when a translated branch does not match. The generated companion can send those labels and reversed dictionary keys through the normal Ren'Py lookup. It can also reuse a ratio unit when a screen and another display use the same prefix and value expressions.
 - Review extracted replay defaults and preset names as normal strings. When a persistent replay value matches a recognized name or title for that field, the generated companion routes its plain interpolation through Ren'Py's string lookup in the target language. Check gallery titles, name tags, and replay settings with default, preset, and custom values.
+- Editable replay text controls with a detected replay binding show an empty edit box while using their default. The inactive label shows the current default, and the generated companion resolves it again when a replay opens. Check an English-first language switch, an explicit custom value, and clearing the field to resume using the default.
+- Review literal suffixes attached to dynamic Character names as normal strings. Check the rendered nameplate after the game replaces the Character while preserving the original name comparisons and custom name values.
 
 ## Fonts
 

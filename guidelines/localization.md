@@ -111,6 +111,8 @@ Context determines appropriate wording.
 - Review the names and labels displayed above dialogue for every translated scene, including narrators, announcements, system messages, and alternate speaker labels. Use the same localized names in dialogue and related interface text.
 - Check every player-name input for a preset or fallback, including first names, surnames, full names, and nicknames. Localize the default consistently in the prompt and in the value the game uses for blank input. Verify the actual fallback separately when the source assigns it directly. Preserve player-entered names and the script's internal speaker identifiers.
 - Review literal replay names and presets in the normal string table. Check the gallery and replay settings with the exact default, a recognized preset, and a custom name. Keep saved replay values intact when displaying localized presets.
+- Use blank replay text inputs to indicate the current language default. Show the effective default in the inactive label and resolve it at replay launch. Check language switching and preserve explicit custom input.
+- Review literal suffixes used in dynamic speaker names in the normal string table. Verify the rendered nameplate and preserve the internal name used by speaker conditions.
 - Show a generated language switcher on Preferences while the page is accessible. Hide it when a modal screen such as the scene gallery covers Preferences.
 - Document intentional changes in forms of address caused by character development.
 - Reuse existing selected localization terminology when supplementing an existing translation.

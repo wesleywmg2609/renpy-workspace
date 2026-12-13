@@ -17,8 +17,8 @@ from .common import (DEFAULT_HANDOFF_EXAMPLES, DEFAULT_TARGET_LANGUAGE, DEFAULT_
 from .documents import document_text, messages, review_paths, saved_review
 from .localization import (VARIANTS, actual_chinese, convert_chinese_text, covered_dialogue,
                            localized_dialogue_block, select_translation_mode, translation_index)
-from .renpy import (STRING, block_end, displayed_fallback_evidence, literal, python_functions,
-                    replay_name_values, script_lines, unwrapped_label_text)
+from .renpy import (STRING, block_end, character_name_suffixes, displayed_fallback_evidence, literal, python_functions,
+                    replay_name_values, replay_text_defaults, script_lines, unwrapped_label_text)
 from .replays import check_reviewed_replays
 from .tracking import current_section, load_progress, save_progress, source_changed, stage_status
 
@@ -689,7 +689,8 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
                           translate_tooltip_actions=False,
                           translate_helper_calls=(),
                           screen_label_rules=(), lookup_labels=(), progress_units=(),
-                          default_input_rules=(), replay_names=(), common_strings=None):
+                          default_input_rules=(), replay_names=(), replay_defaults=(), speaker_suffixes=(),
+                          common_strings=None):
     font_list = ",\n        ".join(quote(font) for font in base_fonts)
     label = LANGUAGE_MENU_LABELS.get(target, target)
     has_toggle = include_font_remap or bool(thought_chars) or bool(retranslatable_list_vars)
@@ -793,6 +794,54 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
             "        return _ws_prev_input(_ws_prompt, _ws_default, *_ws_args, **_ws_kwargs)",
             "    renpy.input = _ws_input",
         ))
+    if replay_defaults:
+        lines.extend((
+            "",
+            f"    _ws_replay_rules = {replay_defaults!r}",
+            "    _ws_replay_fields = {field: default for _, field, default, _ in _ws_replay_rules}",
+            "    def _ws_has_replay_override(data, field, value):",
+            "        overrides = getattr(data, '_ws_custom_replay_names', None) or {}",
+            "        return field in overrides and overrides[field] == value",
+            "    def _ws_uses_replay_default(data, field, value):",
+            "        default = _ws_replay_fields[field]",
+            f"        return not _ws_has_replay_override(data, field, value) and value in (None, '', default, renpy.translate_string(default, {quote(target)}))",
+            "    for _ws_field, _ws_default in _ws_replay_fields.items():",
+            "        if _ws_uses_replay_default(persistent, _ws_field, getattr(persistent, _ws_field, None)):",
+            "            setattr(persistent, _ws_field, _ws_default)",
+            "    _ws_prev_replay_name_get = VariableInputValue.get_text",
+            "    _ws_prev_replay_name_set = VariableInputValue.set_text",
+            "    def _ws_replay_name_get(self):",
+            "        value = _ws_prev_replay_name_get(self)",
+            "        field = self.field.removeprefix('persistent.')",
+            "        if field != self.field and field in _ws_replay_fields and _ws_uses_replay_default(persistent, field, value):",
+            "            return ''",
+            "        return value",
+            "    def _ws_replay_name_set(self, value):",
+            "        field = self.field.removeprefix('persistent.')",
+            "        if field != self.field and field in _ws_replay_fields:",
+            "            overrides = dict(getattr(persistent, '_ws_custom_replay_names', None) or {})",
+            "            if value:",
+            "                overrides[field] = value",
+            "            else:",
+            "                overrides.pop(field, None)",
+            "                value = _ws_replay_fields[field]",
+            "            persistent._ws_custom_replay_names = overrides",
+            "        return _ws_prev_replay_name_set(self, value)",
+            "    VariableInputValue.get_text = _ws_replay_name_get",
+            "    VariableInputValue.set_text = _ws_replay_name_set",
+            "    _ws_prev_call_replay = renpy.call_replay",
+            "    def _ws_call_replay(label, scope={}):",
+            "        values = dict(scope)",
+            "        for key, field, default, is_character in _ws_replay_rules:",
+            "            value = getattr(persistent, field, None)",
+            "            current = scope.get(key)",
+            "            supplied = getattr(current, 'name', None) if is_character else current",
+            "            if key in scope and supplied == value and _ws_uses_replay_default(persistent, field, value):",
+            "                name = renpy.translate_string(default, _preferences.language)",
+            "                values[key] = current.copy(name=name) if is_character else name",
+            "        return _ws_prev_call_replay(label, values)",
+            "    renpy.call_replay = _ws_call_replay",
+        ))
     if replay_names:
         names = ", ".join(
             f"({quote(field)}, {quote(value)})" for field, value in replay_names
@@ -809,6 +858,10 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
             "                def translate_default(match):",
             "                    field = match[1]",
             "                    value = getattr(replay_values, field, None) if field else None",
+            *((
+                "                    if field in _ws_replay_fields and _ws_has_replay_override(replay_values, field, value):",
+                "                        return match[0]",
+            ) if replay_defaults else ()),
             "                    if isinstance(value, str) and (field, value) in _presets:",
             "                        return match[0][:-1] + '!t]'",
             "                    return match[0]",
@@ -924,7 +977,7 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
             '        config.always_shown_screens.append("_ws_language_switcher")',
         ))
     if (replace_text_prefixes or replace_text_suffixes or replace_text_exact
-            or replace_text_tl_prefixes or replace_text_tl_suffixes or lookup_labels or progress_units):
+            or replace_text_tl_prefixes or replace_text_tl_suffixes or lookup_labels or progress_units or speaker_suffixes):
         prefix_list = ", ".join(quote(prefix) for prefix in replace_text_prefixes)
         suffix_list = ", ".join(quote(suffix) for suffix in replace_text_suffixes)
         exact_list = ", ".join(quote(item) for item in replace_text_exact)
@@ -941,10 +994,17 @@ def render_font_companion(target, font_path, base_fonts, *, include_font_remap=T
             f"    _ws_exact_keys = {{{exact_list}}}" if replace_text_exact else "    _ws_exact_keys = set()",
             f"    _ws_lookup_labels = {lookup_labels!r}",
             f"    _ws_progress_units = {progress_units!r}",
+            f"    _ws_speaker_suffixes = {speaker_suffixes!r}",
             "    def _ws_replace_text(_ws_s):",
             "        if _ws_prev_replace_text is not None:",
             "            _ws_s = _ws_prev_replace_text(_ws_s)",
             f"        if _preferences.language == {quote(target)}:",
+            "            if _ws_speaker_suffixes:",
+            '                _ws_name = _ws_s.rstrip(" ")',
+            "                for _ws_speaker, _ws_suffix in _ws_speaker_suffixes:",
+            '                    if _ws_name.endswith(_ws_suffix) and _ws_name == getattr(globals().get(_ws_speaker), "name", None):',
+            f"                        _ws_forename = renpy.translate_string(_ws_name[:-len(_ws_suffix)], {quote(target)})",
+            f"                        return _ws_forename + renpy.translate_string(_ws_suffix, {quote(target)}) + _ws_s[len(_ws_name):]",
             "            if _ws_s in _ws_exact_keys:",
             f"                _ws_tr = renpy.translate_string(_ws_s, {quote(target)})",
             "                if _ws_tr != _ws_s:",
@@ -1089,6 +1149,8 @@ def ensure_chinese_font_companion(game, target, path, analysis, root, *, registe
     lookup_labels = ()
     progress_units = []
     replay_names = []
+    replay_defaults = []
+    speaker_suffixes = []
     if infer_dynamic_text:
         sources = {}
         for name in analysis.get("scripts", {}):
@@ -1106,13 +1168,18 @@ def ensure_chinese_font_companion(game, target, path, analysis, root, *, registe
                           if prefix in registered_strings]
         replay_names = sorted({(field, value) for values in replay_name_values(sources).values()
                                for field, value in values if value in registered_strings})
+        replay_defaults = [rule for rule in replay_text_defaults(sources) if rule[2] in registered_strings]
+        speaker_suffixes = sorted({(speaker, suffix) for text in sources.values()
+                                   for speaker, suffix in character_name_suffixes(script_lines(text))
+                                   if suffix in registered_strings})
     common_strings = {old: new for old, new in RENPY_COMMON_CHINESE_STRINGS.get(variant, {}).items()
                       if old not in registered_strings}
     if (not needs_bundled_font and not needs_switcher and not thought_chars and not list_vars
             and not prefix_keys and not suffix_keys and not tl_prefix_map and not tl_suffix_map
             and not exact_keys and not wrapped_choices and not unwrapped_tooltips
             and not helper_call_slots and not input_rules and not common_strings
-            and not screen_labels and not lookup_labels and not progress_units and not replay_names):
+            and not screen_labels and not lookup_labels and not progress_units and not replay_names
+            and not replay_defaults and not speaker_suffixes):
         return []
     companions = [companion_script.name]
     if needs_bundled_font:
@@ -1153,6 +1220,8 @@ def ensure_chinese_font_companion(game, target, path, analysis, root, *, registe
         progress_units=progress_units,
         default_input_rules=input_rules,
         replay_names=replay_names,
+        replay_defaults=replay_defaults,
+        speaker_suffixes=speaker_suffixes,
         common_strings=common_strings,
     )
     if not companion_script.is_file() or companion_script.read_text(encoding="utf-8") != script_text:

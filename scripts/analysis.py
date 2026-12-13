@@ -13,7 +13,7 @@ from .routes import trace_named_flow
 from .source import compare, source_signature, walk
 from .tracking import LEGACY_GAME_STATUS, load_progress, save_progress
 
-ANALYSIS_CACHE_VERSION = 38
+ANALYSIS_CACHE_VERSION = 39
 
 
 def analysis_path(game):

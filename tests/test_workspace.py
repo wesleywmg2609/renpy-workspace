@@ -810,13 +810,17 @@ class FixtureWorkspace(unittest.TestCase):
         prefs = types.SimpleNamespace(language="schinese")
         substitutions = types.SimpleNamespace(interpolate=lambda text, scope: text)
         config = types.SimpleNamespace(font_name_map={}, always_shown_screens=[], replace_text=None, custom_text_tags={})
+        values = types.SimpleNamespace(hero_name="Mark", friend_name="Mila", replay_title="Daddy", user_name="Mila")
+        input_value = type("Input", (), {"get_text": lambda self: "", "set_text": lambda self, value: None})
         exec(textwrap.dedent(code), {
-            "renpy": types.SimpleNamespace(substitutions=substitutions),
+            "renpy": types.SimpleNamespace(substitutions=substitutions, translate_string=lambda value, lang: value,
+                                            call_replay=lambda label, scope: scope),
             "_preferences": prefs,
             "config": config,
+            "persistent": values,
+            "VariableInputValue": input_value,
             "FontGroup": lambda: types.SimpleNamespace(add=lambda *args: None),
         })
-        values = types.SimpleNamespace(hero_name="Mark", friend_name="Mila", replay_title="Daddy", user_name="Mila")
         scope = {"persistent": values}
         gallery = "[persistent.hero_name] / {b}[persistent.friend_name]{/b} / [persistent.user_name]"
         self.assertEqual(substitutions.interpolate(gallery, scope),
@@ -1763,6 +1767,7 @@ label start:
 
     def test_generated_companion_applies_source_derived_display_fixes(self):
         import textwrap
+        from scripts.renpy import character_name_suffixes, script_lines
         from scripts.translation import progress_display_units, render_font_companion, translated_lookup_functions
 
         source = {
@@ -1785,20 +1790,25 @@ label start:
         self.assertEqual(lookups, {"lookup": {"Wave"}})
         units = progress_display_units(source)
         self.assertEqual(units, [("Goal: ", "tk")])
+        story = 'label start:\n    $ Inner = Character(person.name + "\'s Thoughts")\n'
+        self.assertIn("'s Thoughts", parse_source("story.rpy", story)["strings"])
+        suffixes = sorted(character_name_suffixes(script_lines(story)))
         companion = render_font_companion(
             "schinese", "font.otf", (), include_font_remap=False,
             screen_label_rules={"notice": [(1, ": ", ("Wins",))]},
             lookup_labels=("Wave",),
             replace_text_prefixes=("Goal: ",), progress_units=units,
+            speaker_suffixes=suffixes,
         )
-        translations = {"Wins": "胜场", "Wave": "挥手", "Goal: ": "目标："}
+        translations = {"Wins": "胜场", "Wave": "挥手", "Goal: ": "目标：", "Mira": "米拉", "'s Thoughts": "的内心"}
         prefs = types.SimpleNamespace(language="schinese")
         config = types.SimpleNamespace(replace_text=None, custom_text_tags={})
         renpy = types.SimpleNamespace(
             show_screen=lambda name, *args, **kwargs: (name, args, kwargs),
             translate_string=lambda value, language: translations.get(value, value),
         )
-        namespace = {"_preferences": prefs, "config": config, "renpy": renpy}
+        inner = types.SimpleNamespace(name="Mira's Thoughts")
+        namespace = {"_preferences": prefs, "config": config, "renpy": renpy, "Inner": inner}
         code = textwrap.dedent(companion.split("init 999 python:\n", 1)[1])
         exec(compile(code, "<companion>", "exec"), namespace)
         self.assertEqual(renpy.show_screen("notice", 7, "米拉: Wins", _tag="stat"),
@@ -1808,7 +1818,12 @@ label start:
         self.assertEqual(config.replace_text("Goal: Challenge 0/1250"), "目标：Challenge 0/1250tk")
         self.assertEqual(config.replace_text("目标：Challenge 0/1250tk"), "目标：Challenge 0/1250tk")
         self.assertEqual(config.replace_text("Score: Challenge 0/1250"), "Score: Challenge 0/1250")
+        self.assertEqual(config.replace_text("Mira's Thoughts "), "米拉的内心 ")
+        self.assertEqual(config.replace_text("Other's Thoughts"), "Other's Thoughts")
+        inner.name = "自定名's Thoughts"
+        self.assertEqual(config.replace_text(inner.name), "自定名的内心")
         prefs.language = None
+        self.assertEqual(config.replace_text(inner.name), "自定名's Thoughts")
         self.assertEqual(renpy.show_screen("notice", 7, "Mira: Wins")[1][1], "Mira: Wins")
         self.assertEqual(config.replace_text("(Wave)"), "(Wave)")
         self.assertEqual(config.replace_text("Goal: Challenge 0/1250"), "Goal: Challenge 0/1250")
@@ -1842,6 +1857,93 @@ label start:
         self.assertFalse(visible())
         del active["gallery_settings"]
         self.assertTrue(visible())
+
+    def test_replay_text_inputs_use_the_current_language_until_edited(self):
+        import textwrap
+        from scripts.renpy import replay_text_defaults
+        from scripts.translation import render_font_companion
+
+        source = {"gallery.rpy": (
+            'default persistent.Player = __("Mark")\n'
+            'default persistent.Nick = __("Marky")\n'
+            'default persistent.Title = __("Master")\n'
+            'default persistent.Unrelated = "Keep me"\n'
+            'screen options():\n'
+            '    vbox:\n'
+            '        text __("{u}Player name:{/u}")\n'
+            '        input value VariableInputValue("persistent.Player")\n'
+            '    vbox:\n'
+            '        text __("{u}Player nickname:{/u}")\n'
+            '        input value VariableInputValue("persistent.Nick")\n'
+            '        input value VariableInputValue("persistent.Title")\n'
+            '        input value VariableInputValue("persistent.Unrelated")\n'
+            'screen gallery():\n'
+            '    button:\n'
+            '        action Replay("scene", scope={"MC": Character(persistent.Player), "MCNick": persistent.Nick, "title": persistent.Title})\n'
+        )}
+        rules = replay_text_defaults(source)
+        self.assertEqual(rules, [("MC", "Player", "Mark", True), ("MCNick", "Nick", "Marky", False),
+                                 ("title", "Title", "Master", False)])
+        companion = render_font_companion(
+            "schinese", "font.otf", (), include_font_remap=False,
+            replay_names=[("Player", "Mark"), ("Nick", "Marky"), ("Title", "Master"), ("Title", "Daddy")],
+            replay_defaults=rules,
+        )
+        code = textwrap.dedent(companion.split("init 999 python:\n", 1)[1])
+        data = types.SimpleNamespace(Player="Mark", Nick="Marky", Title="Master")
+        prefs = types.SimpleNamespace(language=None)
+
+        class Input:
+            def __init__(self, field="Nick"):
+                self.field = "persistent." + field
+
+            def get_text(self):
+                return getattr(data, self.field.split(".")[1])
+
+            def set_text(self, value):
+                setattr(data, self.field.split(".")[1], value)
+
+        def character(name):
+            return types.SimpleNamespace(name=name, copy=character)
+
+        substitutions = types.SimpleNamespace(interpolate=lambda text, scope: text)
+        translations = {"Mark": "马克", "Marky": "马克", "Master": "主人", "Daddy": "爹地"}
+        renpy = types.SimpleNamespace(
+            substitutions=substitutions,
+            call_replay=lambda label, scope: scope,
+            translate_string=lambda value, lang: translations.get(value, value) if lang == "schinese" else value,
+        )
+        exec(code, {"persistent": data, "renpy": renpy, "VariableInputValue": Input, "_preferences": prefs})
+
+        def replay():
+            return renpy.call_replay("scene", {"MC": character(data.Player), "MCNick": data.Nick, "title": data.Title})
+
+        self.assertEqual(Input().get_text(), "")
+        self.assertEqual(replay()["MCNick"], "Marky")
+        prefs.language = "schinese"
+        self.assertEqual(Input().get_text(), "")
+        self.assertEqual(replay()["MC"].name, "马克")
+        self.assertEqual(replay()["MCNick"], "马克")
+        self.assertEqual(Input("Title").get_text(), "")
+        self.assertEqual(replay()["title"], "主人")
+        data.Title = "Daddy"
+        self.assertEqual(substitutions.interpolate("[persistent.Title]", {"persistent": data}), "[persistent.Title!t]")
+        Input("Title").set_text("Daddy")
+        self.assertEqual(substitutions.interpolate("[persistent.Title]", {"persistent": data}), "[persistent.Title]")
+        self.assertEqual(replay()["title"], "Daddy")
+        Input("Title").set_text("")
+        self.assertEqual(replay()["title"], "主人")
+        self.assertEqual(substitutions.interpolate("[persistent.Nick]", {"persistent": data}), "[persistent.Nick!t]")
+        Input().set_text("Marky")
+        self.assertEqual(Input().get_text(), "Marky")
+        self.assertEqual(replay()["MCNick"], "Marky")
+        self.assertEqual(substitutions.interpolate("[persistent.Nick]", {"persistent": data}), "[persistent.Nick]")
+        Input().set_text("马克")
+        prefs.language = None
+        self.assertEqual(replay()["MCNick"], "马克")
+        Input().set_text("")
+        self.assertEqual(Input().get_text(), "")
+        self.assertEqual(replay()["MCNick"], "Marky")
 
     def test_gitignore(self):
         files = ["games/Example/original/game/script.rpy", "games/Example/context/game-info.json",

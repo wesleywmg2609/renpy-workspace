@@ -99,11 +99,9 @@ MARKED_PRESET = re.compile(
 COMPARED_PRESET = re.compile(rf"^[ \t]*(?:if|elif)\s+(\w+)\s*==\s*({STRING})\s*:", re.M)
 
 
-def replay_name_values(sources):
-    """Find literal character names and editable replay defaults and presets."""
-    names = set()
-    aliases = {}
-    editable = {field for text in sources.values() for field in PERSISTENT_INPUT.findall(text)}
+def replay_scope_fields(sources):
+    """Find scope keys supplied from persistent values or named Characters."""
+    fields = set()
     for text in sources.values():
         if "Replay" not in text:
             continue
@@ -127,19 +125,30 @@ def replay_name_values(sources):
                         continue
                     for key, character in zip(keyword.value.keys, keyword.value.values):
                         match key, character:
-                            case (ast.Constant(value=str(alias)),
-                                  ast.Attribute(value=ast.Name(id="persistent"), attr=field)) if field in editable:
-                                names.add(field)
-                                aliases.setdefault(alias, set()).add(field)
+                            case (ast.Constant(value=str(alias)), ast.Attribute(value=ast.Name(id="persistent"), attr=field)):
+                                fields.add((alias, field, False))
                         if not (isinstance(character, ast.Call) and isinstance(character.func, ast.Name)
                                 and character.func.id == "Character"):
                             continue
                         name = character.args[0] if character.args else next(
                             (arg.value for arg in character.keywords if arg.arg == "name"), None,
                         )
-                        match name:
-                            case ast.Attribute(value=ast.Name(id="persistent"), attr=field):
-                                names.add(field)
+                        match key, name:
+                            case (ast.Constant(value=str(alias)), ast.Attribute(value=ast.Name(id="persistent"), attr=field)):
+                                fields.add((alias, field, True))
+    return fields
+
+
+def replay_name_values(sources):
+    """Find literal character names and editable replay defaults and presets."""
+    editable = {field for text in sources.values() for field in PERSISTENT_INPUT.findall(text)}
+    names = set()
+    aliases = {}
+    for alias, field, is_character in replay_scope_fields(sources):
+        if is_character or field in editable:
+            names.add(field)
+        if not is_character and field in editable:
+            aliases.setdefault(alias, set()).add(field)
     presets = {}
     for text in sources.values():
         for pattern in (MARKED_PRESET, COMPARED_PRESET):
@@ -157,7 +166,41 @@ def replay_name_values(sources):
     }
 
 
+def replay_text_defaults(sources):
+    """Pair editable replay text fields with their literal defaults and scope keys."""
+    inputs = {field for text in sources.values() for field in PERSISTENT_INPUT.findall(text)}
+    defaults = {}
+    for text in sources.values():
+        for field, marked, raw in PERSISTENT_DEFAULT.findall(text):
+            if isinstance(value := literal(marked or raw), str) and value:
+                defaults.setdefault(field, set()).add(value)
+    rules = []
+    for alias, field, is_character in sorted(replay_scope_fields(sources)):
+        if field in inputs and len(values := defaults.get(field, ())) == 1:
+            rules.append((alias, field, next(iter(values)), is_character))
+    return rules
+
+
 LABEL_CALL = re.compile(r"^call\s+(\w+)\s*(\(.*\))(?:\s+from\s+\w+)?$")
+CHARACTER_ASSIGNMENT = re.compile(r"^(?:\$|define)\s+(\w+)\s*=\s*(Character\(.*)$")
+
+
+def character_name_suffixes(rows):
+    """Find literal suffixes appended to dynamic speaker names."""
+    suffixes = set()
+    for _, _, line in rows:
+        if not (assignment := CHARACTER_ASSIGNMENT.match(line)):
+            continue
+        try:
+            call = ast.parse(assignment[2], mode="eval").body
+        except SyntaxError:
+            continue
+        match call:
+            case ast.Call(args=[ast.BinOp(left=ast.Name() | ast.Attribute(), op=ast.Add(),
+                                         right=ast.Constant(value=str(suffix))), *_]):
+                if any(char.isalpha() for char in suffix):
+                    suffixes.add((assignment[1], suffix))
+    return suffixes
 
 
 def unwrapped_label_text(rows):
@@ -348,6 +391,7 @@ def parse_source(filename, text):
     strings = {value for _, _, line in rows for pattern in (translatable, input_prompt, screen_label, tagged_text)
                for match in pattern.finditer(line) if isinstance(value := literal(match[1]), str) and value}
     strings.update(unwrapped_label_text(rows))
+    strings.update(suffix for _, suffix in character_name_suffixes(rows))
     for idx, (_, _, line) in enumerate(rows):
         for pattern in (concat_text, concat_suffix, show_text):
             if (match := pattern.match(line)) and isinstance(value := literal(match[1]), str):
