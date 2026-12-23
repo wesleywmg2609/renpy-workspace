@@ -1,7 +1,7 @@
 """Localized document templates and labels."""
 import re
 
-from .common import DEFAULT_TARGET_LANGUAGE, ROOT, localized, read_json, atomic_write
+from .common import DEFAULT_TARGET_LANGUAGE, ROOT, localized, read_json
 
 PLACEHOLDER = re.compile(r"\{\{([A-Z][A-Z_0-9]*)\}\}")
 
@@ -18,10 +18,6 @@ def document_text(name, language, values, root=ROOT):
         text = "\n".join(labels.get(line, line) for line in text.splitlines()) + "\n"
     empty = messages(language, root)["unverified"]
     return PLACEHOLDER.sub(lambda match: str(values.get(match[1], empty)), text)
-
-
-def write_document(path, name, language, values, base, root=ROOT):
-    atomic_write(path, document_text(name, language, values, root), base)
 
 
 def cell(value):

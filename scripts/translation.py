@@ -207,10 +207,6 @@ def reviewed_dialogue(analysis, review, lookup=None):
         yield identity, list(zip(matched, translated, strict=True))
 
 
-def registered_dialogue(identity, statements, existing):
-    return identity in existing or any(item.get("compiledAlternate") in existing for item, _ in statements)
-
-
 def translated_speaker(speaker, strings):
     if speaker and speaker[0] in {'"', "'"}:
         speaker_text = literal(speaker)

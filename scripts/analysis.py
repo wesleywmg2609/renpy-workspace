@@ -212,9 +212,3 @@ def ensure_analysis(game, entry, files, fingerprint, source_language=None, root=
     if not reused:
         pending_path(game).unlink()
     return info, analysis, changed, reused
-
-
-def valid_ref(ref, analysis):
-    return (isinstance(ref, dict) and ref.get("file") in analysis["scripts"]
-            and type(ref.get("line")) is int and 1 <= ref["line"] <= analysis["lineCounts"][ref["file"]]
-            and ("label" not in ref or isinstance(ref["label"], (str, type(None)))))

@@ -120,10 +120,6 @@ def resolve_cli_defaults(values, config):
     }
 
 
-def output_language(root=ROOT):
-    return load_config(root).documentation_language
-
-
 def documentation_language(values):
     supported = {**LANGUAGES, "eng": "en"}
     if "language" in values:

@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts.analysis import ANALYSIS_CACHE_VERSION, analysis_path
-from scripts.common import ARTIFACT_PATHS, ROOT, backup_existing, digest, game_lock, output_language, read_json, safe_target, stable_id, template, validate_json
+from scripts.common import ARTIFACT_PATHS, ROOT, backup_existing, digest, game_lock, load_config, read_json, safe_target, stable_id, template, validate_json
 from scripts.compiled import HEADER
 from scripts.extraction import archive_scripts
 from scripts.localization import detect, localized_dialogue_block, translation_index
@@ -91,11 +91,11 @@ class FixtureWorkspace(unittest.TestCase):
 
     def test_english_default_and_invalid_config(self):
         path = self.workspace / "config.json"
-        self.assertEqual(output_language(self.workspace), "en")
+        self.assertEqual(load_config(self.workspace).documentation_language, "en")
         path.write_text("{}", encoding="utf-8")
-        self.assertEqual(output_language(self.workspace), "en")
+        self.assertEqual(load_config(self.workspace).documentation_language, "en")
         path.write_text('{"outputLanguage":"ZH-cn"}', encoding="utf-8")
-        self.assertEqual(output_language(self.workspace), "zh-CN")
+        self.assertEqual(load_config(self.workspace).documentation_language, "zh-CN")
         path.write_text('{"outputLanguage":"../../zh"}', encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "Unsupported outputLanguage"):
             run(arguments(["analysis", self.game.name]), self.workspace)
@@ -112,7 +112,7 @@ class FixtureWorkspace(unittest.TestCase):
                 path.write_text(json.dumps({"language": {
                     "preferred": preferred, "fallback": fallback, "preserveOriginalText": True,
                 }}), encoding="utf-8")
-                self.assertEqual(output_language(self.workspace), expected)
+                self.assertEqual(load_config(self.workspace).documentation_language, expected)
 
     def test_process_export_resume_and_legacy_checkpoint(self):
         before = inventory(self.entry)
