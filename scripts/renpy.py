@@ -232,6 +232,9 @@ def unwrapped_label_text(rows):
 SCREEN_PARAMETERS = re.compile(r"^screen\s+(\w+)\s*(\(.*\))\s*:$")
 TEXT_VALUE = re.compile(rf"^text\s+({STRING}|[A-Za-z_]\w*)(?=\s|:|$)")
 TEXT_PARAMETER = re.compile(r"(?<!\[)\[([A-Za-z_]\w*)(?:![^\]\n]+)?\]")
+TAG_WRAPPED_PARAMETER = re.compile(rf"^text\s+({STRING})\s*\+\s*(\w+)\s*\+\s*({STRING})(?=\s|:|$)")
+TEXT_TAGS_ONLY = re.compile(r"(?:\{[^{}\n]+\})+")
+SHOW_SCREEN = re.compile(r"^show\s+screen\s+(\w+)\s*\(")
 
 
 def displayed_screen_parameters(rows):
@@ -246,6 +249,10 @@ def displayed_screen_parameters(rows):
             continue
         displayed = set()
         for _, _, child in rows[index + 1:block_end(rows, index)]:
+            if (wrapped := TAG_WRAPPED_PARAMETER.match(child)) and all(
+                TEXT_TAGS_ONLY.fullmatch(literal(wrapped[side]) or "") for side in (1, 3)
+            ):
+                displayed.add(wrapped[2])
             if value := TEXT_VALUE.match(child):
                 expression = value[1]
                 if expression.isidentifier():
@@ -256,6 +263,33 @@ def displayed_screen_parameters(rows):
             position for position, arg in enumerate(args.posonlyargs + args.args) if arg.arg in displayed
         ]
     return screens
+
+
+def displayed_screen_literals(rows_by_source, screens):
+    """Find raw screen text arguments in slots with other explicitly marked calls."""
+    marked = set()
+    raw = []
+    for filename, rows in rows_by_source.items():
+        for _, _, line in rows:
+            if not (match := SHOW_SCREEN.match(line)) or not (positions := screens.get(match[1])):
+                continue
+            call_text = re.sub(rf"\s+with\s+{TRANSITION}$", "", line[match.start(1):])
+            try:
+                call = ast.parse(call_text, mode="eval").body
+            except SyntaxError:
+                continue
+            if not isinstance(call, ast.Call) or any(isinstance(arg, ast.Starred) for arg in call.args):
+                continue
+            for position in positions:
+                if position >= len(call.args):
+                    continue
+                destination = (match[1], position, "")
+                match call.args[position]:
+                    case ast.Call(func=ast.Name(id="_" | "__"), args=[ast.Constant(value=str()), *_]):
+                        marked.add(destination)
+                    case ast.Constant(value=str(value)) if any(char.isalpha() for char in value):
+                        raw.append((filename, destination, value))
+    return ((filename, destination, value) for filename, destination, value in raw if destination in marked)
 
 
 def fallback_label(branch):
@@ -349,8 +383,9 @@ def displayed_fallback_evidence(sources):
             slots.setdefault(name, {})[index] = handled, destinations
     result = {}
     screen_labels = {}
-    if not slots:
-        return result, screen_labels
+    for filename, destination, value in displayed_screen_literals(rows_by_source, screens):
+        result.setdefault(filename, set()).add(value)
+        screen_labels.setdefault(destination, set()).add(value)
     for filename, rows in rows_by_source.items():
         for _, _, line in rows:
             if not (match := re.match(r"^\$\s*(\w+)\s*\(", line)) or match[1] not in slots:

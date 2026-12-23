@@ -113,6 +113,7 @@ Context determines appropriate wording.
 - Review literal replay names and presets in the normal string table. Check the gallery and replay settings with the exact default, a recognized preset, and a custom name. Keep saved replay values intact when displaying localized presets.
 - Use blank replay text inputs to indicate the current language default. Show the effective default in the inactive label and resolve it at replay launch. Check language switching and preserve explicit custom input.
 - Review literal suffixes used in dynamic speaker names in the normal string table. Verify the rendered nameplate and preserve the internal name used by speaker conditions.
+- Review complete notification messages passed to screens, including calls that omit a translation marker. Preserve placeholders, text tags, and line breaks when translating a tagged message.
 - Show a generated language switcher on Preferences while the page is accessible. Hide it when a modal screen such as the scene gallery covers Preferences.
 - Document intentional changes in forms of address caused by character development.
 - Reuse existing selected localization terminology when supplementing an existing translation.

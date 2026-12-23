@@ -742,7 +742,7 @@ class FixtureWorkspace(unittest.TestCase):
         (original / "tl/schinese/story.rpy").unlink()
         (original / "hud.rpy").write_text(
             'screen notice(message):\n'
-            '    text message\n'
+            '    text "{size=25}" + message + "{/size}"\n'
             'init python:\n'
             '    def show_stat(key):\n'
             '        if key == "Losses":\n'
@@ -755,17 +755,26 @@ class FixtureWorkspace(unittest.TestCase):
         (original / "stats.rpy").write_text(
             'label stats:\n'
             '    $ show_stat("Wins")\n'
+            '    show screen notice(__("Rank changed"))\n'
+            '    show screen notice("{b}[hero] advanced{/b}\\nLevel: 2/5") with Dissolve(0.2)\n'
             '    return\n',
             encoding="utf-8",
         )
         _, fingerprint = inventory(self.entry)
+        popup = "{b}[hero] advanced{/b}\nLevel: 2/5"
+        translated_popup = "{b}[hero]已晋级{/b}\n等级：2/5"
         self.process(scope="translation", translation_review={
-            "sourceFingerprint": fingerprint, "strings": {"Wins": "胜场"},
+            "sourceFingerprint": fingerprint, "strings": {"Wins": "胜场", popup: translated_popup},
         })
         evidence = read_json(analysis_path(self.game))
         self.assertIn("Wins", evidence["scripts"]["stats.rpy"]["strings"])
+        self.assertIn(popup, evidence["scripts"]["stats.rpy"]["strings"])
         manifest = read_json(self.game / "translation/patch-manifest.zh-cn.json")
         self.assertEqual(manifest["strings"]["Wins"], "胜场")
+        self.assertEqual(manifest["strings"][popup], translated_popup)
+        patch = self.game / manifest["path"]
+        companion = patch.with_name(f"{patch.stem}_fonts.rpy").read_text(encoding="utf-8")
+        self.assertIn(f"_ws_screen_label_rules = {{'notice': [(0, '', {('Wins', popup)!r})]}}", companion)
         self.assertIn('old "Wins"\n    new "胜场"', (self.game / manifest["path"]).read_text(encoding="utf-8"))
 
     def test_generate_localizes_extracted_replay_name_defaults(self):
