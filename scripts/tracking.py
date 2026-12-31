@@ -172,13 +172,9 @@ def migrate_tracking(game, language, root=ROOT):
         progress["analysis"] = legacy["analysis"]
     for target, item in legacy["translation"].items():
         progress["translation"].setdefault(target, item)
-    reports = validation.setdefault("legacyReports", {})
     for path in paths:
         if "validation" in path.name:
-            body = (
-                read_json(path) if path.suffix == ".json" else path.read_text(encoding="utf-8-sig")
-            )
-            reports[path.relative_to(game).as_posix()] = body
+            body = read_json(path) if path.suffix == ".json" else None
             migrate_validation_record(game, path, body, validation)
     enrich_reviews(game, progress)
     validate_json("progress", progress, root)
@@ -404,9 +400,6 @@ def render_reports(game, language, root=ROOT):
                 check_rows.extend((f"**{labels['tracking' + severity.title()]}**", "", *(
                     f"- {item}" for item in check[severity]
                 ), ""))
-    for filename, body in validation.get("legacyReports", {}).items():
-        check_rows.extend((f"<details><summary>{labels['trackingArchived']} · {filename}</summary>",
-                           "", body.rstrip() if isinstance(body, str) else str(body), "", "</details>", ""))
     variants = analysis.get("detectedLocalizations", ())
     reports = {
         "progress": {

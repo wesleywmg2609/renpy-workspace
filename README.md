@@ -128,6 +128,36 @@ options:
 </details>
 
 <details>
+<summary><code>migrate</code> · Migrate a legacy release to a version-named folder</summary>
+
+<br>
+
+**Example**
+
+```powershell
+python -m scripts.workspace migrate ExampleGame
+python -m scripts.workspace migrate ExampleGame ExampleGame-1.0-pc 1.0
+```
+
+Supply the exact release path and confirmed version when the game has multiple releases or the version cannot be inferred. See the [release import guidelines](guidelines/release-import.md).
+
+**Syntax and options**
+
+```text
+usage: workspace.py migrate [-h] game [release] [version]
+
+positional arguments:
+  game        Game directory name directly under games/.
+  release     Exact release folder path relative to original/.
+  version     Version to use as the new folder name.
+
+options:
+  -h, --help  show this help message and exit
+```
+
+</details>
+
+<details>
 <summary><code>analysis</code> · Analyze source files and detect existing localizations</summary>
 
 <br>

@@ -257,7 +257,7 @@ class FixtureWorkspace(unittest.TestCase):
         migrated = read_json(self.game / "progress.json")
         self.assertEqual(migrated["translation"]["zh-CN"]["summary"], current["translation"]["zh-CN"]["summary"])
         self.assertEqual(read_json(self.game / "validation.json")["analysis"]["status"], "stale")
-        self.assertIn("Old findings", (self.game / "validation.md").read_text(encoding="utf-8"))
+        self.assertNotIn("Old findings", (self.game / "validation.md").read_text(encoding="utf-8"))
         self.assertIn("processing-report.en.md", (self.game / "progress.md").read_text(encoding="utf-8"))
 
         report = self.game / "progress.md"

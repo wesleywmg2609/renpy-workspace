@@ -128,6 +128,36 @@ options:
 </details>
 
 <details>
+<summary><code>migrate</code> · 将旧版发行目录迁移到以版本号命名的目录</summary>
+
+<br>
+
+**示例**
+
+```powershell
+python -m scripts.workspace migrate ExampleGame
+python -m scripts.workspace migrate ExampleGame ExampleGame-1.0-pc 1.0
+```
+
+如果游戏有多个发行版本，或无法推断版本号，请提供确切的发行目录路径和已确认的版本号。参见[发行版本导入指南](guidelines/release-import.md)。
+
+**语法和选项**
+
+```text
+usage: workspace.py migrate [-h] game [release] [version]
+
+positional arguments:
+  game        games/ 下的游戏目录名。
+  release     相对于 original/ 的确切发行目录路径。
+  version     用作新目录名称的版本号。
+
+options:
+  -h, --help  显示此帮助信息并退出
+```
+
+</details>
+
+<details>
 <summary><code>analysis</code> · 分析源文件并检测已有本地化</summary>
 
 <br>

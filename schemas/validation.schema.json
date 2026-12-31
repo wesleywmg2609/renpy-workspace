@@ -15,8 +15,7 @@
       "type": "object",
       "propertyNames": {"enum": ["zh-CN", "zh-TW"]},
       "additionalProperties": {"$ref": "#/$defs/result"}
-    },
-    "legacyReports": {"type": "object"}
+    }
   },
   "additionalProperties": false,
   "$defs": {
