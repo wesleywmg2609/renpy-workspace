@@ -138,9 +138,8 @@ def import_release(path, *, root=ROOT, name=None, version=None, move=False):
         release = entry["path"]
         if not any(script_paths(release / "game")):
             raise ValueError("The Ren'Py directory has no game scripts or archives.")
-        receipt = release / IMPORT_RECEIPT
-        if any(child.name.casefold() == receipt.name for child in release.iterdir()):
-            raise ValueError(f"The source already contains the workspace's reserved {receipt.name} file.")
+        if any(child.name.casefold() == IMPORT_RECEIPT for child in release.rglob("*")):
+            raise ValueError(f"The source already contains the workspace's reserved {IMPORT_RECEIPT} file.")
 
         package_names = list(release.relative_to(base).parts)
         package_names.append(source.stem if zipped else source.name)
@@ -183,7 +182,6 @@ def import_release(path, *, root=ROOT, name=None, version=None, move=False):
                             moved = True
                     if not moved:
                         shutil.copytree(release, payload)
-                write_json(payload / IMPORT_RECEIPT, {"release": destination.name, "version": release_version}, stage)
                 if destination.exists() or destination.is_symlink():
                     raise ValueError(f"Release destination already exists: {destination}")
                 payload.rename(destination)
@@ -192,7 +190,6 @@ def import_release(path, *, root=ROOT, name=None, version=None, move=False):
                 if move and payload.is_dir() and not release.exists() and not zipped:
                     keep_stage = True
                     try:
-                        (payload / IMPORT_RECEIPT).unlink(missing_ok=True)
                         payload.rename(release)
                     except OSError as error:
                         raise OSError(f"Could not restore the source. Recover the release at {payload}.") from error

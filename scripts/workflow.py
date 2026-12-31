@@ -24,7 +24,7 @@ def backup_review(path, game, language, workflow, info, prior_info):
 def generate_translation(game, info, evidence, language, review=None, root=ROOT, *,
                          target_language=DEFAULT_TARGET_LANGUAGE, mode=DEFAULT_TRANSLATION_MODE,
                          workflow="translation", prior_info=None, entry=None,
-                         translation_filename=DEFAULT_TRANSLATION_FILENAME):
+                         translation_filename=DEFAULT_TRANSLATION_FILENAME, package_zip=None):
     target_language = normalize_target_language(target_language)
     mode = normalize_translation_mode(mode)
     resolution = select_translation_mode(info["localization"], target_language, mode)
@@ -37,7 +37,7 @@ def generate_translation(game, info, evidence, language, review=None, root=ROOT,
         return create_patch(
             game, info, evidence, language, None, root,
             target_language=target_language, mode=mode, workflow=workflow, entry=entry,
-            translation_filename=translation_filename,
+            translation_filename=translation_filename, package_zip=package_zip,
         )
 
     name = "translation-review"
@@ -61,7 +61,7 @@ def generate_translation(game, info, evidence, language, review=None, root=ROOT,
     status, details = create_patch(
         game, info, evidence, language, merged, root,
         target_language=target_language, mode=mode, workflow=workflow, entry=entry,
-        translation_filename=translation_filename,
+        translation_filename=translation_filename, package_zip=package_zip,
     )
     if status != "blocked" and merged and (merged != previous or not review_path.is_file()):
         backup_review(review_path, game, target_language, workflow, info, prior_info)
@@ -71,7 +71,7 @@ def generate_translation(game, info, evidence, language, review=None, root=ROOT,
 
 def process(game, entry, language, scope="process", *, source_language=None,
             target_language=DEFAULT_TARGET_LANGUAGE, mode=DEFAULT_TRANSLATION_MODE,
-            translation_review=None, translation_filename=None, root=ROOT):
+            translation_review=None, translation_filename=None, package_zip=None, root=ROOT):
     if scope not in {"analysis", "translation", "process", "update"}:
         raise ValueError(f"Unknown processing scope: {scope}")
     source_language = normalize_source_language(source_language)
@@ -118,7 +118,7 @@ def process(game, entry, language, scope="process", *, source_language=None,
                 status, details = generate_translation(
                     game, info, evidence, language, translation_review, root,
                     target_language=target_language, mode=mode, workflow=scope, prior_info=prior_info,
-                    entry=entry, translation_filename=translation_filename,
+                    entry=entry, translation_filename=translation_filename, package_zip=package_zip,
                 )
                 if status == "blocked":
                     coverage = details.get("coverage", {})

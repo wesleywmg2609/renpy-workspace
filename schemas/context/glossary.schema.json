@@ -47,6 +47,9 @@
               "type": "string"
             }
           },
+          "caseSensitive": {
+            "type": "boolean"
+          },
           "preserveOriginal": {
             "type": "boolean"
           },

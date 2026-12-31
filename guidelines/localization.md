@@ -56,7 +56,9 @@ Do not exaggerate character traits.
 
 Use the workspace defaults in `config.json` when the user leaves the source language, translation target, mode, or handoff example count unspecified. Use explicit CLI flags for one-time overrides. Documentation language is configured independently under `language`.
 
-Use `progress.json` for coverage and `validation.json` for scoped static results. For a review-required block, load a handoff, save the reviewed batch, then run `translate` and `validate`. The workflow regenerates the human-readable reports from the JSON records.
+Use `progress.json` for coverage and `validation.json` for scoped static results. For a review-required block, load a handoff, save the reviewed batch, then run `translate` and `validate`. The workflow regenerates the human-readable reports from the JSON records. Use `translate --no-zip` or `update --no-zip` when you maintain the archive yourself. The `process` command uses the saved setting. Subsequent builds retain that setting for the target, and validation checks the loose patch files.
+
+For translated lettering in a source image, store reviewed labels and their bounds in `imageText` in the target review. Use a fixed anchor and common margins, typography, and effects for each image-text group. Preserve deliberate scene-specific styles in their own groups. Render standalone transparent captions in Python and verify the finished pixel bounds, alpha, and font coverage. Store reviewed replacement PNGs under `translation/images/<Ren'Py language ID>/`, using the same subfolders as the patch. Put replacements for named images in its `overlays/` subfolder. Use `fileLookup` when Ren'Py loads the original PNG directly by path, and mirror its original folders and filename within the editable language folder. Clear the review's `imageText` list and regenerate to remove artwork translations. Image text review is tracked separately from dialogue and string coverage.
 
 Record confirmed test patch scripts in `source-exclusions.json` under the exact release path, with paths relative to its `game/` directory and reason `installed-translation-patch`. Keep the original release read-only.
 
@@ -173,4 +175,4 @@ Review translations against:
 
 Game-specific context may refine shared guidelines when justified by source material.
 
-Document important deviations.
+Document important deviations. Set `caseSensitive` on an English glossary term when capitalization distinguishes a proper name from an unrelated word.

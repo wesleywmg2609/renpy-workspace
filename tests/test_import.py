@@ -52,6 +52,7 @@ class ImportTests(unittest.TestCase):
         release = select(game, "1.0")["path"]
         self.assertEqual(release, Path(result["destination"]))
         self.assertEqual(release, game / "original/1.0")
+        self.assertFalse((release / IMPORT_RECEIPT).exists())
         self.assertTrue((release / "game/tl/schinese/story.rpy").is_file())
         self.assertEqual((release / "launcher.exe").read_bytes(), (self.package / "launcher.exe").read_bytes())
         for directory in ("templates", "schemas"):
@@ -135,6 +136,7 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(run(command, self.root)["status"], "migrated")
         self.assertEqual(select(game)["selection"], "1.0")
         self.assertEqual(run(command, self.root)["status"], "unchanged")
+        self.assertFalse((select(game)["path"] / IMPORT_RECEIPT).exists())
 
         shutil.copytree(FIXTURE, release)
         with self.assertRaisesRegex(ValueError, "requires exactly one release"):
@@ -246,14 +248,14 @@ class ImportTests(unittest.TestCase):
         self.assertTrue(Path(result["destination"]).is_dir())
 
     def test_move_rollback_after_interruption(self):
-        from scripts.common import write_json
+        rename = Path.rename
 
-        def interrupted(path, data, base):
-            if path.name == IMPORT_RECEIPT:
+        def interrupted(path, target):
+            if target.parent.name == "original":
                 raise KeyboardInterrupt()
-            write_json(path, data, base)
+            return rename(path, target)
 
-        with patch("scripts.import_game.write_json", side_effect=interrupted):
+        with patch.object(Path, "rename", interrupted):
             with self.assertRaises(KeyboardInterrupt):
                 self.import_path(self.package, "--move")
         self.assertTrue((self.package / "launcher.exe").exists())

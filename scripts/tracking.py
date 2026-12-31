@@ -2,7 +2,7 @@
 import re
 
 from .common import (ROOT, TARGET_LANGUAGES, atomic_write, backup_existing, digest, localized,
-                     now, read_json, safe_target, stable_id, validate_json, write_json)
+                     now, read_json, safe_target, stable_id, translation_companion_path, validate_json, write_json)
 from .documents import document_text, messages, review_paths, saved_review, table_row
 
 
@@ -241,7 +241,7 @@ def artifact_fingerprint(game, scope, target=None):
             if isinstance(manifest.get("path"), str):
                 patch = safe_target(game / manifest["path"], game)
                 paths.append(patch)
-                paths.extend(safe_target(patch.parent / name, game) for name in manifest.get("companions", []))
+                paths.extend(translation_companion_path(patch, name, game) for name in manifest.get("companions", []))
             if isinstance(manifest.get("zipPath"), str):
                 paths.append(safe_target(game / manifest["zipPath"], game))
         except (OSError, TypeError, ValueError, AttributeError):

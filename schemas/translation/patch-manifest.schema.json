@@ -19,7 +19,7 @@
     "target": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
     "targetLanguage": { "enum": ["zh-CN", "zh-TW"] },
     "path": { "type": "string", "pattern": "^translation/game/tl/[A-Za-z_][A-Za-z0-9_]*/[^/\\\\\\r\\n]+\\.rpy$" },
-    "zipPath": { "type": ["string", "null"] },
+    "zipPath": { "type": ["string", "null"], "description": "Managed ZIP path, or null when the archive is user-managed." },
     "sourceFingerprint": { "type": "string", "pattern": "^[0-9a-f]{20}$", "maxLength": 20 },
     "status": { "enum": ["partial", "completed"] },
     "requestedMode": { "enum": ["auto", "export", "convert", "generate"] },
@@ -51,6 +51,7 @@
       "required": ["languageId", "variant", "sourcePaths"]
     },
     "companions": {
+      "description": "Relative paths under the patch script directory. Named image replacements are in overlays/.",
       "type": "array",
       "items": { "type": "string", "minLength": 1 }
     },

@@ -10,6 +10,7 @@
       "original": "Example Name",
       "preferredTranslation": "示例名称",
       "alternatives": [],
+      "caseSensitive": true,
       "preserveOriginal": false,
       "translationSource": "generated",
       "notes": "",

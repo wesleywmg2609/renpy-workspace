@@ -70,6 +70,13 @@ def _add_translation_arguments(cmd, config):
     return cmd
 
 
+def _add_zip_argument(cmd):
+    cmd.add_argument(
+        "--zip", dest="package_zip", action=argparse.BooleanOptionalAction, default=None,
+        help="Manage the patch ZIP. --no-zip leaves the archive user-managed for this target.",
+    )
+
+
 def arguments(argv=None, *, config=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -123,10 +130,12 @@ def arguments(argv=None, *, config=None):
     translation_cmd = commands.add_parser("translate", help="Run translation workflow for a local game.")
     _add_source_arguments(translation_cmd, config)
     _add_translation_arguments(translation_cmd, config)
+    _add_zip_argument(translation_cmd)
 
     update_cmd = commands.add_parser("update", help="Update analysis, translation, and changelog for a local game release.")
     _add_source_arguments(update_cmd, config)
     _add_translation_arguments(update_cmd, config)
+    _add_zip_argument(update_cmd)
 
     validate = commands.add_parser("validate", help="Validate existing output without regenerating it.")
     validate.add_argument("game", help="Game directory name directly under games/.")
@@ -214,6 +223,7 @@ def run_game_command(command, options, game, language, root, translation_filenam
         mode=options.mode,
         translation_review=options.translation_review,
         translation_filename=translation_filename,
+        package_zip=getattr(options, "package_zip", None),
         root=root,
     )
 

@@ -301,6 +301,7 @@ usage: workspace.py translate [-h] [--version VERSION]
                               [--target-language {zh-CN,zh-TW}]
                               [--mode {auto,export,convert,generate}]
                               [--translation-review TRANSLATION_REVIEW]
+                              [--zip | --no-zip]
                               game
 
 positional arguments:
@@ -330,6 +331,7 @@ options:
                         Path to a translation review JSON file for generate
                         mode. Defaults to an existing compatible review if
                         available.
+  --zip, --no-zip       管理补丁 ZIP。自行维护压缩包时使用 --no-zip。
 ```
 
 </details>
@@ -485,6 +487,7 @@ usage: workspace.py update [-h] [--version VERSION]
                            [--target-language {zh-CN,zh-TW}]
                            [--mode {auto,export,convert,generate}]
                            [--translation-review TRANSLATION_REVIEW]
+                           [--zip | --no-zip]
                            game
 
 positional arguments:
@@ -514,6 +517,7 @@ options:
                         Path to a translation review JSON file for generate
                         mode. Defaults to an existing compatible review if
                         available.
+  --zip, --no-zip       管理补丁 ZIP。自行维护压缩包时使用 --no-zip。
 ```
 
 </details>

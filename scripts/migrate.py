@@ -98,8 +98,6 @@ def migrate_release(game, selection, version, language, root):
         source.rename(destination)
         written = []
         try:
-            if not has_receipt:
-                write_json(destination / IMPORT_RECEIPT, metadata, destination)
             for path, data in changes.items():
                 write_json(path, data, game)
                 written.append(path)
@@ -107,8 +105,6 @@ def migrate_release(game, selection, version, language, root):
                 written.extend(reports)
                 render_reports(game, language, root)
         except BaseException:
-            if not has_receipt:
-                (destination / IMPORT_RECEIPT).unlink(missing_ok=True)
             destination.rename(source)
             for path in written:
                 if backup := backups[path]:

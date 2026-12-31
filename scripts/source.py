@@ -8,6 +8,10 @@ from .source_exclusions import SCRIPT_SUFFIXES, excluded_scripts, load_source_ex
 
 VERSION = re.compile(r"""^\s*define\s+config\.version\s*=\s*(["'])([^"']+)\1\s*(?:\#.*)?$""", re.M)
 IMPORT_RECEIPT = ".workspace-import.json"
+VERSION_FOLDER = re.compile(
+    r"(?:v?\d+(?:\.\d+)*(?:[a-z][a-z0-9]*)?(?:[-.](?:alpha|beta|rc)[\d.]*)?"
+    r"|(?:ch|ep)\.\d+(?:_(?:ch|ep)\.\d+)*)", re.I,
+)
 SOURCE_EXPORT_PREFIX = "@source-export:"
 ENGINE_VERSION = re.compile(r"""(?m)^\s*version_tuple\s*=\s*\(\s*(\d+(?:\s*,\s*\d+){1,3})\s*,?\s*\)""")
 
@@ -62,6 +66,8 @@ def discover_releases(base, *, imported_metadata=True, exclusions=None):
         versions = options_values(directory, visible, VERSION)
         version = next(iter(versions)) if len(versions) == 1 else None
         conflicts = sorted(versions) if len(versions) > 1 else []
+        if imported_metadata and selection == directory.name and VERSION_FOLDER.fullmatch(selection):
+            version, conflicts = selection, []
         receipt = directory / IMPORT_RECEIPT
         if imported_metadata and receipt.is_file() and not receipt.is_symlink():
             try:

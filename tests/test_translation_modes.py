@@ -65,6 +65,8 @@ class TranslationModesAndCLITests(unittest.TestCase):
 
         # Analysis rejects translation-specific flags and removed --traditional-chinese
         for bad_args in (
+            ["process", "Eclipsis", "--zip"],
+            ["process", "Eclipsis", "--no-zip"],
             ["analysis", "Eclipsis", "--target-language", "zh-TW"],
             ["analysis", "Eclipsis", "--mode", "export"],
             ["analysis", "Eclipsis", "--traditional-chinese", "reuse"],
@@ -87,6 +89,7 @@ class TranslationModesAndCLITests(unittest.TestCase):
             self.assertEqual(resolved["target_language"], "zh-CN")
             self.assertEqual(resolved["mode"], "auto")
             self.assertIsNone(opts.translation_review)
+            self.assertEqual(hasattr(opts, "package_zip"), cmd != "process")
 
         # Handoff, status, validate accept --target-language defaulting to zh-CN
         for cmd in ("handoff", "status", "validate"):

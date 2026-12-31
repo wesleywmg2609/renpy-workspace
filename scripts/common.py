@@ -211,6 +211,13 @@ def safe_target(path, base):
     return path
 
 
+def translation_companion_path(patch, name, game):
+    if (any(part in ("", ".", "..") for part in name.split("/"))
+            or re.search(r'[\\:*?"<>|\x00-\x1f]', name)):
+        raise ValueError(f"Invalid translation companion path: {name}")
+    return safe_target(patch.parent / name, game)
+
+
 def atomic_write(path, text, base, encoding="utf-8"):
     path = safe_target(path, base)
     path.parent.mkdir(parents=True, exist_ok=True)

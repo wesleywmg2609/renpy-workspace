@@ -4,7 +4,7 @@ from zipfile import BadZipFile, ZipFile
 
 from .analysis import analysis_path, pending_path, source_snapshot
 from .common import (DEFAULT_TARGET_LANGUAGE, LANGUAGES, ROOT, localized, normalize_target_language,
-                     read_json, safe_target, validate_json)
+                     read_json, safe_target, translation_companion_path, validate_json)
 from .documents import messages
 from .localization import HAN, translation_index
 from .translation import (LEGACY_PATCH_HEADER, PATCH_HEADER, TOKENS, assert_translation, patch_info, patch_path,
@@ -32,8 +32,9 @@ def lint_translations(game, manifest, *, target_language=DEFAULT_TARGET_LANGUAGE
                 min_len = 2 if exact_only else 3
                 if not isinstance(original, str) or len(original) < min_len:
                     continue
-                pattern = None if exact_only else (
-                    re.compile(rf"(?<!\w){re.escape(original)}(?!\w)", re.I) if original.isascii() else None
+                flags = 0 if entry.get("caseSensitive") else re.I
+                pattern = None if exact_only or not original.isascii() else re.compile(
+                    rf"(?<!\w){re.escape(original)}(?!\w)", flags
                 )
                 expected = [original] if entry.get("preserveOriginal") else [
                     value for value in (entry.get("preferredTranslation"), *entry.get("alternatives", ()))
@@ -187,8 +188,12 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                         for identity, statements in verified}
             if index["conflicts"] or index["strings"] != manifest["strings"] or actual_dialogue != expected:
                 raise ValueError("Patch differs from manifest content or contains conflicting entries.")
-            checked.append({"check": check, "result": "passed"})
             zip_rel = manifest.get("zipPath")
+            if not zip_rel:
+                for companion in manifest.get("companions", []):
+                    if not translation_companion_path(path, companion, game).is_file():
+                        raise ValueError(f"Missing translation companion file: {companion}")
+            checked.append({"check": check, "result": "passed"})
             if zip_rel:
                 check = "trackingPackage"
                 zip_file = safe_target(game / zip_rel, game)
@@ -209,7 +214,7 @@ def validate_scope(game, info, scope, language, root=ROOT, write_report=True, so
                             raise ValueError("Translation ZIP package contains a different patch script.")
                         for companion in manifest.get("companions", []):
                             member = f"game/tl/{target}/{companion}"
-                            companion_path = safe_target(path.with_name(companion), game)
+                            companion_path = translation_companion_path(path, companion, game)
                             if member not in names or not companion_path.is_file():
                                 raise ValueError(f"Missing translation companion file: {companion}")
                             if archive.read(member) != companion_path.read_bytes():

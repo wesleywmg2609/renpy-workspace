@@ -17,7 +17,7 @@ This patch was generated for `{{GAME_VERSION}}`.
 ## Installation
 
 1. **Back up your game** — make a copy of a clean `{{GAME_VERSION}}` installation (with no other {{TARGET_LANGUAGE_NAME}} patch installed).
-2. **Copy the `game` folder** — extract the patch and copy its `game` folder into your game's root folder (the folder that already contains `game/`), merging when prompted.
+2. **Copy the `game` folder** — if your patch is a ZIP, extract it first. Copy the patch’s `game` folder into your game’s root folder and merge when prompted.
 3. **Verify the patch files** — make sure {{PATCH_FILES}} are all inside `{{PATCH_DIRECTORY}}/`.
 4. **Enable Chinese in-game** — launch the game, open **Preferences / Settings**, and select **{{TARGET_LANGUAGE_NAME}} ({{TARGET_LANGUAGE_NATIVE}})** under Language.
 

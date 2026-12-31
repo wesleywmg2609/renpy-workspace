@@ -56,6 +56,58 @@
         "line": { "type": "integer", "minimum": 1 }
       }
     },
+    "imageText": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["image", "file", "size"],
+        "oneOf": [
+          { "required": ["font", "labels"], "not": { "required": ["replacement"] } },
+          { "required": ["replacement"], "not": { "anyOf": [{"required": ["font"]}, {"required": ["labels"]}] } }
+        ],
+        "allOf": [{
+          "if": { "required": ["fileLookup"], "properties": { "fileLookup": { "const": true } } },
+          "then": { "required": ["replacement"], "properties": { "file": { "pattern": "[.]png$" } } }
+        }],
+        "additionalProperties": false,
+        "properties": {
+          "fileLookup": { "type": "boolean" },
+          "image": { "type": "string", "pattern": "^[A-Za-z0-9_]+(?: [A-Za-z0-9_]+)*$" },
+          "file": { "$ref": "#/$defs/imageTextPath" },
+          "size": {
+            "type": "array", "minItems": 2, "maxItems": 2,
+            "items": { "type": "integer", "minimum": 1 }
+          },
+          "font": { "$ref": "#/$defs/imageTextPath" },
+          "replacement": { "type": "string", "pattern": "^(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+[.]png$" },
+          "labels": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["rect", "text", "fontSize", "color", "background"],
+              "additionalProperties": false,
+              "properties": {
+                "rect": {
+                  "type": "array", "minItems": 4, "maxItems": 4,
+                  "prefixItems": [
+                    { "type": "integer", "minimum": 0 },
+                    { "type": "integer", "minimum": 0 },
+                    { "type": "integer", "minimum": 1 },
+                    { "type": "integer", "minimum": 1 }
+                  ]
+                },
+                "text": { "type": "string", "minLength": 1 },
+                "fontSize": { "type": "integer", "minimum": 1 },
+                "color": { "$ref": "#/$defs/imageTextColor" },
+                "background": { "$ref": "#/$defs/imageTextColor" },
+                "align": { "enum": ["left", "center"] }
+              }
+            }
+          }
+        }
+      }
+    },
     "companion": {
       "type": "object",
       "additionalProperties": false,
@@ -64,5 +116,9 @@
         "fontScaleMinSize": { "type": "integer", "minimum": 1 }
       }
     }
+  },
+  "$defs": {
+    "imageTextPath": { "type": "string", "pattern": "^[^\\\\:\\u0000-\\u001f]+$" },
+    "imageTextColor": { "type": "string", "pattern": "^#[A-Fa-f0-9]{6}$" }
   }
 }

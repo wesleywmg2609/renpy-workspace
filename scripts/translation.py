@@ -13,7 +13,7 @@ from .common import (DEFAULT_HANDOFF_EXAMPLES, DEFAULT_TARGET_LANGUAGE, DEFAULT_
                      TARGET_LANGUAGE_LABELS, TARGET_LANGUAGE_NATIVE_NAMES, atomic_write, backup_existing,
                      localized, localized_target, normalize_target_language,
                      normalize_translation_mode, now, read_json, safe_target, template, validate_json,
-                     version_for_fingerprint, write_json)
+                     translation_companion_path, version_for_fingerprint, write_json)
 from .documents import document_text, messages, review_paths, saved_review
 from .localization import (VARIANTS, actual_chinese, convert_chinese_text, covered_dialogue,
                            localized_dialogue_block, select_translation_mode, translation_index)
@@ -1329,6 +1329,84 @@ def copy_supporting_localization_files(game, entry, source_lang_id, dest_dir):
     return copied
 
 
+def image_text_patch_path(image):
+    if image.get("fileLookup"):
+        return image["file"]
+    replacement = image["replacement"].removeprefix("images/").removeprefix("overlays/")
+    return f"overlays/{replacement}"
+
+
+def render_image_text_companion(images, target):
+    lines = [PATCH_HEADER, "# Reviewed image text overlays."]
+    for image in images:
+        if image.get("fileLookup"):
+            lines.append(f"# Localized PNG: {image['file']!r}")
+    named_images = [image for image in images if not image.get("fileLookup")]
+    if not named_images:
+        return "\n".join(lines) + "\n"
+
+    lines.extend([
+        "init 990 python:",
+        "    if not hasattr(renpy.store, '_ws_image_text'):",
+        "        _ws_image_text = {}",
+        "",
+        "    def _ws_image_text_label(text, font, size, color, background, align, box_size):",
+        "        box = Fixed(xysize=box_size)",
+        "        box.add(Solid(background))",
+        "        box.add(Text(text, font=font, size=size, color=color, xalign=align, yalign=0.5,",
+        "                     outlines=[], slow=False, substitute=False))",
+        "        return box",
+    ])
+    registered = []
+    for image in named_images:
+        name, asset = image["image"], image["file"]
+        font = image.get("font")
+        if name in registered:
+            raise ValueError(f"Duplicate image text overlay: {name}")
+        for value in (asset, font) if font else (asset,):
+            if any(part in ("", ".", "..") for part in value.split("/")):
+                raise ValueError(f"Image text assets must use game-relative paths: {value}")
+        registered.append(name)
+        if image.get("replacement"):
+            localized_asset = f"tl/{target}/{image_text_patch_path(image)}"
+            lines.extend((
+                f"    if renpy.loadable({asset!r}) and renpy.loadable({localized_asset!r}):",
+                f"        _ws_image_text.setdefault({name!r}, {{}})[{target!r}] = Image({localized_asset!r})",
+            ))
+            continue
+        width, height = image["size"]
+        lines.extend((
+            f"    if renpy.loadable({asset!r}) and renpy.loadable({font!r}):",
+            f"        _ws_image_text.setdefault({name!r}, {{}})[{target!r}] = Composite(",
+            f"            ({width}, {height}), (0, 0), Image({asset!r}),",
+        ))
+        for label in image["labels"]:
+            x, y, box_width, box_height = label["rect"]
+            size = label["fontSize"]
+            if x + box_width > width or y + box_height > height or size > box_height:
+                raise ValueError(f"Image text label exceeds its bounds: {name} at ({x}, {y})")
+            caption = label["text"].replace("{", "{{")
+            align = 0.5 if label.get("align") == "center" else 0.0
+            lines.extend((
+                f"            ({x}, {y}), _ws_image_text_label(",
+                f"                {caption!r}, {font!r}, {size}, {label['color']!r},",
+                f"                {label['background']!r}, {align}, ({box_width}, {box_height})),",
+            ))
+        lines.append("        )")
+    lines.extend(("", "init 999 python:"))
+    for image in named_images:
+        name, asset = image["image"], image["file"]
+        lines.extend((
+            f"    if {name!r} in _ws_image_text:",
+            "        _ws_image_text_choices = []",
+            f"        for _ws_language, _ws_overlay in sorted(_ws_image_text[{name!r}].items()):",
+            '            _ws_image_text_choices.extend(("_preferences.language == " + repr(_ws_language), _ws_overlay))',
+            f"        _ws_image_text_choices.extend(('True', Image({asset!r})))",
+            f"        renpy.image({name!r}, ConditionSwitch(*_ws_image_text_choices))",
+        ))
+    return "\n".join(lines) + "\n"
+
+
 def package_patch_zip(game, target_language, target, patch_file, companions, readme_text, *,
                       workflow="translation", release_version=None):
     """Package the standalone patch, companion files, and README into a language-specific ZIP."""
@@ -1339,7 +1417,7 @@ def package_patch_zip(game, target_language, target, patch_file, companions, rea
         entries = [("README.md", readme_text.encode("utf-8"))]
         entries.append((f"game/tl/{target}/{patch_file.name}", patch_file.read_bytes()))
         for name in sorted(dict.fromkeys(companions)):
-            companion_file = safe_target(patch_file.with_name(name), game)
+            companion_file = translation_companion_path(patch_file, name, game)
             if companion_file.is_file():
                 entries.append((f"game/tl/{target}/{name}", companion_file.read_bytes()))
         for arcname, payload in sorted(entries, key=lambda row: row[0]):
@@ -1372,7 +1450,7 @@ def translation_readme(game, info, language, path, values, root=ROOT, extra_comp
     prose = {key: overrides[key] for key in fields if key in overrides}
     companions = list(dict.fromkeys([*extra_companions, *overrides.get("COMPANION_FILES", [])]))
     for name in companions:
-        if not safe_target(path.with_name(name), game).is_file():
+        if not translation_companion_path(path, name, game).is_file():
             raise ValueError(f"Missing translation README companion file: {name}")
     lang_labels = TARGET_LANGUAGE_LABELS.get(language, TARGET_LANGUAGE_LABELS["en"])
     values = {
@@ -1388,7 +1466,8 @@ def translation_readme(game, info, language, path, values, root=ROOT, extra_comp
 
 def create_patch(game, info, analysis, language, review=None, root=ROOT, *,
                  target_language=DEFAULT_TARGET_LANGUAGE, mode=DEFAULT_TRANSLATION_MODE,
-                 workflow="translation", entry=None, translation_filename=DEFAULT_TRANSLATION_FILENAME):
+                 workflow="translation", entry=None, translation_filename=DEFAULT_TRANSLATION_FILENAME,
+                 package_zip=None):
     target_language = normalize_target_language(target_language)
     requested_mode = normalize_translation_mode(mode)
     resolution = select_translation_mode(info["localization"], target_language, requested_mode)
@@ -1580,7 +1659,48 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *,
         and not any(script_data["unresolved"] for script_data in analysis["scripts"].values())
     ) else "partial"
 
+    image_text = records.get("imageText", []) if selected_mode == "generate" else []
+    image_text_script = render_image_text_companion(image_text, target) if image_text else None
+    image_text_path = safe_target(path.with_name(f"{path.stem}_image_text.rpy"), game)
+    replacement_images = {}
+    for image in image_text:
+        if replacement := image.get("replacement"):
+            source = safe_target(game / "translation/images" / target / replacement, game)
+            if not source.exists() and "/" not in replacement:
+                flat = safe_target(game / "translation/images" / replacement, game)
+                source = flat if flat.exists() else safe_target(game / "translation/image-text" / replacement, game)
+            payload = source.read_bytes()
+            dimensions = tuple(int.from_bytes(payload[start:start + 4], "big") for start in (16, 20))
+            if (not payload.startswith(b"\x89PNG\r\n\x1a\n") or payload[12:16] != b"IHDR"
+                    or dimensions != tuple(image["size"])):
+                raise ValueError(f"Replacement PNG size or format does not match: {replacement}")
+            destination = image_text_patch_path(image)
+            if destination in replacement_images and replacement_images[destination] != payload:
+                raise ValueError(f"Conflicting replacement image path: {destination}")
+            replacement_images[destination] = payload
+    existing_image_text = image_text_path.read_text(encoding="utf-8") if image_text_path.is_file() else None
+    generated_image_text = existing_image_text is not None and existing_image_text.startswith(
+        PATCH_HEADER + "\n# Reviewed image text overlays.\n"
+    )
     extra_companions = []
+    if image_text_script is not None:
+        if existing_image_text is not None and not generated_image_text:
+            raise ValueError(f"Image text companion is not managed by the workspace: {image_text_path.name}")
+        if existing_image_text != image_text_script:
+            backup_existing(image_text_path, game, workflow="translation", language=target_language)
+            atomic_write(image_text_path, image_text_script, game)
+        extra_companions.append(image_text_path.name)
+        for name, payload in replacement_images.items():
+            destination = translation_companion_path(path, name, game)
+            if destination.is_file() and destination.read_bytes() == payload:
+                extra_companions.append(name)
+                continue
+            if destination.exists() and name not in (previous or {}).get("companions", []):
+                raise ValueError(f"Replacement PNG is not managed by the workspace: {name}")
+            backup_existing(destination, game, workflow=workflow, release_version=info["gameVersion"],
+                            language=target_language)
+            atomic_write(destination, payload, game)
+            extra_companions.append(name)
     if selected_mode == "export" and source_loc is not None:
         extra_companions.extend(
             copy_supporting_localization_files(game, entry, source_loc["languageId"], path.parent)
@@ -1597,7 +1717,9 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *,
     directory = game / "translation"
     manifest_path = directory / localized("patch-manifest.json", target_language)
     readme_path = safe_target(directory / localized_target("README.md", target_language, language), game)
-    zip_rel = f"translation/{target_language.lower()}.zip"
+    if package_zip is None:
+        package_zip = (previous or {}).get("zipPath", True) is not None
+    zip_rel = f"translation/{target_language.lower()}.zip" if package_zip else None
 
     manifest = {
         "target": target,
@@ -1704,10 +1826,23 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *,
     if readme_changed:
         atomic_write(readme_path, readme, game)
 
-    zip_file = package_patch_zip(
-        game, target_language, target, path, all_companions, readme,
-        workflow=workflow, release_version=release,
-    )
+    if package_zip:
+        package_patch_zip(
+            game, target_language, target, path, all_companions, readme,
+            workflow=workflow, release_version=release,
+        )
+    if generated_image_text:
+        for name in (previous or {}).get("companions", []):
+            generated_png = (f"Image({f'tl/{target}/{name}'!r})" in existing_image_text
+                             or f"# Localized PNG: {name!r}\n" in existing_image_text)
+            if name in all_companions or not name.endswith(".png") or not generated_png:
+                continue
+            obsolete = translation_companion_path(path, name, game)
+            backup_existing(obsolete, game, workflow=workflow, release_version=release, language=target_language)
+            obsolete.unlink(missing_ok=True)
+    if image_text_script is None and generated_image_text:
+        backup_existing(image_text_path, game, workflow=workflow, release_version=release, language=target_language)
+        image_text_path.unlink()
     if reused:
         progress["lastUpdated"] = existing_progress.get("lastUpdated") or progress["lastUpdated"]
         progress["completedAt"] = existing_progress.get("completedAt") or progress["completedAt"]
@@ -1723,7 +1858,7 @@ def create_patch(game, info, analysis, language, review=None, root=ROOT, *,
         "provenance": provenance,
         "reviewStatus": review_status,
         "path": manifest["path"],
-        "zipPath": zip_file.relative_to(game).as_posix(),
+        "zipPath": zip_rel,
         "strings": strings,
         "coverage": {
             "dialogue": {"completed": checked_dialogue, "total": len(dialogue)},

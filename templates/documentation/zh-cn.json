@@ -20,7 +20,7 @@
   "## Installation": "## 安装",
   "This patch was generated for `{{GAME_VERSION}}`.": "此补丁根据本地 `{{GAME_VERSION}}` 版本的脚本制作。",
   "1. **Back up your game** — make a copy of a clean `{{GAME_VERSION}}` installation (with no other {{TARGET_LANGUAGE_NAME}} patch installed).": "1. **备份游戏**：先备份一份干净的 `{{GAME_VERSION}}` 原版游戏（未安装其他{{TARGET_LANGUAGE_NAME}}补丁）。",
-  "2. **Copy the `game` folder** — extract the patch and copy its `game` folder into your game's root folder (the folder that already contains `game/`), merging when prompted.": "2. **复制 `game` 文件夹**：解压补丁，将补丁里的 `game` 文件夹复制到游戏根目录（即已有 `game/` 文件夹的目录），提示合并时选择合并/覆盖。",
+  "2. **Copy the `game` folder** — if your patch is a ZIP, extract it first. Copy the patch’s `game` folder into your game’s root folder and merge when prompted.": "2. **复制 `game` 文件夹**：如果补丁是 ZIP，请先解压。将补丁里的 `game` 文件夹复制到游戏根目录，提示时选择合并。",
   "3. **Verify the patch files** — make sure {{PATCH_FILES}} are all inside `{{PATCH_DIRECTORY}}/`.": "3. **确认补丁文件**：检查 {{PATCH_FILES}} 是否都在 `{{PATCH_DIRECTORY}}/` 目录中。",
   "4. **Enable Chinese in-game** — launch the game, open **Preferences / Settings**, and select **{{TARGET_LANGUAGE_NAME}} ({{TARGET_LANGUAGE_NATIVE}})** under Language.": "4. **切换语言**：启动游戏，进入 **设置（Preferences）**，在语言选项中选择 **{{TARGET_LANGUAGE_NATIVE}}**。",
   "1. Open **Preferences / Settings** in-game, switch back to the original language, and exit the game.": "1. 在游戏的 **设置（Preferences）** 中切回原语言，然后退出游戏。",
