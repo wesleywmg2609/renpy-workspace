@@ -8,6 +8,7 @@ from .common import (CLI_SETTINGS, ROOT, cli_default, game_directory, game_lock,
                      read_json, resolve_cli_defaults, valid_example_count)
 from .decompile import export_decompiled
 from .import_game import import_release
+from .migrate import migrate_release
 from .source import attach_export, compare, discover, inventory, select
 from .source_exclusions import migrate_source_exclusions
 from .translation import build_handoff
@@ -106,6 +107,11 @@ def arguments(argv=None, *, config=None):
 
     commands.add_parser("list", help="List local game directories.")
 
+    migration = commands.add_parser("migrate", help="Rename a legacy release folder and update active workspace records.")
+    migration.add_argument("game", help="Game directory name directly under games/.")
+    migration.add_argument("release", nargs="?", help="Exact release folder path relative to original/.")
+    migration.add_argument("version", nargs="?", help="Version to use as the new folder name.")
+
     process_cmd = commands.add_parser("process", help="Run end-to-end analysis, translation, and validation for a local game.")
     _add_source_arguments(process_cmd, config)
     _add_translation_arguments(process_cmd, config)
@@ -165,6 +171,8 @@ def run(options, root=ROOT, *, config=None):
                 for entry in discover(game_directory(options.game, root))]
     language = config.documentation_language
     game = game_directory(options.game, root)
+    if command == "migrate":
+        return migrate_release(game, options.release, options.version, language, root)
     if command == "compare":
         baseline_path = analysis_path(game)
         baseline = read_json(baseline_path)["inventory"] if baseline_path.is_file() else {}

@@ -90,6 +90,72 @@ class ImportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Supply --version"):
             self.import_path(release)
 
+    def test_migrate_preserves_analysis_and_source_exclusions(self):
+        game = self.root / "games/MoonHarbor"
+        original = game / "original"
+        original.mkdir(parents=True)
+        release = original / self.package.name
+        self.package.rename(release)
+        (release / "game/options.rpy").write_text('define config.name = "Harbor"\n', encoding="utf-8")
+        for directory in ("templates", "schemas"):
+            shutil.copytree(ROOT / directory, self.root / directory)
+        run(arguments(["analysis", game.name, "--version", release.name]), self.root)
+        info = game / "context/game-info.json"
+        original_info = info.read_bytes()
+        exclusions = game / "source-exclusions.json"
+        excluded = [{"path": "tl/schinese/story.rpy", "reason": "installed-translation-patch"}]
+        exclusions.write_text(json.dumps({"schemaVersion": 1, "releases": {
+            release.name: {"exclusions": excluded},
+        }}), encoding="utf-8")
+
+        command = arguments(["migrate", game.name, release.name, "1.0"])
+        with patch("scripts.migrate.render_reports", side_effect=OSError("report failed")):
+            with self.assertRaisesRegex(OSError, "report failed"):
+                run(command, self.root)
+        self.assertTrue(release.is_dir())
+        self.assertEqual(info.read_bytes(), original_info)
+
+        result = run(command, self.root)
+        self.assertEqual(result["status"], "migrated")
+        self.assertFalse(release.exists())
+        self.assertEqual(select(game)["selection"], "1.0")
+        updated_info = json.loads(info.read_bytes())
+        self.assertEqual(updated_info["originalRoot"], "1.0")
+        self.assertEqual(updated_info["gameVersion"], "1.0")
+        self.assertEqual(updated_info["sourceFingerprint"], json.loads(original_info)["sourceFingerprint"])
+        self.assertEqual(json.loads(exclusions.read_bytes())["releases"], {"1.0": {"exclusions": excluded}})
+
+    def test_auto_migrate_infers_package_version_for_one_release(self):
+        game = self.root / "games/MoonHarbor"
+        release = game / "original" / self.package.name
+        release.parent.mkdir(parents=True)
+        self.package.rename(release)
+        (release / "game/options.rpy").write_text('define config.name = "Harbor"\n', encoding="utf-8")
+        command = arguments(["migrate", game.name])
+        self.assertEqual(run(command, self.root)["status"], "migrated")
+        self.assertEqual(select(game)["selection"], "1.0")
+        self.assertEqual(run(command, self.root)["status"], "unchanged")
+
+        shutil.copytree(FIXTURE, release)
+        with self.assertRaisesRegex(ValueError, "requires exactly one release"):
+            run(command, self.root)
+        self.assertTrue(release.is_dir())
+
+    def test_migrate_preserves_matching_import_receipt(self):
+        game = self.root / "games/MoonHarbor"
+        release = game / "original" / self.package.name
+        release.parent.mkdir(parents=True)
+        self.package.rename(release)
+        receipt = release / IMPORT_RECEIPT
+        receipt.write_bytes(b'{"release":"2.0","version":"2.0"}')
+        command = arguments(["migrate", game.name, release.name, "1.0"])
+        with self.assertRaisesRegex(ValueError, "metadata conflicts"):
+            run(command, self.root)
+        payload = b'{"release":"1.0","version":"1.0"}'
+        receipt.write_bytes(payload)
+        self.assertEqual(run(command, self.root)["status"], "migrated")
+        self.assertEqual((select(game)["path"] / IMPORT_RECEIPT).read_bytes(), payload)
+
     def test_legacy_import_remains_selectable_and_blocks_duplicate(self):
         game = self.root / "games/MoonHarbor"
         release = game / "original/MoonHarbor-1.0a"
