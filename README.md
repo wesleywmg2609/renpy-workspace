@@ -2,274 +2,563 @@
 
 English · [简体中文](README.zh-cn.md) · [繁體中文](README.zh-tw.md)
 
-A local-first workspace for analyzing Ren'Py visual novels, detecting existing localizations, and building standalone Simplified Chinese (`zh-CN`) and Traditional Chinese (`zh-TW`) patches.
+Analyze local Ren'Py game releases, detect existing localizations, and build standalone Simplified Chinese (`zh-CN`) and Traditional Chinese (`zh-TW`) patches.
 
-[Browse the public patch catalogue on GitHub Pages](https://wesleywmg2609.github.io/renpy-workspace/)
+[Browse published patches](https://wesleywmg2609.github.io/renpy-workspace/)
 
-## Contents
+[Quick start](#quick-start) · [CLI reference](#cli-reference) · [Translation](#translation) · [Configuration](#configuration) · [Verification](#verification) · [Repository guide](#repository-guide)
 
-- [Getting started](#getting-started)
-  - [Quick start with an AI agent](#quick-start-with-an-ai-agent)
-  - [Workflow skills](#workflow-skills)
-- [Translation](#translation)
-  - [Localization and patches](#localization-and-patches)
-  - [Resuming translation for large games](#resuming-translation-for-large-games)
-- [Command-line reference](#command-line-reference)
-  - [Optional command-line setup](#optional-command-line-setup)
-  - [Output language and paths](#output-language-and-paths)
-  - [Independent commands](#independent-commands)
-  - [Review inputs](#review-inputs)
-- [Project reference](#project-reference)
-  - [Repository structure](#repository-structure)
-  - [Backups and restoration](#backups-and-restoration)
-  - [Verification](#verification)
-  - [Verification scope and limits](#verification-scope-and-limits)
+## Quick start
 
-## Getting started
+Use a local ZIP or extracted release. The importer saves it under `games/<GameName>/original/<version>/`, for example `games/Eternum/original/1.0/`. Treat the release as read-only after import. The workspace analyzes files without launching the game or executing its scripts.
 
-### Quick start with an AI agent
+### With an AI agent
 
-1. Import a local ZIP or extracted directory with `$game-import "D:\Downloads\ExampleGame-1.0-pc.zip"`. Manual import is also supported. Place the complete extracted release, with `game/` and any engine and launcher files, in `games/ExampleGame/original/`.
-2. Keep each release in its own directory under `original/`.
+Open the repository in your agent. Import the release with `$game-import "D:\Downloads\ExampleGame-1.0-pc.zip"`, then request `$game-process ExampleGame` for the full workflow. Specify the version or exact release folder when multiple releases are available. You can also describe the task in plain language.
 
-   ```text
-   games/
-   └── ExampleGame/
-       └── original/
-           └── ExampleGame-1.0-pc/
-               ├── game/
-               ├── renpy/
-               └── ExampleGame.exe
-   ```
+| Skill | Use it to |
+| --- | --- |
+| [game-import](.agents/skills/game-import/SKILL.md) | Import a local release |
+| [game-analysis](.agents/skills/game-analysis/SKILL.md) | Inspect source and existing localizations |
+| [game-translation](.agents/skills/game-translation/SKILL.md) | Build or resume a patch |
+| [game-validate](.agents/skills/game-validate/SKILL.md) | Check existing outputs |
+| [game-process](.agents/skills/game-process/SKILL.md) | Run analysis, translation, and validation |
+| [game-update](.agents/skills/game-update/SKILL.md) | Compare a new release and refresh affected outputs |
 
-3. Open this workspace in your AI agent and ask it to “Process ExampleGame.” Use the exact directory name under `games/` and specify the version if several releases are available.
+### From the command line
 
-Add new releases alongside older ones inside the same `original/` directory. The workflow creates output folders as needed.
+Use Python 3.12 or newer. Run these commands from the repository root. Replace the example path, game name, and version with your own.
 
-### Workflow skills
+```powershell
+python -m pip install -r requirements.txt
+python -m scripts.workspace import "D:\Downloads\ExampleGame-1.0-pc.zip" --name ExampleGame
+python -m scripts.workspace versions ExampleGame
+python -m scripts.workspace process ExampleGame --version 1.0
+python -m scripts.workspace status ExampleGame
+```
 
-The workflow instructions live in `.agents/skills/`. If your AI agent supports a skill picker or dollar-prefixed skill mentions, use the examples below. You can also ask the agent to read the relevant `SKILL.md` and describe the task in plain language.
+`--version` accepts detected version metadata or the exact folder path relative to `original/`. Use the folder path if several releases share a version. To import manually, keep the complete extracted release at a path such as `games/ExampleGame/original/1.0/`, including its `game/` directory and engine and launcher files. See the [release import guidelines](guidelines/release-import.md) for existing imports and version overrides.
 
-| Skill | Example | Work |
-|---|---|---|
-| game-import | $game-import PATH | Import one local release |
-| game-analysis | $game-analysis ExampleGame | Inventory local sources, inspect localization, and review evidence |
-| game-translation | $game-translation ExampleGame | Reuse suitable localization or create a reviewed patch |
-| game-validate | $game-validate ExampleGame translation | Validate an existing output scope |
-| game-process | $game-process ExampleGame | Coordinate analysis, the translation decision, patch generation, and validation |
-| game-update | $game-update ExampleGame | Compare a selected release and refresh affected outputs |
+## CLI reference
 
-An analysis request collects static evidence and checks existing localization. Translation reuses compatible analysis, repairing missing or stale prerequisites as needed. Use the full pipeline for an explicit end-to-end request. It pauses on a blocking translation prerequisite. Validation checks existing outputs independently.
+Run commands from the repository root. Expand a command to see an example, its syntax, and all options. Run `python -m scripts.workspace COMMAND --help` to see the effective defaults from your `config.json`.
+
+<details>
+<summary><code>import</code> · Import a local ZIP or extracted release</summary>
+
+<br>
+
+**Example**
+
+```powershell
+python -m scripts.workspace import "path/to/ExampleGame-1.0-pc.zip" --name ExampleGame
+```
+
+**Syntax and options**
+
+```text
+usage: workspace.py import [-h] [--name NAME] [--version VERSION] [--move]
+                           path
+
+positional arguments:
+  path               Absolute or relative path to the local release.
+
+options:
+  -h, --help         show this help message and exit
+  --name NAME        Override the game directory name.
+  --version VERSION  Override the release version.
+  --move             Move an extracted release instead of copying it.
+```
+
+New imports go to `games/<GameName>/original/<version>/`. `--move` applies to extracted folders and removes the source folder after a successful import. ZIP imports keep the source archive.
+
+</details>
+
+<details>
+<summary><code>list</code> · List game directories in the workspace</summary>
+
+<br>
+
+**Example**
+
+```powershell
+python -m scripts.workspace list
+```
+
+**Syntax and options**
+
+```text
+usage: workspace.py list [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+</details>
+
+<details>
+<summary><code>versions</code> · List available local releases for a game</summary>
+
+<br>
+
+**Example**
+
+```powershell
+python -m scripts.workspace versions ExampleGame
+```
+
+**Syntax and options**
+
+```text
+usage: workspace.py versions [-h] game
+
+positional arguments:
+  game        Game directory name directly under games/.
+
+options:
+  -h, --help  show this help message and exit
+```
+
+</details>
+
+<details>
+<summary><code>analysis</code> · Analyze source files and detect existing localizations</summary>
+
+<br>
+
+**Example**
+
+```powershell
+python -m scripts.workspace analysis ExampleGame --version 1.0
+```
+
+**Syntax and options**
+
+```text
+usage: workspace.py analysis [-h] [--version VERSION]
+                             [--source-language {en,zh-CN,zh-TW}]
+                             [--source-export SOURCE_EXPORT]
+                             game
+
+positional arguments:
+  game                  Game directory name directly under games/.
+
+options:
+  -h, --help            show this help message and exit
+  --version VERSION     Release version metadata or path relative to
+                        original/. Automatically selected if only one release
+                        exists.
+  --source-language {en,zh-CN,zh-TW}
+                        Source script language. Default: en (config.json:
+                        analysis.sourceLanguage).
+  --source-export SOURCE_EXPORT
+                        Game-relative path under context/source-exports/ for a
+                        trusted source export. Defaults to original readable
+                        scripts or a compatible recorded source export.
+```
+
+</details>
+
+<details>
+<summary><code>decompile</code> · Extract readable source from supported RPYC2 scripts</summary>
+
+<br>
+
+**Example**
+
+```powershell
+python -m scripts.workspace decompile ExampleGame --version 1.0
+```
+
+**Syntax and options**
+
+```text
+usage: workspace.py decompile [-h] [--version VERSION] [--all]
+                              [--output OUTPUT]
+                              game
+
+positional arguments:
+  game               Game directory name directly under games/.
+
+options:
+  -h, --help         show this help message and exit
+  --version VERSION  Release version metadata or path relative to original/.
+                     Automatically selected if only one release exists.
+  --all              Decompile all .rpyc files instead of only compiled-only
+                     scripts.
+  --output OUTPUT    Game-relative output directory under context/source-
+                     exports/.
+```
+
+</details>
+
+<details>
+<summary><code>process</code> · Run analysis, translation, and validation together</summary>
+
+<br>
+
+**Example**
+
+```powershell
+python -m scripts.workspace process ExampleGame --version 1.0
+```
+
+**Syntax and options**
+
+```text
+usage: workspace.py process [-h] [--version VERSION]
+                            [--source-language {en,zh-CN,zh-TW}]
+                            [--source-export SOURCE_EXPORT]
+                            [--target-language {zh-CN,zh-TW}]
+                            [--mode {auto,export,convert,generate}]
+                            [--translation-review TRANSLATION_REVIEW]
+                            game
+
+positional arguments:
+  game                  Game directory name directly under games/.
+
+options:
+  -h, --help            show this help message and exit
+  --version VERSION     Release version metadata or path relative to
+                        original/. Automatically selected if only one release
+                        exists.
+  --source-language {en,zh-CN,zh-TW}
+                        Source script language. Default: en (config.json:
+                        analysis.sourceLanguage).
+  --source-export SOURCE_EXPORT
+                        Game-relative path under context/source-exports/ for a
+                        trusted source export. Defaults to original readable
+                        scripts or a compatible recorded source export.
+  --target-language {zh-CN,zh-TW}
+                        Target Chinese variant for translation outputs.
+                        Default: zh-CN (config.json:
+                        translation.targetLanguage).
+  --mode {auto,export,convert,generate}
+                        Translation workflow mode. Auto selects export, OpenCC
+                        conversion, or generation from a review. Default: auto
+                        (config.json: translation.mode).
+  --translation-review TRANSLATION_REVIEW
+                        Path to a translation review JSON file for generate
+                        mode. Defaults to an existing compatible review if
+                        available.
+```
+
+</details>
+
+<details>
+<summary><code>translate</code> · Build or resume a patch for the selected target</summary>
+
+<br>
+
+**Example**
+
+```powershell
+python -m scripts.workspace translate ExampleGame --version 1.0 --target-language zh-TW
+```
+
+**Syntax and options**
+
+```text
+usage: workspace.py translate [-h] [--version VERSION]
+                              [--source-language {en,zh-CN,zh-TW}]
+                              [--source-export SOURCE_EXPORT]
+                              [--target-language {zh-CN,zh-TW}]
+                              [--mode {auto,export,convert,generate}]
+                              [--translation-review TRANSLATION_REVIEW]
+                              game
+
+positional arguments:
+  game                  Game directory name directly under games/.
+
+options:
+  -h, --help            show this help message and exit
+  --version VERSION     Release version metadata or path relative to
+                        original/. Automatically selected if only one release
+                        exists.
+  --source-language {en,zh-CN,zh-TW}
+                        Source script language. Default: en (config.json:
+                        analysis.sourceLanguage).
+  --source-export SOURCE_EXPORT
+                        Game-relative path under context/source-exports/ for a
+                        trusted source export. Defaults to original readable
+                        scripts or a compatible recorded source export.
+  --target-language {zh-CN,zh-TW}
+                        Target Chinese variant for translation outputs.
+                        Default: zh-CN (config.json:
+                        translation.targetLanguage).
+  --mode {auto,export,convert,generate}
+                        Translation workflow mode. Auto selects export, OpenCC
+                        conversion, or generation from a review. Default: auto
+                        (config.json: translation.mode).
+  --translation-review TRANSLATION_REVIEW
+                        Path to a translation review JSON file for generate
+                        mode. Defaults to an existing compatible review if
+                        available.
+```
+
+</details>
+
+<details>
+<summary><code>handoff</code> · Read the translation checkpoint and context for review</summary>
+
+<br>
+
+**Example**
+
+```powershell
+python -m scripts.workspace handoff ExampleGame --target-language zh-TW
+```
+
+**Syntax and options**
+
+```text
+usage: workspace.py handoff [-h] [--target-language {zh-CN,zh-TW}]
+                            [--file FILE_PATH] [--start START] [--end END]
+                            [--examples EXAMPLES]
+                            game
+
+positional arguments:
+  game                  Game directory name directly under games/.
+
+options:
+  -h, --help            show this help message and exit
+  --target-language {zh-CN,zh-TW}
+                        Target Chinese variant for glossary, review
+                        checkpoint, and coverage. Default: zh-CN (config.json:
+                        translation.targetLanguage).
+  --file FILE_PATH      Script path relative to game/ (defaults to
+                        lastReviewedSource).
+  --start START         Start line number (inclusive).
+  --end END             End line number (inclusive).
+  --examples EXAMPLES   Recent reviewed examples per speaker. Default: 5
+                        (config.json: handoff.examples).
+```
+
+</details>
+
+<details>
+<summary><code>validate</code> · Check existing analysis or translation artifacts</summary>
+
+<br>
+
+**Example**
+
+```powershell
+python -m scripts.workspace validate ExampleGame translation --target-language zh-TW
+```
+
+**Syntax and options**
+
+```text
+usage: workspace.py validate [-h] [--target-language {zh-CN,zh-TW}]
+                             game [{all,analysis,translation}]
+
+positional arguments:
+  game                  Game directory name directly under games/.
+  {all,analysis,translation}
+                        Validation scope (all, analysis, translation).
+                        Default: all.
+
+options:
+  -h, --help            show this help message and exit
+  --target-language {zh-CN,zh-TW}
+                        Target Chinese variant for translation validation.
+                        Default: zh-CN (config.json:
+                        translation.targetLanguage).
+```
+
+</details>
+
+<details>
+<summary><code>status</code> · Show recorded workflow progress for the selected target</summary>
+
+<br>
+
+**Example**
+
+```powershell
+python -m scripts.workspace status ExampleGame --target-language zh-TW
+```
+
+**Syntax and options**
+
+```text
+usage: workspace.py status [-h] [--target-language {zh-CN,zh-TW}] game
+
+positional arguments:
+  game                  Game directory name directly under games/.
+
+options:
+  -h, --help            show this help message and exit
+  --target-language {zh-CN,zh-TW}
+                        Target Chinese variant to inspect. Default: zh-CN
+                        (config.json: translation.targetLanguage).
+```
+
+</details>
+
+<details>
+<summary><code>compare</code> · Compare a candidate release with the recorded source inventory</summary>
+
+<br>
+
+**Example**
+
+```powershell
+python -m scripts.workspace compare ExampleGame --version 1.1
+```
+
+**Syntax and options**
+
+```text
+usage: workspace.py compare [-h] --version VERSION
+                            [--source-export SOURCE_EXPORT]
+                            game
+
+positional arguments:
+  game                  Game directory name directly under games/.
+
+options:
+  -h, --help            show this help message and exit
+  --version VERSION     Candidate release version or path relative to
+                        original/.
+  --source-export SOURCE_EXPORT
+                        Game-relative path under context/source-exports/ for a
+                        trusted source export.
+```
+
+</details>
+
+<details>
+<summary><code>update</code> · Run the full update for a selected release and write a changelog</summary>
+
+<br>
+
+**Example**
+
+```powershell
+python -m scripts.workspace update ExampleGame --version 1.1
+```
+
+**Syntax and options**
+
+```text
+usage: workspace.py update [-h] [--version VERSION]
+                           [--source-language {en,zh-CN,zh-TW}]
+                           [--source-export SOURCE_EXPORT]
+                           [--target-language {zh-CN,zh-TW}]
+                           [--mode {auto,export,convert,generate}]
+                           [--translation-review TRANSLATION_REVIEW]
+                           game
+
+positional arguments:
+  game                  Game directory name directly under games/.
+
+options:
+  -h, --help            show this help message and exit
+  --version VERSION     Release version metadata or path relative to
+                        original/. Automatically selected if only one release
+                        exists.
+  --source-language {en,zh-CN,zh-TW}
+                        Source script language. Default: en (config.json:
+                        analysis.sourceLanguage).
+  --source-export SOURCE_EXPORT
+                        Game-relative path under context/source-exports/ for a
+                        trusted source export. Defaults to original readable
+                        scripts or a compatible recorded source export.
+  --target-language {zh-CN,zh-TW}
+                        Target Chinese variant for translation outputs.
+                        Default: zh-CN (config.json:
+                        translation.targetLanguage).
+  --mode {auto,export,convert,generate}
+                        Translation workflow mode. Auto selects export, OpenCC
+                        conversion, or generation from a review. Default: auto
+                        (config.json: translation.mode).
+  --translation-review TRANSLATION_REVIEW
+                        Path to a translation review JSON file for generate
+                        mode. Defaults to an existing compatible review if
+                        available.
+```
+
+</details>
 
 ## Translation
 
-### Localization and patches
+Analysis records the declared language, detected Chinese variant, coverage, and compatibility of existing translations. Both targets share the release evidence in `context/game-info.json` and `context/script-analysis.json`.
 
-Detection inspects actual translated dialogue and string pairs across all available `tl/` localizations, records their declared language, detected variant (`zh-CN` / `zh-TW`), coverage, and compatibility, and keeps `context/game-info.json` and `context/script-analysis.json` completely independent of translation target languages and modes.
+| Mode | What it does |
+| --- | --- |
+| `auto` | Exports a compatible target localization when available, tries converting the other Chinese variant next, then falls back to generation |
+| `export` | Packages a compatible target localization verbatim |
+| `convert` | Converts a compatible localization from the other Chinese variant with OpenCC while preserving Ren'Py syntax, IDs, and placeholders |
+| `generate` | Reuses compatible translations and requires reviewed input for missing or changed text |
 
-Translation supports two target languages (`--target-language zh-CN` default, or `zh-TW`) and four modes (`--mode`):
-- `auto` (default): exports existing compatible localization in the target language, or converts the opposite Chinese variant with OpenCC (`tw2sp` / `s2twp`), or falls back to `generate`.
-- `export` (strict): packages existing target localization verbatim into a standalone patch and ZIP without AI or review JSON.
-- `convert` (strict): converts the opposite Chinese variant locally using OpenCC while preserving Ren'Py syntax, translation IDs, original source strings, variables, tags, and placeholders.
-- `generate` (strict): reuses compatible existing target translations and saved `translation/review.<target>.json`, requiring reviewed translation data only for missing or modified content.
+Export and conversion run locally without AI or a translation review. For generation, a human or agent supplies the reviewed translations and the CLI builds the patch.
 
-Standalone patches use `schinese` under `game/tl/schinese/` for `zh-CN` and `tchinese` under `game/tl/tchinese/` for `zh-TW` (or preserve a compatible existing localization's language ID when exporting/supplementing). Both Chinese variants can coexist with separate manifests, progress files, reviews, glossaries, READMEs, and distributable ZIP packages (`translation/zh-cn.zip`, `translation/zh-tw.zip`). Compatible language menus display `简体中文` for `schinese` and `繁體中文` for `tchinese`. Menu labels are independent of the configured documentation display language.
+### Resume a translation that needs review
 
-A generated patch is under the game's `translation/game/tl/` directory. Read the matching localized README before installing. Back up a playable copy and manually copy the patch files into its matching `game/tl/` language folder. To remove the patch, delete the installed patch files listed in that README and their corresponding `.rpyc` caches, if present. Verify language selection and patch behavior in the playable copy.
+1. Run `python -m scripts.workspace handoff ExampleGame --target-language zh-CN` to inspect the saved checkpoint and get context for the next batch. Use `--file`, `--start`, and `--end` to focus on a particular script range.
+2. Review dialogue and strings by scene, including branches, replays, menus, speaker labels, prompts, and screen text. Save reviewed entries in `games/ExampleGame/translation/review.zh-cn.json`. Keep the current `sourceFingerprint` from `context/game-info.json`, record where review stopped, and track unresolved coverage. See the [review example](templates/data/translation/review.example.json) and [review instructions](.agents/skills/game-translation/references/review.md).
+3. Generate and validate the target. To import a separate batch, pass `--translation-review PATH` to `translate`.
 
-The translation workflow renders the README from `templates/documentation/translation-readme.md`. To supply game-specific values, copy `templates/data/translation/readme.example.json` to `translation/readme.<lang>.json` under the game folder and use the `sourceFingerprint` from `context/game-info.json`. Supported optional fields are `COMPANION_FILES` (a list of `.rpy` filenames beside the patch), `TRANSLATION_VERSION`, `KNOWN_ISSUES`, `VALIDATION_STATUS`, and `LICENSE_INFORMATION`. The last four fields hold text. Run the translation command again to apply the changes.
+   ```powershell
+   python -m scripts.workspace translate ExampleGame --version 1.0 --target-language zh-CN --mode generate
+   python -m scripts.workspace validate ExampleGame translation --target-language zh-CN
+   ```
 
-### Resuming translation for large games
+4. Check the target's coverage in `progress.json` and continue with the next uncovered scene. Keep the patch marked partial while coverage or source evidence is incomplete.
 
-A full translation of a large Ren'Py game may take several sessions. In Codex, request `$game-translation ExampleGame` to start, then ask to resume translation for the same game and version in later sessions.
+### Find and test the patch
 
-1. Review a manageable batch by scene or chapter. Include alternate branches and replays, plus menus, speaker labels, prompts, and editable overlays.
-2. Add reviewed entries to the game's `translation/review.zh-cn.json` using the shared `templates/data/translation/review.example.json` template. Keep its `sourceFingerprint`, record where review stopped, and note unresolved entries.
-3. At the end of each batch, run `python -m scripts.workspace translate ExampleGame --version 1.0`, then run `python -m scripts.workspace validate ExampleGame translation`. The workspace loads the compatible checkpoint automatically. Use `--translation-review PATH` to import a separate batch. Check the target section of `progress.json` for coverage.
-4. Continue from the next uncovered section. Keep the patch marked partial while coverage or source verification gaps remain. Static validation checks the generated patch. Full coverage also requires reviewing the dialogue and other translatable strings across the selected version.
+| Target | Patch ZIP under the game directory | Default Ren'Py language folder |
+| --- | --- | --- |
+| Simplified Chinese | `translation/zh-cn.zip` | `game/tl/schinese/` |
+| Traditional Chinese | `translation/zh-tw.zip` | `game/tl/tchinese/` |
 
-The Simplified Chinese patch uses `translation/patch-manifest.zh-cn.json`. Keep terminology in `context/glossary.<lang>.json`. Both targets share `context/game-info.json` and `context/script-analysis.json` for the selected release.
+Both variants can coexist. Each target has its own patch manifest, review, glossary, and patch README. An exported or supplemented localization may retain its existing Ren'Py language ID. The patch README lists the files and destination to use when testing a backed-up playable copy. To remove a test patch, remove the listed files and their matching `.rpyc` caches, if present.
 
-## Command-line reference
+Generated scripts live under `translation/game/tl/`. Correct reviewed text in `review.<target>.json` and regenerate with `translate`. To customize the generated patch README, use the [README template](templates/documentation/translation-readme.md) and [metadata example](templates/data/translation/readme.example.json). Save game-specific metadata as `translation/readme.<lang>.json` with the current source fingerprint, then rebuild.
 
-### Optional command-line setup
+## Configuration
 
-To run the tools yourself, use Python 3.12 or newer. Install the dependency from the repository root.
+[`config.json`](config.json) supplies the workspace defaults. CLI flags override them for one invocation. Source language, patch target, and the language of generated documentation are independent.
 
-    python -m pip install -r requirements.txt
-
-You can use your existing Python environment or create a virtual environment to isolate the dependency. For an isolated setup on Windows, run these commands in PowerShell.
-
-    python -m venv .venv
-    .venv\Scripts\python.exe -m pip install -r requirements.txt
-    .venv\Scripts\python.exe -m unittest discover -s tests -v
-
-If you use a virtual environment, activate it or use its Python executable for the commands below.
-
-    python -m scripts.workspace list
-    python -m scripts.workspace versions ExampleGame
-    python -m scripts.workspace analysis ExampleGame --version 1.0
-    python -m scripts.workspace process ExampleGame --version 1.0
-    python -m scripts.workspace status ExampleGame
-
-The version selector accepts detected version metadata or the exact path relative to original. When more than one release matches, choose the specific path from the versions command. Use `--source-language` when a release needs a source language different from your workspace default.
-
-### Workspace configuration
-
-The CLI reads `config.json` next to the workspace source, even when invoked from another directory. Explicit CLI arguments override the file for that invocation. Missing keys or a missing file use the built-in defaults. Existing config files need no migration, and commands leave the file intact. Subcommand `--help` shows the effective defaults.
-
-| Setting | CLI override | Accepted values | Built-in fallback |
-|---|---|---|---|
-| `analysis.sourceLanguage` | `--source-language` | `en`, `zh-CN`, `zh-TW` | `en` |
-| `translation.targetLanguage` | `--target-language` | `zh-CN`, `zh-TW` | `zh-CN` |
-| `translation.mode` | `--mode` | `auto`, `export`, `convert`, `generate` | `auto` |
-| `handoff.examples` | `--examples` | Non-negative integer, where `0` omits examples | `5` |
-
-Source language applies to `analysis`, `translate`, `process`, and `update`. The translation target applies to `translate`, `process`, `update`, `handoff`, `status`, and translation validation. Mode applies to `translate`, `process`, and `update`. `analysis` is independent of translation settings. Keep game and release selection, file paths, line ranges, validation scope, and flags for a specific operation on the command line.
+| Setting | CLI override | Values and built-in default |
+| --- | --- | --- |
+| `analysis.sourceLanguage` | `--source-language` | `en` (default), `zh-CN`, `zh-TW` |
+| `translation.targetLanguage` | `--target-language` | `zh-CN` (default), `zh-TW` |
+| `translation.mode` | `--mode` | `auto` (default), `export`, `convert`, `generate` |
+| `handoff.examples` | `--examples` | `5` by default, `0` to omit examples |
+| `language.preferred`, `language.fallback` | | `en`, `zh-CN`, or `zh-TW`. The fallback defaults to `en`. This repository prefers `zh-CN`. |
+| `translationFilename` | | A fixed `.rpy` filename or a template. The default is `{game}_{language}.rpy`. Existing patches use the path recorded in their manifest. |
 
 See the [configuration example](templates/data/config.example.json) and [schema](schemas/config.schema.json).
 
-### Output language and paths
+## Verification
 
-Set `language.preferred` in `config.json` to `en` (or `eng`) for English, `zh-CN` for Simplified Chinese, or `zh-TW` for Traditional Chinese. The workspace uses `language.fallback` when the preferred language is missing or unsupported. The fallback defaults to `en` and must be supported. The older `outputLanguage` setting accepts the same supported languages and is used when `language` is absent. Documentation language codes are case-insensitive.
+Read `progress.json` for the selected release and per-target workflow status, and `validation.json` for static checks and findings. The workspace renders both as Markdown reports. Completion requires current passing validation for the required stages. Pending or stale checks keep the target open.
 
-```json
-{
-  "language": {
-    "preferred": "zh-TW",
-    "fallback": "en"
-  }
-}
-```
+The workspace reads Ren'Py source and standard RPA-3.0 archives and can statically decompile standard RPYC2 scripts. For unsupported compiled formats, supply a trusted readable export under `context/source-exports/<version>/` in the game directory, preserving paths relative to the release's `game/` directory. Pass that game-relative directory with `--source-export`.
 
-`translationFilename` sets the filename for new patches. Use a fixed `.rpy` filename or a template with `{game}` for the game name and `{language}` for the Ren'Py language ID. The default is `{game}_{language}.rpy`. When rebuilding an existing patch, the workspace uses the path saved in its patch manifest.
+Static checks cover the evidence and patch artifacts they can parse. Dynamic screens, complex dialogue, route interpretation, and translation quality can require semantic review. Verify language selection and runtime behavior separately in a playable copy. See the [Ren'Py translation documentation](https://www.renpy.org/doc/html/translation.html).
 
-Reports and glossaries follow this setting. Game source language and the target of the Simplified Chinese patch are independent. The path suffix is lowercase.
+If a test patch was confirmed installed in a release used for discovery, record the exact script paths in its game-level `source-exclusions.json`, keyed by the release folder relative to `original/`. Each path is relative to that release's `game/` directory. Use the reason `installed-translation-patch`. A listed `.rpy` also excludes its matching `.rpyc`. See the [exclusion example](templates/data/source-exclusions.example.json) and [schema](schemas/source-exclusions.schema.json).
 
-### Progress and validation
-
-Each game directory has four tracking files at its root.
-
-| File | Contents |
-|---|---|
-| `progress.json` | Release identity, shared analysis progress, and progress by translation target |
-| `validation.json` | Shared analysis validation and target-specific translation checks, findings, and fingerprints |
-| `progress.md` | Generated progress and overall status by target |
-| `validation.md` | Generated static validation report |
-
-The Markdown uses the configured documentation language. Analysis, translation, and validation regenerate both reports and migrate legacy tracking as needed. Migration verifies backups before removing superseded active files. Historical reports with unverifiable fingerprints remain available as archived evidence.
-
-Status is derived per target. A failure takes precedence over a block. All required stages must be complete and have current passing validation for the overall status to be completed. Pending and stale verification keep the workflow open. A passing check can still report non-blocking warnings.
-
-
-### Independent commands
-
-    python -m scripts.workspace import "D:\Downloads\ExampleGame-1.0-pc.zip"
-    python -m scripts.workspace analysis ExampleGame --version 1.0 --source-language en
-    python -m scripts.workspace translate ExampleGame --target-language zh-CN --mode auto
-    python -m scripts.workspace translate ExampleGame --target-language zh-TW --mode convert
-    python -m scripts.workspace translate ExampleGame --target-language zh-CN --mode generate --translation-review PATH
-    python -m scripts.workspace handoff ExampleGame --target-language zh-CN
-    python -m scripts.workspace validate ExampleGame analysis
-    python -m scripts.workspace validate ExampleGame translation --target-language zh-TW
-    python -m scripts.workspace validate ExampleGame
-    python -m scripts.workspace status ExampleGame --target-language zh-TW
-    python -m scripts.workspace compare ExampleGame --version 1.1
-    python -m scripts.workspace update ExampleGame --version 1.1 --target-language zh-CN
-
-The independent commands are also useful for scoped release updates. Pass the new version to the relevant command after reviewing the comparison. The explicit `update` command runs the full pipeline and writes a changelog.
-
-Validation checks scope-specific artifacts and source fingerprints. Use `status` and `handoff` for read-only inspection. When `process` blocks on translation review, prepare a batch from `handoff`, then run `translate` and `validate`. These commands advance the recorded status without repeating the full pipeline. If you ran analysis and translation independently, use `validate GAME` to record both scopes. Updates retain historical tracking in the game's `backups/` directory.
-
-### Review inputs
-
-The CLI performs deterministic work. An AI agent or human supplies semantic review and translation. After running analysis, use the current sourceFingerprint from context/game-info.json and script references, stable IDs, and source text from context/script-analysis.json. Query evidence by file, scene, or ID. Use its source references to read only the relevant lines in the saved snapshot under `context/extracted-scripts/`.
-
-Keep review inputs private under the game directory. Fingerprint and language checks prevent stale localized reviews from being applied. The workspace retains accepted review batches for the selected language and fingerprint.
-
-| Flag | Required fields and content |
-|---|---|
-| --translation-review | sourceFingerprint, strings keyed by exact original wording, and dialogue records containing id, original speaker/text pairs, and translated strings in matching order. Use an explicit ID or the compiledId recorded in script-analysis.json. Otherwise provide templateSource from a readable translation template and a source reference to the matching dialogue. |
-
-Use `routes` for character filters. Link each option through `recommendations` to the characters whose affection it increases or whose shared relationship branch it opens, preserves, or closes. Use the same option ID for every involved character and cite the supporting script lines. Record quiz, interview, and minigame scoring in `consequences`.
-
-This example shows a dialogue translation record.
-
-```json
-{
-  "id": "keeper_signal",
-  "original": [
-    [
-      "keeper",
-      "Will you answer the signal?"
-    ]
-  ],
-  "translated": [
-    "你会回应信号吗？"
-  ]
-}
-```
-
-## Project reference
-
-### Repository structure
+## Repository guide
 
 | Path | Contents |
-|---|---|
-| .agents/skills/ | Seven workflow skills for AI agents |
-| AGENTS.md and config.json | Workspace rules, CLI defaults, and output settings |
-| assets/ | One shared stylesheet and one shared script |
-| scripts/ | CLI, source discovery, extraction, parser, localization, schema checks, and orchestration |
-| templates/ and schemas/ | Rendering templates, schema-backed examples, and versioned schemas |
-| website/ | Static public patch catalogue and Drive configuration |
-| .github/ | Pages workflow and public staging script |
-| guidelines/ | Simplified Chinese localization rules |
-| tests/fixtures/ | Synthetic Ren'Py source and localization |
-| games/ | Private game library with releases, generated outputs, and backups |
-
-Git ignores game-specific files. An existing tracked file stays tracked after an ignore rule is added. Back up game directories, private reviewed inputs, and generated files separately.
-
-#### Template layout
-
-The workspace configuration example is `templates/data/config.example.json`. Game artifact examples live in `templates/data/context/` and `templates/data/translation/` and use the artifact basename without a language suffix. Markdown and patch templates live in `templates/documentation/` and `templates/translation/`.
-
-Run the catalogue test suite with `node --test tests/catalogue.test.mjs` (Node.js 22 or newer). The Python suite also checks schema examples, fixture imports, and deployment isolation.
+| --- | --- |
+| `games/` | Private releases, evidence, reviews, generated patches, and backups |
+| [scripts/](scripts/) | Workspace CLI, source analysis, patch generation, and validation |
+| [templates/](templates/) and [schemas/](schemas/) | Output templates, examples, and JSON schemas |
+| [guidelines/](guidelines/) | Localization and catalogue maintenance guidance |
+| [website/](website/) and [.github/prepare_pages.py](.github/prepare_pages.py) | Public catalogue and the script that stages its Pages files |
+| [tests/](tests/) | Workspace and catalogue tests with synthetic fixtures |
 
 ### Backups and restoration
 
-Protected outputs are backed up file by file under the game's `backups/` directory. Each new snapshot uses a UTC directory name such as `20261201-143000`. Backups created in the same second use suffixes such as `-000001` and `-000002`, so the names sort chronologically. The saved file keeps its original path relative to the game directory.
+Protected outputs are backed up under each game's `backups/` directory. To restore a file, match its version, language, and original path to the snapshot's `manifest.json`. Verify the saved file with `Get-FileHash -Algorithm SHA256 PATH`, preserve the current copy if needed, then restore and validate the matching scope. Legacy snapshots without manifests require manual content and version checks.
 
-```text
-games/<GameName>/backups/
-└── 20261201-143000/
-    ├── context/
-    │   └── game-info.json
-    └── manifest.json
-```
+### Tests
 
-The manifest records `createdAt`, `game`, `releaseVersion`, `language`, `workflow`, and a `files` map from original paths to SHA-256 hashes. The release refers to the saved artifact when identifiable. Unknown or inapplicable release and language values use `null`. An identical, verified copy at the same relative path is reused. If the required backup cannot be written or verified, the protected file stays in place.
-
-To restore a file, pause workflows for the game and locate the snapshot by path, version, and language. Run `Get-FileHash -Algorithm SHA256 PATH` in PowerShell on the saved file and compare the result to its manifest entry. Save any active copy you still need, then copy the archived file back to the listed game-relative path. Restore related artifacts from the same release and source fingerprint together where needed, then run the corresponding validation command.
-
-Legacy hash-named backups stay in place and require no migration. They have no manifest. Confirm their version and content manually before restoration. Historical snapshots are kept until you remove them. Removing them leaves active artifacts intact, and the next required backup recreates the directory. Backups are excluded from Git and Pages.
-
-### Verification
-
-Run `python -m unittest discover -s tests` for the workspace suite.
-
-### Verification scope and limits
-
-#### Release source exclusions
-
-Place `source-exclusions.json` at the game directory root when an exact file should be omitted from discovery. Key each entry by the release path relative to `original/`. Give each file a reason and use a path relative to that release's `game/` directory. Use `installed-translation-patch` for a patch confirmed to have been copied in for testing. An excluded `.rpy` also excludes its `.rpyc` counterpart. Use exact `.rpy`, `.rpyc`, or `.rpa` paths. An archive exclusion applies to the whole archive. Official localizations are included unless explicitly excluded.
-
-Read-only commands recognize legacy `test-patches.json` entries. Analysis, translation workflows, validation, and decompilation migrate the selected game's entries automatically under its lock. Migration merges the release entries, verifies a backup, and removes the legacy file after verifying the new configuration. Use the [schema](schemas/source-exclusions.schema.json) and [example](templates/data/source-exclusions.example.json) when recording exclusions.
-
-#### Static verification
-
-The parser supports readable Ren'Py source, readable script members in standard RPA-3.0 archives, and safe static decompilation of standard RPYC2 compiled scripts without executing game code (automatically during analysis, or explicitly via `python -m scripts.workspace decompile GAME`). When a matching RPYC2 companion contains transformed script data, analysis recovers dialogue IDs for simple statements whose file, line, speaker, and text match the readable source. Unsupported or encrypted RPYC formats, dynamic Python logic, complex menus and screens, and some nonliteral Ren'Py statements still require a trusted source export or manual investigation. For an unsupported compiled-only game, place a trusted readable export for the selected version under the game's context/source-exports directory. Mirror paths relative to the Ren'Py game directory, then pass --source-export context/source-exports/VERSION. The workspace checks and fingerprints those files with the originals. Keep source extracts and reviews private. The archive reader and decompiler do not execute scripts, and the CLI does not invoke a Ren'Py runtime.
-
-Static choices, literal conditions, direct effects, and named flow are evidence. Chapter grouping, relationships, difficult route logic, and context-sensitive translation need semantic review. The patch generator supports recognized source strings, simple dialogue with verified explicit IDs, and contiguous simple dialogue whose ID and wording match a readable authoritative translation template. Complex or unverified dialogue blocks need authoritative translation templates and manual review. No actual game was processed or played during setup.
-
-See the Ren'Py project documentation for the engine's dialogue and string translation semantics. 
-[Ren'Py translation documentation](https://www.renpy.org/doc/html/translation.html)
+Run the workspace tests with `python -m unittest discover -s tests` and the catalogue tests with `node --test tests/catalogue.test.mjs` (Node.js 22 or newer).

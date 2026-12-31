@@ -149,7 +149,6 @@ def import_release(path, *, root=ROOT, name=None, version=None, move=False):
         versions = set(entry["versionConflict"] or ([entry["version"]] if entry["version"] else []))
         game_name = identity("name", name, names, {tag["name"] for tag in tags}, warnings)
         release_version = identity("version", version, versions, {tag["version"] for tag in tags}, warnings)
-        release_name = portable_name(f"{game_name}-{release_version}")
         games.mkdir(exist_ok=True)
         game = safe_target(games / game_name, root)
         if game_name.startswith("."):
@@ -164,9 +163,10 @@ def import_release(path, *, root=ROOT, name=None, version=None, move=False):
             if original.is_symlink() or original.is_junction():
                 raise ValueError(f"Linked original directory is unsupported: {original}")
             original.mkdir(exist_ok=True)
-            destination = original / release_name
-            if (any(child.name.casefold() == release_name.casefold() for child in original.iterdir())
-                    or any(item["version"] == release_version for item in discover(game))):
+            destination = original / release_version
+            version_key = release_version.casefold()
+            if (any(child.name.casefold() == version_key for child in original.iterdir())
+                    or any((item["version"] or "").casefold() == version_key for item in discover(game))):
                 raise ValueError(f"Release {release_version!r} already exists for {game_name!r}.")
             payload = release if zipped else stage / "release"
             moved = False
@@ -183,7 +183,7 @@ def import_release(path, *, root=ROOT, name=None, version=None, move=False):
                             moved = True
                     if not moved:
                         shutil.copytree(release, payload)
-                write_json(payload / IMPORT_RECEIPT, {"release": release_name, "version": release_version}, stage)
+                write_json(payload / IMPORT_RECEIPT, {"release": destination.name, "version": release_version}, stage)
                 if destination.exists() or destination.is_symlink():
                     raise ValueError(f"Release destination already exists: {destination}")
                 payload.rename(destination)

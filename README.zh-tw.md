@@ -30,13 +30,13 @@
 ### 使用 AI 助手快速開始
 
 1. 使用 `$game-import "D:\Downloads\ExampleGame-1.0-pc.zip"` 匯入本機 ZIP 或解壓縮資料夾。也可以手動將完整版本放到 `games/ExampleGame/original/`，保留 `game/`、引擎和啟動檔。
-2. 每個版本在 `original/` 下各使用一個資料夾。
+2. 匯入命令在 `original/` 下以版本號命名資料夾，例如 `games/ExampleGame/original/1.0/`。現有版本仍可依原資料夾名稱選取。
 
    ```text
    games/
    └── ExampleGame/
        └── original/
-           └── ExampleGame-1.0-pc/
+           └── 1.0/
                ├── game/
                ├── renpy/
                └── ExampleGame.exe

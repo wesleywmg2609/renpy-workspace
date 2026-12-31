@@ -1,4 +1,5 @@
 import errno
+import json
 import shutil
 import stat
 import tempfile
@@ -50,6 +51,7 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(run(arguments(["list"]), self.root), [game.name])
         release = select(game, "1.0")["path"]
         self.assertEqual(release, Path(result["destination"]))
+        self.assertEqual(release, game / "original/1.0")
         self.assertTrue((release / "game/tl/schinese/story.rpy").is_file())
         self.assertEqual((release / "launcher.exe").read_bytes(), (self.package / "launcher.exe").read_bytes())
         for directory in ("templates", "schemas"):
@@ -66,6 +68,7 @@ class ImportTests(unittest.TestCase):
         result = self.import_path(archive)
         self.assertEqual((result["name"], result["version"]), ("MoonHarbor", "1.0"))
         self.assertTrue(archive.exists())
+        self.assertEqual(Path(result["destination"]), self.root / "games/MoonHarbor/original/1.0")
         self.assertEqual((Path(result["destination"]) / "launcher.exe").read_bytes(), b"synthetic launcher")
 
     def test_ambiguous_literals_and_overrides(self):
@@ -86,6 +89,19 @@ class ImportTests(unittest.TestCase):
         (release / "game/options.rpy").write_text('define config.name = "Harbor"\n', encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "Supply --version"):
             self.import_path(release)
+
+    def test_legacy_import_remains_selectable_and_blocks_duplicate(self):
+        game = self.root / "games/MoonHarbor"
+        release = game / "original/MoonHarbor-1.0a"
+        shutil.copytree(self.package, release)
+        (release / IMPORT_RECEIPT).write_text(
+            json.dumps({"release": release.name, "version": "1.0a"}), encoding="utf-8"
+        )
+        self.assertEqual(select(game, "1.0a")["path"], release)
+        self.assertEqual(select(game, release.name)["path"], release)
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            self.import_path(self.package, "--name", game.name, "--version", "1.0A")
+        self.assertEqual(list(release.parent.iterdir()), [release])
 
     def test_duplicate_preserves_artifacts_and_source(self):
         result = self.import_path(self.package)

@@ -31,13 +31,13 @@
 ### 使用 AI 助手快速开始
 
 1. 使用 `$game-import "D:\Downloads\ExampleGame-1.0-pc.zip"` 导入本地 ZIP 或解压目录。也可以手动将完整的解压版本放到 `games/ExampleGame/original/`，保留 `game/`、引擎和启动文件。
-2. 每个版本在 `original/` 下使用单独的目录。
+2. 导入命令在 `original/` 下以版本号命名目录，例如 `games/ExampleGame/original/1.0/`。已有版本仍可按原目录名选择。
 
    ```text
    games/
    └── ExampleGame/
        └── original/
-           └── ExampleGame-1.0-pc/
+           └── 1.0/
                ├── game/
                ├── renpy/
                └── ExampleGame.exe
