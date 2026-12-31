@@ -2,7 +2,7 @@
 
 English · [简体中文](README.zh-cn.md) · [繁體中文](README.zh-tw.md)
 
-Analyze local Ren'Py game releases, detect existing localizations, and build standalone Simplified Chinese (`zh-CN`) and Traditional Chinese (`zh-TW`) patches.
+Analyze local Ren'Py releases, detect localizations, and build Chinese patches (`zh-CN` or `zh-TW`).
 
 [Browse published patches](https://wesleywmg2609.github.io/renpy-workspace/)
 
@@ -10,11 +10,14 @@ Analyze local Ren'Py game releases, detect existing localizations, and build sta
 
 ## Quick start
 
-Use a local ZIP or extracted release. The importer saves it under `games/<GameName>/original/<version>/`, for example `games/Eternum/original/1.0/`. Treat the release as read-only after import. The workspace analyzes files without launching the game or executing its scripts.
+Import a local ZIP or extracted release into `games/<GameName>/original/<version>/`. Keep the imported files read-only. Analysis reads the files without running the game or its scripts.
 
-### With an AI agent
+<details>
+<summary><strong>With an AI agent</strong></summary>
 
-Open the repository in your agent. Import the release with `$game-import "D:\Downloads\ExampleGame-1.0-pc.zip"`, then request `$game-process ExampleGame` for the full workflow. Specify the version or exact release folder when multiple releases are available. You can also describe the task in plain language.
+<br>
+
+Open this repository in your AI agent. Use `$game-import "D:\Downloads\ExampleGame-1.0-pc.zip"`, then `$game-process ExampleGame`. If there are multiple releases, specify the version or release folder.
 
 | Skill | Use it to |
 | --- | --- |
@@ -25,23 +28,28 @@ Open the repository in your agent. Import the release with `$game-import "D:\Dow
 | [game-process](.agents/skills/game-process/SKILL.md) | Run analysis, translation, and validation |
 | [game-update](.agents/skills/game-update/SKILL.md) | Compare a new release and refresh affected outputs |
 
-### From the command line
+</details>
 
-Use Python 3.12 or newer. Run these commands from the repository root. Replace the example path, game name, and version with your own.
+<details>
+<summary><strong>From the command line</strong></summary>
+
+<br>
+
+From the repository root, run these commands with Python 3.12 or newer. Substitute your own path, game name, and version.
 
 ```powershell
 python -m pip install -r requirements.txt
 python -m scripts.workspace import "D:\Downloads\ExampleGame-1.0-pc.zip" --name ExampleGame
-python -m scripts.workspace versions ExampleGame
 python -m scripts.workspace process ExampleGame --version 1.0
-python -m scripts.workspace status ExampleGame
 ```
 
-`--version` accepts detected version metadata or the exact folder path relative to `original/`. Use the folder path if several releases share a version. To import manually, keep the complete extracted release at a path such as `games/ExampleGame/original/1.0/`, including its `game/` directory and engine and launcher files. See the [release import guidelines](guidelines/release-import.md) for existing imports and version overrides.
+Use `python -m scripts.workspace versions ExampleGame` to list releases. If several share a version, pass the folder path relative to `original/` as `--version`. See the [release import guidelines](guidelines/release-import.md) for manual imports.
+
+</details>
 
 ## CLI reference
 
-Run commands from the repository root. Expand a command to see an example, its syntax, and all options. Run `python -m scripts.workspace COMMAND --help` to see the effective defaults from your `config.json`.
+Run commands from the repo root. Expand a command for examples and options. Use `python -m scripts.workspace COMMAND --help` to see your configured defaults.
 
 <details>
 <summary><code>import</code> · Import a local ZIP or extracted release</summary>
@@ -51,7 +59,7 @@ Run commands from the repository root. Expand a command to see an example, its s
 **Example**
 
 ```powershell
-python -m scripts.workspace import "path/to/ExampleGame-1.0-pc.zip" --name ExampleGame
+python -m scripts.workspace import "D:\Downloads\ExampleGame-1.0-pc.zip" --name ExampleGame
 ```
 
 **Syntax and options**
@@ -69,8 +77,6 @@ options:
   --version VERSION  Override the release version.
   --move             Move an extracted release instead of copying it.
 ```
-
-New imports go to `games/<GameName>/original/<version>/`. `--move` applies to extracted folders and removes the source folder after a successful import. ZIP imports keep the source archive.
 
 </details>
 
@@ -484,44 +490,54 @@ options:
 
 ## Translation
 
-Analysis records the declared language, detected Chinese variant, coverage, and compatibility of existing translations. Both targets share the release evidence in `context/game-info.json` and `context/script-analysis.json`.
+Both targets share the source and localization evidence in `context/game-info.json` and `context/script-analysis.json`.
 
 | Mode | What it does |
 | --- | --- |
-| `auto` | Exports a compatible target localization when available, tries converting the other Chinese variant next, then falls back to generation |
-| `export` | Packages a compatible target localization verbatim |
-| `convert` | Converts a compatible localization from the other Chinese variant with OpenCC while preserving Ren'Py syntax, IDs, and placeholders |
-| `generate` | Reuses compatible translations and requires reviewed input for missing or changed text |
+| `auto` | Exports, converts, or generates, in that order |
+| `export` | Packages an existing compatible localization as is |
+| `convert` | Uses OpenCC to convert the other Chinese variant while preserving Ren'Py syntax, IDs, and placeholders |
+| `generate` | Reuses existing translations and requires review for missing or changed text |
 
-Export and conversion run locally without AI or a translation review. For generation, a human or agent supplies the reviewed translations and the CLI builds the patch.
+Export and conversion run locally without AI or review. For generation, a person or agent supplies reviewed translations.
 
-### Resume a translation that needs review
+<details>
+<summary><strong>Resume a translation that needs review</strong></summary>
 
-1. Run `python -m scripts.workspace handoff ExampleGame --target-language zh-CN` to inspect the saved checkpoint and get context for the next batch. Use `--file`, `--start`, and `--end` to focus on a particular script range.
-2. Review dialogue and strings by scene, including branches, replays, menus, speaker labels, prompts, and screen text. Save reviewed entries in `games/ExampleGame/translation/review.zh-cn.json`. Keep the current `sourceFingerprint` from `context/game-info.json`, record where review stopped, and track unresolved coverage. See the [review example](templates/data/translation/review.example.json) and [review instructions](.agents/skills/game-translation/references/review.md).
-3. Generate and validate the target. To import a separate batch, pass `--translation-review PATH` to `translate`.
+<br>
+
+1. Run `python -m scripts.workspace handoff ExampleGame --target-language zh-CN` to resume review. Use `--file`, `--start`, and `--end` to narrow the batch.
+2. Review dialogue and strings by scene. Save entries, the current `sourceFingerprint`, and review progress in `games/ExampleGame/translation/review.zh-cn.json`. See the [review example](templates/data/translation/review.example.json) and [review instructions](.agents/skills/game-translation/references/review.md).
+3. Build and validate the patch. To import a separate review batch, pass `--translation-review PATH` to `translate`.
 
    ```powershell
    python -m scripts.workspace translate ExampleGame --version 1.0 --target-language zh-CN --mode generate
    python -m scripts.workspace validate ExampleGame translation --target-language zh-CN
    ```
 
-4. Check the target's coverage in `progress.json` and continue with the next uncovered scene. Keep the patch marked partial while coverage or source evidence is incomplete.
+4. Check coverage in `progress.json`. Keep the patch partial until coverage and source evidence are complete.
 
-### Find and test the patch
+</details>
+
+<details>
+<summary><strong>Find and test the patch</strong></summary>
+
+<br>
 
 | Target | Patch ZIP under the game directory | Default Ren'Py language folder |
 | --- | --- | --- |
 | Simplified Chinese | `translation/zh-cn.zip` | `game/tl/schinese/` |
 | Traditional Chinese | `translation/zh-tw.zip` | `game/tl/tchinese/` |
 
-Both variants can coexist. Each target has its own patch manifest, review, glossary, and patch README. An exported or supplemented localization may retain its existing Ren'Py language ID. The patch README lists the files and destination to use when testing a backed-up playable copy. To remove a test patch, remove the listed files and their matching `.rpyc` caches, if present.
+Both variants can coexist and may keep an existing Ren'Py language ID. Follow the patch README to test in a backed-up playable copy. To uninstall, remove the listed files and their matching `.rpyc` caches.
 
-Generated scripts live under `translation/game/tl/`. Correct reviewed text in `review.<target>.json` and regenerate with `translate`. To customize the generated patch README, use the [README template](templates/documentation/translation-readme.md) and [metadata example](templates/data/translation/readme.example.json). Save game-specific metadata as `translation/readme.<lang>.json` with the current source fingerprint, then rebuild.
+Edit `review.<target>.json` and rerun `translate` to update the generated scripts. For a custom patch README, save `translation/readme.<lang>.json` with the current source fingerprint and rebuild. See the [template](templates/documentation/translation-readme.md) and [metadata example](templates/data/translation/readme.example.json).
+
+</details>
 
 ## Configuration
 
-[`config.json`](config.json) supplies the workspace defaults. CLI flags override them for one invocation. Source language, patch target, and the language of generated documentation are independent.
+[`config.json`](config.json) sets defaults. CLI flags override them for one run. Source, target, and documentation languages are independent.
 
 | Setting | CLI override | Values and built-in default |
 | --- | --- | --- |
@@ -529,36 +545,48 @@ Generated scripts live under `translation/game/tl/`. Correct reviewed text in `r
 | `translation.targetLanguage` | `--target-language` | `zh-CN` (default), `zh-TW` |
 | `translation.mode` | `--mode` | `auto` (default), `export`, `convert`, `generate` |
 | `handoff.examples` | `--examples` | `5` by default, `0` to omit examples |
-| `language.preferred`, `language.fallback` | | `en`, `zh-CN`, or `zh-TW`. The fallback defaults to `en`. This repository prefers `zh-CN`. |
-| `translationFilename` | | A fixed `.rpy` filename or a template. The default is `{game}_{language}.rpy`. Existing patches use the path recorded in their manifest. |
+| `language.preferred`, `language.fallback` | | `en`, `zh-CN`, or `zh-TW`. This workspace prefers `zh-CN` and falls back to `en`. |
+| `translationFilename` | | Fixed filename or template. Default is `{game}_{language}.rpy`. Existing patches reuse the manifest path. |
 
 See the [configuration example](templates/data/config.example.json) and [schema](schemas/config.schema.json).
 
 ## Verification
 
-Read `progress.json` for the selected release and per-target workflow status, and `validation.json` for static checks and findings. The workspace renders both as Markdown reports. Completion requires current passing validation for the required stages. Pending or stale checks keep the target open.
+Check `progress.json` for release and target status and `validation.json` for static results. All required checks must pass on current artifacts.
 
-The workspace reads Ren'Py source and standard RPA-3.0 archives and can statically decompile standard RPYC2 scripts. For unsupported compiled formats, supply a trusted readable export under `context/source-exports/<version>/` in the game directory, preserving paths relative to the release's `game/` directory. Pass that game-relative directory with `--source-export`.
+Analysis reads Ren'Py source and RPA-3.0 archives and can decompile standard RPYC2 scripts. For unsupported formats, pass `--source-export context/source-exports/<version>` with trusted source files laid out like the release's `game/` directory.
 
-Static checks cover the evidence and patch artifacts they can parse. Dynamic screens, complex dialogue, route interpretation, and translation quality can require semantic review. Verify language selection and runtime behavior separately in a playable copy. See the [Ren'Py translation documentation](https://www.renpy.org/doc/html/translation.html).
+Review translation quality, routes, and dynamic text separately. Test language selection and runtime behavior in a playable copy. See the [Ren'Py translation documentation](https://www.renpy.org/doc/html/translation.html).
 
-If a test patch was confirmed installed in a release used for discovery, record the exact script paths in its game-level `source-exclusions.json`, keyed by the release folder relative to `original/`. Each path is relative to that release's `game/` directory. Use the reason `installed-translation-patch`. A listed `.rpy` also excludes its matching `.rpyc`. See the [exclusion example](templates/data/source-exclusions.example.json) and [schema](schemas/source-exclusions.schema.json).
+If a test patch was installed in the analyzed release, record each script in `source-exclusions.json` with reason `installed-translation-patch`. Key the entry by the release folder relative to `original/` and list paths relative to `game/`. A listed `.rpy` also excludes its matching `.rpyc`. See the [example](templates/data/source-exclusions.example.json) and [schema](schemas/source-exclusions.schema.json).
 
 ## Repository guide
 
 | Path | Contents |
 | --- | --- |
-| `games/` | Private releases, evidence, reviews, generated patches, and backups |
-| [scripts/](scripts/) | Workspace CLI, source analysis, patch generation, and validation |
-| [templates/](templates/) and [schemas/](schemas/) | Output templates, examples, and JSON schemas |
-| [guidelines/](guidelines/) | Localization and catalogue maintenance guidance |
-| [website/](website/) and [.github/prepare_pages.py](.github/prepare_pages.py) | Public catalogue and the script that stages its Pages files |
-| [tests/](tests/) | Workspace and catalogue tests with synthetic fixtures |
+| `games/` | Private releases, workflow outputs, and backups |
+| [scripts/](scripts/) | CLI and workflow code |
+| [templates/](templates/) and [schemas/](schemas/) | Templates, examples, and schemas |
+| [guidelines/](guidelines/) | Localization and catalogue guides |
+| [website/](website/) and [.github/prepare_pages.py](.github/prepare_pages.py) | Public catalogue and Pages packaging |
+| [tests/](tests/) | Workspace and catalogue tests |
 
-### Backups and restoration
+<a name="backups-and-restoration"></a>
+<details>
+<summary><strong>Backups and restoration</strong></summary>
 
-Protected outputs are backed up under each game's `backups/` directory. To restore a file, match its version, language, and original path to the snapshot's `manifest.json`. Verify the saved file with `Get-FileHash -Algorithm SHA256 PATH`, preserve the current copy if needed, then restore and validate the matching scope. Legacy snapshots without manifests require manual content and version checks.
+<br>
 
-### Tests
+Find the snapshot under the game's `backups/` directory. Match the version, language, and original path in `manifest.json`. Verify the SHA-256 with `Get-FileHash -Algorithm SHA256 PATH`, preserve the current copy if needed, then restore and validate. For legacy snapshots, verify the content and version manually.
 
-Run the workspace tests with `python -m unittest discover -s tests` and the catalogue tests with `node --test tests/catalogue.test.mjs` (Node.js 22 or newer).
+</details>
+
+<details>
+<summary><strong>Tests</strong></summary>
+
+<br>
+
+- Workspace tests use `python -m unittest discover -s tests`.
+- Catalogue tests use `node --test tests/catalogue.test.mjs` (Node.js 22+).
+
+</details>
