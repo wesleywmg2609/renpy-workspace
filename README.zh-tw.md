@@ -6,11 +6,21 @@
 
 [瀏覽已釋出的補丁](https://wesleywmg2609.github.io/renpy-workspace/)
 
-[快速入門](#快速入門) · [命令列參考](#命令列參考) · [翻譯](#翻譯) · [設定](#設定) · [驗證](#驗證) · [儲存庫指南](#儲存庫指南)
+[快速入門](#快速入門) · [翻譯](#翻譯) · [驗證](#驗證) · [命令列參考](#命令列參考) · [設定](#設定) · [儲存庫指南](#儲存庫指南)
 
 ## 快速入門
 
 將本機 ZIP 或已解壓的版本匯入 `games/<GameName>/original/<version>/`。匯入後保持檔案唯讀。分析唯讀取檔案，不執行遊戲或腳本。
+
+在儲存庫根目錄使用 Python 3.12 或更高版本執行以下命令。將範例中的路徑、遊戲名稱與版本替換為實際值。
+
+```powershell
+python -m pip install -r requirements.txt
+python -m scripts.workspace import "D:\Downloads\ExampleGame-1.0-pc.zip" --name ExampleGame
+python -m scripts.workspace process ExampleGame --version 1.0
+```
+
+用 `python -m scripts.workspace versions ExampleGame` 列出版本。若版本編號重複，請將相對於 `original/` 的目錄路徑傳給 `--version`。手動匯入請參閱[版本匯入指南](guidelines/release-import.md)。
 
 <details>
 <summary><strong>使用 AI 助手</strong></summary>
@@ -27,498 +37,6 @@
 | [game-validate](.agents/skills/game-validate/SKILL.md) | 驗證現有產出 |
 | [game-process](.agents/skills/game-process/SKILL.md) | 執行分析、翻譯和驗證 |
 | [game-update](.agents/skills/game-update/SKILL.md) | 比較新版本並更新受影響的產出 |
-
-</details>
-
-<details>
-<summary><strong>使用命令列</strong></summary>
-
-<br>
-
-在儲存庫根目錄使用 Python 3.12 或更高版本執行以下命令。將範例中的路徑、遊戲名稱與版本替換為實際值。
-
-```powershell
-python -m pip install -r requirements.txt
-python -m scripts.workspace import "D:\Downloads\ExampleGame-1.0-pc.zip" --name ExampleGame
-python -m scripts.workspace process ExampleGame --version 1.0
-```
-
-用 `python -m scripts.workspace versions ExampleGame` 列出版本。若版本編號重複，請將相對於 `original/` 的目錄路徑傳給 `--version`。手動匯入請參閱[版本匯入指南](guidelines/release-import.md)。
-
-</details>
-
-## 命令列參考
-
-在儲存庫根目錄執行命令。展開命令可檢視範例和選項。執行 `python -m scripts.workspace COMMAND --help` 可檢視目前設定的預設值。
-
-<details>
-<summary><code>import</code> · 匯入本機 ZIP 或已解壓的版本</summary>
-
-<br>
-
-**範例**
-
-```powershell
-python -m scripts.workspace import "D:\Downloads\ExampleGame-1.0-pc.zip" --name ExampleGame
-```
-
-**語法與選項**
-
-```text
-usage: workspace.py import [-h] [--name NAME] [--version VERSION] [--move]
-                           path
-
-positional arguments:
-  path               Absolute or relative path to the local release.
-
-options:
-  -h, --help         show this help message and exit
-  --name NAME        Override the game directory name.
-  --version VERSION  Override the release version.
-  --move             Move an extracted release instead of copying it.
-```
-
-</details>
-
-<details>
-<summary><code>list</code> · 列出工作區中的遊戲目錄</summary>
-
-<br>
-
-**範例**
-
-```powershell
-python -m scripts.workspace list
-```
-
-**語法與選項**
-
-```text
-usage: workspace.py list [-h]
-
-options:
-  -h, --help  show this help message and exit
-```
-
-</details>
-
-<details>
-<summary><code>versions</code> · 列出遊戲的本機版本</summary>
-
-<br>
-
-**範例**
-
-```powershell
-python -m scripts.workspace versions ExampleGame
-```
-
-**語法與選項**
-
-```text
-usage: workspace.py versions [-h] game
-
-positional arguments:
-  game        Game directory name directly under games/.
-
-options:
-  -h, --help  show this help message and exit
-```
-
-</details>
-
-<details>
-<summary><code>migrate</code> · 將舊版發行目錄遷移至以版本號命名的目錄</summary>
-
-<br>
-
-**範例**
-
-```powershell
-python -m scripts.workspace migrate ExampleGame
-python -m scripts.workspace migrate ExampleGame ExampleGame-1.0-pc 1.0
-```
-
-如果遊戲有多個發行版本，或無法推斷版本號，請提供確切的發行目錄路徑和已確認的版本號。請參閱[發行版本匯入指南](guidelines/release-import.md)。
-
-**語法和選項**
-
-```text
-usage: workspace.py migrate [-h] game [release] [version]
-
-positional arguments:
-  game        games/ 下的遊戲目錄名稱。
-  release     相對於 original/ 的確切發行目錄路徑。
-  version     用作新目錄名稱的版本號。
-
-options:
-  -h, --help  顯示此說明訊息並結束
-```
-
-</details>
-
-<details>
-<summary><code>analysis</code> · 分析原始檔並偵測現有在地化</summary>
-
-<br>
-
-**範例**
-
-```powershell
-python -m scripts.workspace analysis ExampleGame --version 1.0
-```
-
-**語法與選項**
-
-```text
-usage: workspace.py analysis [-h] [--version VERSION]
-                             [--source-language {en,zh-CN,zh-TW}]
-                             [--source-export SOURCE_EXPORT]
-                             game
-
-positional arguments:
-  game                  Game directory name directly under games/.
-
-options:
-  -h, --help            show this help message and exit
-  --version VERSION     Release version metadata or path relative to
-                        original/. Automatically selected if only one release
-                        exists.
-  --source-language {en,zh-CN,zh-TW}
-                        Source script language. Default: en (config.json:
-                        analysis.sourceLanguage).
-  --source-export SOURCE_EXPORT
-                        Game-relative path under context/source-exports/ for a
-                        trusted source export. Defaults to original readable
-                        scripts or a compatible recorded source export.
-```
-
-</details>
-
-<details>
-<summary><code>decompile</code> · 從受支援的 RPYC2 腳本提取可讀原始碼</summary>
-
-<br>
-
-**範例**
-
-```powershell
-python -m scripts.workspace decompile ExampleGame --version 1.0
-```
-
-**語法與選項**
-
-```text
-usage: workspace.py decompile [-h] [--version VERSION] [--all]
-                              [--output OUTPUT]
-                              game
-
-positional arguments:
-  game               Game directory name directly under games/.
-
-options:
-  -h, --help         show this help message and exit
-  --version VERSION  Release version metadata or path relative to original/.
-                     Automatically selected if only one release exists.
-  --all              Decompile all .rpyc files instead of only compiled-only
-                     scripts.
-  --output OUTPUT    Game-relative output directory under context/source-
-                     exports/.
-```
-
-</details>
-
-<details>
-<summary><code>process</code> · 一次完成分析、翻譯和驗證</summary>
-
-<br>
-
-**範例**
-
-```powershell
-python -m scripts.workspace process ExampleGame --version 1.0
-```
-
-**語法與選項**
-
-```text
-usage: workspace.py process [-h] [--version VERSION]
-                            [--source-language {en,zh-CN,zh-TW}]
-                            [--source-export SOURCE_EXPORT]
-                            [--target-language {zh-CN,zh-TW}]
-                            [--mode {auto,export,convert,generate}]
-                            [--translation-review TRANSLATION_REVIEW]
-                            game
-
-positional arguments:
-  game                  Game directory name directly under games/.
-
-options:
-  -h, --help            show this help message and exit
-  --version VERSION     Release version metadata or path relative to
-                        original/. Automatically selected if only one release
-                        exists.
-  --source-language {en,zh-CN,zh-TW}
-                        Source script language. Default: en (config.json:
-                        analysis.sourceLanguage).
-  --source-export SOURCE_EXPORT
-                        Game-relative path under context/source-exports/ for a
-                        trusted source export. Defaults to original readable
-                        scripts or a compatible recorded source export.
-  --target-language {zh-CN,zh-TW}
-                        Target Chinese variant for translation outputs.
-                        Default: zh-CN (config.json:
-                        translation.targetLanguage).
-  --mode {auto,export,convert,generate}
-                        Translation workflow mode. Auto selects export, OpenCC
-                        conversion, or generation from a review. Default: auto
-                        (config.json: translation.mode).
-  --translation-review TRANSLATION_REVIEW
-                        Path to a translation review JSON file for generate
-                        mode. Defaults to an existing compatible review if
-                        available.
-```
-
-</details>
-
-<details>
-<summary><code>translate</code> · 為指定目標語言製作或繼續製作補丁</summary>
-
-<br>
-
-**範例**
-
-```powershell
-python -m scripts.workspace translate ExampleGame --version 1.0 --target-language zh-TW
-```
-
-**語法與選項**
-
-```text
-usage: workspace.py translate [-h] [--version VERSION]
-                              [--source-language {en,zh-CN,zh-TW}]
-                              [--source-export SOURCE_EXPORT]
-                              [--target-language {zh-CN,zh-TW}]
-                              [--mode {auto,export,convert,generate}]
-                              [--translation-review TRANSLATION_REVIEW]
-                              [--zip | --no-zip]
-                              game
-
-positional arguments:
-  game                  Game directory name directly under games/.
-
-options:
-  -h, --help            show this help message and exit
-  --version VERSION     Release version metadata or path relative to
-                        original/. Automatically selected if only one release
-                        exists.
-  --source-language {en,zh-CN,zh-TW}
-                        Source script language. Default: en (config.json:
-                        analysis.sourceLanguage).
-  --source-export SOURCE_EXPORT
-                        Game-relative path under context/source-exports/ for a
-                        trusted source export. Defaults to original readable
-                        scripts or a compatible recorded source export.
-  --target-language {zh-CN,zh-TW}
-                        Target Chinese variant for translation outputs.
-                        Default: zh-CN (config.json:
-                        translation.targetLanguage).
-  --mode {auto,export,convert,generate}
-                        Translation workflow mode. Auto selects export, OpenCC
-                        conversion, or generation from a review. Default: auto
-                        (config.json: translation.mode).
-  --translation-review TRANSLATION_REVIEW
-                        Path to a translation review JSON file for generate
-                        mode. Defaults to an existing compatible review if
-                        available.
-  --zip, --no-zip       管理補丁 ZIP。自行維護壓縮檔時使用 --no-zip。
-```
-
-</details>
-
-<details>
-<summary><code>handoff</code> · 檢視翻譯進度和上下文，繼續稽核</summary>
-
-<br>
-
-**範例**
-
-```powershell
-python -m scripts.workspace handoff ExampleGame --target-language zh-TW
-```
-
-**語法與選項**
-
-```text
-usage: workspace.py handoff [-h] [--target-language {zh-CN,zh-TW}]
-                            [--file FILE_PATH] [--start START] [--end END]
-                            [--examples EXAMPLES]
-                            game
-
-positional arguments:
-  game                  Game directory name directly under games/.
-
-options:
-  -h, --help            show this help message and exit
-  --target-language {zh-CN,zh-TW}
-                        Target Chinese variant for glossary, review
-                        checkpoint, and coverage. Default: zh-CN (config.json:
-                        translation.targetLanguage).
-  --file FILE_PATH      Script path relative to game/ (defaults to
-                        lastReviewedSource).
-  --start START         Start line number (inclusive).
-  --end END             End line number (inclusive).
-  --examples EXAMPLES   Recent reviewed examples per speaker. Default: 5
-                        (config.json: handoff.examples).
-```
-
-</details>
-
-<details>
-<summary><code>validate</code> · 驗證現有分析或翻譯產出</summary>
-
-<br>
-
-**範例**
-
-```powershell
-python -m scripts.workspace validate ExampleGame translation --target-language zh-TW
-```
-
-**語法與選項**
-
-```text
-usage: workspace.py validate [-h] [--target-language {zh-CN,zh-TW}]
-                             game [{all,analysis,translation}]
-
-positional arguments:
-  game                  Game directory name directly under games/.
-  {all,analysis,translation}
-                        Validation scope (all, analysis, translation).
-                        Default: all.
-
-options:
-  -h, --help            show this help message and exit
-  --target-language {zh-CN,zh-TW}
-                        Target Chinese variant for translation validation.
-                        Default: zh-CN (config.json:
-                        translation.targetLanguage).
-```
-
-</details>
-
-<details>
-<summary><code>status</code> · 檢視指定目標語言的工作進度</summary>
-
-<br>
-
-**範例**
-
-```powershell
-python -m scripts.workspace status ExampleGame --target-language zh-TW
-```
-
-**語法與選項**
-
-```text
-usage: workspace.py status [-h] [--target-language {zh-CN,zh-TW}] game
-
-positional arguments:
-  game                  Game directory name directly under games/.
-
-options:
-  -h, --help            show this help message and exit
-  --target-language {zh-CN,zh-TW}
-                        Target Chinese variant to inspect. Default: zh-CN
-                        (config.json: translation.targetLanguage).
-```
-
-</details>
-
-<details>
-<summary><code>compare</code> · 將待比較的版本與已記錄的原始檔清單對比</summary>
-
-<br>
-
-**範例**
-
-```powershell
-python -m scripts.workspace compare ExampleGame --version 1.1
-```
-
-**語法與選項**
-
-```text
-usage: workspace.py compare [-h] --version VERSION
-                            [--source-export SOURCE_EXPORT]
-                            game
-
-positional arguments:
-  game                  Game directory name directly under games/.
-
-options:
-  -h, --help            show this help message and exit
-  --version VERSION     Candidate release version or path relative to
-                        original/.
-  --source-export SOURCE_EXPORT
-                        Game-relative path under context/source-exports/ for a
-                        trusted source export.
-```
-
-</details>
-
-<details>
-<summary><code>update</code> · 完整更新指定版本並生成變更日誌</summary>
-
-<br>
-
-**範例**
-
-```powershell
-python -m scripts.workspace update ExampleGame --version 1.1
-```
-
-**語法與選項**
-
-```text
-usage: workspace.py update [-h] [--version VERSION]
-                           [--source-language {en,zh-CN,zh-TW}]
-                           [--source-export SOURCE_EXPORT]
-                           [--target-language {zh-CN,zh-TW}]
-                           [--mode {auto,export,convert,generate}]
-                           [--translation-review TRANSLATION_REVIEW]
-                           [--zip | --no-zip]
-                           game
-
-positional arguments:
-  game                  Game directory name directly under games/.
-
-options:
-  -h, --help            show this help message and exit
-  --version VERSION     Release version metadata or path relative to
-                        original/. Automatically selected if only one release
-                        exists.
-  --source-language {en,zh-CN,zh-TW}
-                        Source script language. Default: en (config.json:
-                        analysis.sourceLanguage).
-  --source-export SOURCE_EXPORT
-                        Game-relative path under context/source-exports/ for a
-                        trusted source export. Defaults to original readable
-                        scripts or a compatible recorded source export.
-  --target-language {zh-CN,zh-TW}
-                        Target Chinese variant for translation outputs.
-                        Default: zh-CN (config.json:
-                        translation.targetLanguage).
-  --mode {auto,export,convert,generate}
-                        Translation workflow mode. Auto selects export, OpenCC
-                        conversion, or generation from a review. Default: auto
-                        (config.json: translation.mode).
-  --translation-review TRANSLATION_REVIEW
-                        Path to a translation review JSON file for generate
-                        mode. Defaults to an existing compatible review if
-                        available.
-  --zip, --no-zip       管理補丁 ZIP。自行維護壓縮檔時使用 --no-zip。
-```
 
 </details>
 
@@ -558,14 +76,369 @@ options:
 
 <br>
 
-| 目標語言 | 遊戲目錄下的補丁 ZIP | Ren'Py 預設語言目錄 |
+| 目標語言 | 遊戲目錄下的受管理 ZIP | Ren'Py 預設語言目錄 |
 | --- | --- | --- |
 | 簡體中文 | `translation/zh-cn.zip` | `game/tl/schinese/` |
 | 繁體中文 | `translation/zh-tw.zip` | `game/tl/tchinese/` |
 
+獨立補丁檔案位於 `translation/game/`。如果自行維護 ZIP，請使用 `translate --no-zip` 或 `update --no-zip`。設定按目標語言儲存，日後執行 `process` 時會沿用。
+
 兩種補丁可共存，也可以沿用已有的 Ren'Py 語言 ID。按補丁 README 在已備份的可執行副本中測試。解除安裝時刪除列出的檔案及對應的 `.rpyc` 快取。
 
 編輯 `review.<target>.json` 並重新執行 `translate` 可更新生成的腳本。若要自定義補丁 README，請將目前原始檔指紋寫入 `translation/readme.<lang>.json` 後重新生成。參閱[模板](templates/documentation/translation-readme.md)和[後設資料範例](templates/data/translation/readme.example.json)。
+
+</details>
+
+## 驗證
+
+在 `progress.json` 中檢視版本和各目標語言的狀態，在 `validation.json` 中檢視靜態驗證結果。目前產出必須通過所有必要檢查。
+
+分析可讀取 Ren'Py 原始檔和 RPA-3.0 封存檔，並反編譯標準 RPYC2 腳本。對於不受支援的格式，請將可信原始碼按版本的 `game/` 目錄結構放置，並傳入 `--source-export context/source-exports/<version>`。
+
+另行審閱譯文品質、路線和動態文字，並在可執行副本中測試語言選擇和執行行為。參閱 [Ren'Py 翻譯文件](https://www.renpy.org/doc/html/translation.html)。
+
+如果被分析的版本已安裝測試補丁，請在 `source-exclusions.json` 中記錄每個腳本，原因填 `installed-translation-patch`。使用相對於 `original/` 的版本目錄作為鍵，腳本路徑相對於 `game/`。列出的 `.rpy` 也會排除對應的 `.rpyc`。參閱[範例](templates/data/source-exclusions.example.json)和[結構描述](schemas/source-exclusions.schema.json)。
+
+## 命令列參考
+
+在儲存庫根目錄執行命令。展開命令可檢視語法和選項。執行 `python -m scripts.workspace COMMAND --help` 可查看完整說明和目前的預設設定。
+
+### 管理發行版本
+
+<details>
+<summary><code>import</code> · 匯入本機 ZIP 或已解壓的版本</summary>
+
+<br>
+
+**範例**
+
+```powershell
+python -m scripts.workspace import "D:\Downloads\ExampleGame-1.0-pc.zip" --name ExampleGame
+```
+
+**語法**
+
+```text
+python -m scripts.workspace import PATH [OPTIONS]
+```
+
+| 參數 | 用途 |
+| --- | --- |
+| `PATH` | 本機 ZIP 或已解壓目錄的路徑。 |
+| `--name NAME` | 指定遊戲目錄名稱。 |
+| `--version VERSION` | 指定發行版本號。 |
+| `--move` | 移動已解壓的發行目錄。 |
+
+</details>
+
+<details>
+<summary><code>list</code> · 列出工作區中的遊戲目錄</summary>
+
+<br>
+
+**語法**
+
+```text
+python -m scripts.workspace list
+```
+
+</details>
+
+<details>
+<summary><code>versions</code> · 列出遊戲的本機版本</summary>
+
+<br>
+
+**範例**
+
+```powershell
+python -m scripts.workspace versions ExampleGame
+```
+
+**語法**
+
+```text
+python -m scripts.workspace versions GAME
+```
+
+| 參數 | 用途 |
+| --- | --- |
+| `GAME` | `games/` 下的遊戲目錄名稱。 |
+
+</details>
+
+<details>
+<summary><code>migrate</code> · 將舊版發行目錄遷移至以版本號命名的目錄</summary>
+
+<br>
+
+**範例**
+
+```powershell
+python -m scripts.workspace migrate ExampleGame
+python -m scripts.workspace migrate ExampleGame ExampleGame-1.0-pc 1.0
+```
+
+如果遊戲有多個發行版本，或無法推斷版本號，請提供確切的發行目錄路徑和已確認的版本號。請參閱[發行版本匯入指南](guidelines/release-import.md)。
+
+**語法**
+
+```text
+python -m scripts.workspace migrate GAME [RELEASE VERSION]
+```
+
+| 參數 | 用途 |
+| --- | --- |
+| `GAME` | `games/` 下的遊戲目錄名稱。 |
+| `RELEASE` | `original/` 下的確切路徑。 |
+| `VERSION` | 新目錄使用的版本號。 |
+
+</details>
+
+<details>
+<summary><code>compare</code> · 將待比較的版本與已記錄的原始檔清單對比</summary>
+
+<br>
+
+**範例**
+
+```powershell
+python -m scripts.workspace compare ExampleGame --version 1.1
+```
+
+**語法**
+
+```text
+python -m scripts.workspace compare GAME --version VERSION [OPTIONS]
+```
+
+| 參數 | 用途 |
+| --- | --- |
+| `GAME` | `games/` 下的遊戲目錄名稱。 |
+| `--version VERSION` | 待比較版本號或 `original/` 下的路徑，必填。 |
+| `--source-export SOURCE_EXPORT` | `context/source-exports/` 下的可信原始碼匯出。 |
+
+</details>
+
+### 製作翻譯
+
+<details>
+<summary><code>analysis</code> · 分析原始檔並偵測現有在地化</summary>
+
+<br>
+
+**範例**
+
+```powershell
+python -m scripts.workspace analysis ExampleGame --version 1.0
+```
+
+**語法**
+
+```text
+python -m scripts.workspace analysis GAME [OPTIONS]
+```
+
+| 參數 | 用途 |
+| --- | --- |
+| `GAME` | `games/` 下的遊戲目錄名稱。 |
+| `--version VERSION` | 版本號或 `original/` 下的路徑。只有一個版本時可省略。 |
+| `--source-language {en,zh-CN,zh-TW}` | 來源語言，預設 `en`。 |
+| `--source-export SOURCE_EXPORT` | `context/source-exports/` 下的可信原始碼匯出。 |
+
+</details>
+
+<details>
+<summary><code>decompile</code> · 從受支援的 RPYC2 腳本提取可讀原始碼</summary>
+
+<br>
+
+**範例**
+
+```powershell
+python -m scripts.workspace decompile ExampleGame --version 1.0
+```
+
+**語法**
+
+```text
+python -m scripts.workspace decompile GAME [OPTIONS]
+```
+
+| 參數 | 用途 |
+| --- | --- |
+| `GAME` | `games/` 下的遊戲目錄名稱。 |
+| `--version VERSION` | 版本號或 `original/` 下的路徑。只有一個版本時可省略。 |
+| `--all` | 也反編譯已有可讀原始碼的 `.rpyc`。 |
+| `--output OUTPUT` | `context/source-exports/` 下的輸出目錄。 |
+
+</details>
+
+<details>
+<summary><code>process</code> · 一次完成分析、翻譯和驗證</summary>
+
+<br>
+
+**範例**
+
+```powershell
+python -m scripts.workspace process ExampleGame --version 1.0
+```
+
+**語法**
+
+```text
+python -m scripts.workspace process GAME [OPTIONS]
+```
+
+| 參數 | 用途 |
+| --- | --- |
+| `GAME` | `games/` 下的遊戲目錄名稱。 |
+| `--version VERSION` | 版本號或 `original/` 下的路徑。只有一個版本時可省略。 |
+| `--source-language {en,zh-CN,zh-TW}` | 來源語言，預設 `en`。 |
+| `--source-export SOURCE_EXPORT` | `context/source-exports/` 下的可信原始碼匯出。 |
+| `--target-language {zh-CN,zh-TW}` | 中文目標語言，預設 `zh-CN`。 |
+| `--mode {auto,export,convert,generate}` | 翻譯模式，預設 `auto`。 |
+| `--translation-review TRANSLATION_REVIEW` | `generate` 模式使用的稽核 JSON。 |
+
+</details>
+
+<details>
+<summary><code>translate</code> · 為指定目標語言製作或繼續製作補丁</summary>
+
+<br>
+
+**範例**
+
+```powershell
+python -m scripts.workspace translate ExampleGame --version 1.0 --target-language zh-TW
+```
+
+**語法**
+
+```text
+python -m scripts.workspace translate GAME [OPTIONS]
+```
+
+| 參數 | 用途 |
+| --- | --- |
+| `GAME` | `games/` 下的遊戲目錄名稱。 |
+| `--version VERSION` | 版本號或 `original/` 下的路徑。只有一個版本時可省略。 |
+| `--source-language {en,zh-CN,zh-TW}` | 來源語言，預設 `en`。 |
+| `--source-export SOURCE_EXPORT` | `context/source-exports/` 下的可信原始碼匯出。 |
+| `--target-language {zh-CN,zh-TW}` | 中文目標語言，預設 `zh-CN`。 |
+| `--mode {auto,export,convert,generate}` | 翻譯模式，預設 `auto`。 |
+| `--translation-review TRANSLATION_REVIEW` | `generate` 模式使用的稽核 JSON。 |
+| `--zip`, `--no-zip` | 選擇由工具或使用者管理 ZIP。 |
+
+</details>
+
+<details>
+<summary><code>handoff</code> · 檢視翻譯進度和上下文，繼續稽核</summary>
+
+<br>
+
+**範例**
+
+```powershell
+python -m scripts.workspace handoff ExampleGame --target-language zh-TW
+```
+
+**語法**
+
+```text
+python -m scripts.workspace handoff GAME [OPTIONS]
+```
+
+| 參數 | 用途 |
+| --- | --- |
+| `GAME` | `games/` 下的遊戲目錄名稱。 |
+| `--target-language {zh-CN,zh-TW}` | 中文目標語言，預設 `zh-CN`。 |
+| `--file FILE_PATH` | `game/` 下的腳本路徑，預設 `lastReviewedSource`。 |
+| `--start START` | 起始行，含該行。 |
+| `--end END` | 結束行，含該行。 |
+| `--examples EXAMPLES` | 每位說話者的近期稽核範例數，預設 `5`。 |
+
+</details>
+
+<details>
+<summary><code>update</code> · 完整更新指定版本並生成變更日誌</summary>
+
+<br>
+
+**範例**
+
+```powershell
+python -m scripts.workspace update ExampleGame --version 1.1
+```
+
+**語法**
+
+```text
+python -m scripts.workspace update GAME [OPTIONS]
+```
+
+| 參數 | 用途 |
+| --- | --- |
+| `GAME` | `games/` 下的遊戲目錄名稱。 |
+| `--version VERSION` | 版本號或 `original/` 下的路徑。只有一個版本時可省略。 |
+| `--source-language {en,zh-CN,zh-TW}` | 來源語言，預設 `en`。 |
+| `--source-export SOURCE_EXPORT` | `context/source-exports/` 下的可信原始碼匯出。 |
+| `--target-language {zh-CN,zh-TW}` | 中文目標語言，預設 `zh-CN`。 |
+| `--mode {auto,export,convert,generate}` | 翻譯模式，預設 `auto`。 |
+| `--translation-review TRANSLATION_REVIEW` | `generate` 模式使用的稽核 JSON。 |
+| `--zip`, `--no-zip` | 選擇由工具或使用者管理 ZIP。 |
+
+</details>
+
+### 檢視進度和結果
+
+<details>
+<summary><code>status</code> · 檢視指定目標語言的工作進度</summary>
+
+<br>
+
+**範例**
+
+```powershell
+python -m scripts.workspace status ExampleGame --target-language zh-TW
+```
+
+**語法**
+
+```text
+python -m scripts.workspace status GAME [OPTIONS]
+```
+
+| 參數 | 用途 |
+| --- | --- |
+| `GAME` | `games/` 下的遊戲目錄名稱。 |
+| `--target-language {zh-CN,zh-TW}` | 中文目標語言，預設 `zh-CN`。 |
+
+</details>
+
+<details>
+<summary><code>validate</code> · 驗證現有分析或翻譯產出</summary>
+
+<br>
+
+**範例**
+
+```powershell
+python -m scripts.workspace validate ExampleGame translation --target-language zh-TW
+```
+
+**語法**
+
+```text
+python -m scripts.workspace validate GAME [SCOPE] [OPTIONS]
+```
+
+| 參數 | 用途 |
+| --- | --- |
+| `GAME` | `games/` 下的遊戲目錄名稱。 |
+| `SCOPE` | `all`（預設）、`analysis` 或 `translation`。 |
+| `--target-language {zh-CN,zh-TW}` | 中文目標語言，預設 `zh-CN`。 |
 
 </details>
 
@@ -584,16 +457,6 @@ options:
 
 參閱[設定範例](templates/data/config.example.json)和[結構描述](schemas/config.schema.json)。
 
-## 驗證
-
-在 `progress.json` 中檢視版本和各目標語言的狀態，在 `validation.json` 中檢視靜態驗證結果。目前產出必須通過所有必要檢查。
-
-分析可讀取 Ren'Py 原始檔和 RPA-3.0 封存檔，並反編譯標準 RPYC2 腳本。對於不受支援的格式，請將可信原始碼按版本的 `game/` 目錄結構放置，並傳入 `--source-export context/source-exports/<version>`。
-
-另行審閱譯文品質、路線和動態文字，並在可執行副本中測試語言選擇和執行行為。參閱 [Ren'Py 翻譯文件](https://www.renpy.org/doc/html/translation.html)。
-
-如果被分析的版本已安裝測試補丁，請在 `source-exclusions.json` 中記錄每個腳本，原因填 `installed-translation-patch`。使用相對於 `original/` 的版本目錄作為鍵，腳本路徑相對於 `game/`。列出的 `.rpy` 也會排除對應的 `.rpyc`。參閱[範例](templates/data/source-exclusions.example.json)和[結構描述](schemas/source-exclusions.schema.json)。
-
 ## 儲存庫指南
 
 | 路徑 | 內容 |
@@ -604,6 +467,8 @@ options:
 | [guidelines/](guidelines/) | 在地化和補丁目錄指南 |
 | [website/](website/) 與 [.github/prepare_pages.py](.github/prepare_pages.py) | 公開補丁目錄和 Pages 打包 |
 | [tests/](tests/) | 工作區和補丁目錄測試 |
+
+公開發佈方式請參閱[補丁目錄指南](guidelines/patch-catalogue.md)。
 
 <a name="backups-and-restoration"></a>
 <details>
